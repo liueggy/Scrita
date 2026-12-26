@@ -1,0 +1,601 @@
+import Foundation
+
+/// JavaScript runtime shim implementing core Scriptable widget APIs inside JavaScriptCore.
+/// Serializes ListWidget trees and DrawContext canvases into ScritaCore's Codable Widget IR.
+public enum ScriptableBridgeJS {
+    public static let source: String = #"""
+(function(global) {
+  const __canvases = {};
+  let __canvasSeq = 0;
+  let __widgetOutput = null;
+  let __completed = false;
+  const __kv = {};
+  const __files = {};
+
+  function __normColor(c) {
+    if (!c) return { lightHex: "#FFFFFF", darkHex: "#FFFFFF", alpha: 1 };
+    if (c instanceof Color) return { lightHex: c.lightHex, darkHex: c.darkHex, alpha: c.alpha };
+    if (typeof c === "string") return { lightHex: c, darkHex: c, alpha: 1 };
+    return { lightHex: c.hex || "#FFFFFF", darkHex: c.darkHex || c.hex || "#FFFFFF", alpha: c.alpha ?? 1 };
+  }
+
+  function __normFont(f) {
+    if (!f) return { size: 14, weight: "regular", design: "default", isItalic: false };
+    if (f instanceof Font) return { size: f.size, weight: f.weight, design: f.design, isItalic: f.isItalic };
+    return { size: 14, weight: "regular", design: "default", isItalic: false };
+  }
+
+  class Color {
+    constructor(hex, alpha = 1) {
+      this.hex = String(hex || "#FFFFFF");
+      this.lightHex = this.hex;
+      this.darkHex = this.hex;
+      this.alpha = typeof alpha === "number" ? alpha : 1;
+    }
+    static dynamic(light, dark) {
+      const c = new Color(light ? light.lightHex : "#FFFFFF", light ? light.alpha : 1);
+      c.lightHex = light ? light.lightHex : "#000000";
+      c.darkHex = dark ? dark.darkHex : "#FFFFFF";
+      return c;
+    }
+    static black() { return new Color("#000000"); }
+    static darkGray() { return new Color("#555555"); }
+    static lightGray() { return new Color("#AAAAAA"); }
+    static white() { return new Color("#FFFFFF"); }
+    static gray() { return new Color("#8E8E93"); }
+    static red() { return new Color("#FF3B30"); }
+    static green() { return new Color("#34C759"); }
+    static blue() { return new Color("#007AFF"); }
+    static cyan() { return new Color("#32ADE6"); }
+    static yellow() { return new Color("#FFCC00"); }
+    static magenta() { return new Color("#FF2D55"); }
+    static orange() { return new Color("#FF9500"); }
+    static purple() { return new Color("#AF52DE"); }
+    static brown() { return new Color("#A2845E"); }
+    static clear() { return new Color("#000000", 0); }
+  }
+
+  class Size {
+    constructor(width, height) { this.width = Number(width) || 0; this.height = Number(height) || 0; }
+  }
+  class Point {
+    constructor(x, y) { this.x = Number(x) || 0; this.y = Number(y) || 0; }
+  }
+  class Rect {
+    constructor(x, y, width, height) {
+      this.x = Number(x) || 0; this.y = Number(y) || 0;
+      this.width = Number(width) || 0; this.height = Number(height) || 0;
+    }
+  }
+
+  class Font {
+    constructor(name, size) {
+      this.name = name || "system";
+      this.size = Number(size) || 14;
+      this.weight = "regular";
+      this.design = "default";
+      this.isItalic = false;
+    }
+    static _make(size, weight, design = "default", italic = false) {
+      const f = new Font("system", size);
+      f.weight = weight; f.design = design; f.isItalic = italic;
+      return f;
+    }
+    static systemFont(s) { return Font._make(s, "regular"); }
+    static ultraLightSystemFont(s) { return Font._make(s, "ultraLight"); }
+    static thinSystemFont(s) { return Font._make(s, "thin"); }
+    static lightSystemFont(s) { return Font._make(s, "light"); }
+    static regularSystemFont(s) { return Font._make(s, "regular"); }
+    static mediumSystemFont(s) { return Font._make(s, "medium"); }
+    static semiboldSystemFont(s) { return Font._make(s, "semibold"); }
+    static boldSystemFont(s) { return Font._make(s, "bold"); }
+    static heavySystemFont(s) { return Font._make(s, "heavy"); }
+    static blackSystemFont(s) { return Font._make(s, "black"); }
+    static italicSystemFont(s) { return Font._make(s, "regular", "default", true); }
+    static boldMonospacedSystemFont(s) { return Font._make(s, "bold", "monospaced"); }
+    static regularMonospacedSystemFont(s) { return Font._make(s, "regular", "monospaced"); }
+    static mediumMonospacedSystemFont(s) { return Font._make(s, "medium", "monospaced"); }
+    static semiboldMonospacedSystemFont(s) { return Font._make(s, "semibold", "monospaced"); }
+    static regularRoundedSystemFont(s) { return Font._make(s, "regular", "rounded"); }
+    static mediumRoundedSystemFont(s) { return Font._make(s, "medium", "rounded"); }
+    static semiboldRoundedSystemFont(s) { return Font._make(s, "semibold", "rounded"); }
+    static boldRoundedSystemFont(s) { return Font._make(s, "bold", "rounded"); }
+    static heavyRoundedSystemFont(s) { return Font._make(s, "heavy", "rounded"); }
+    static largeTitle() { return Font._make(34, "regular"); }
+    static title1() { return Font._make(28, "regular"); }
+    static title2() { return Font._make(22, "regular"); }
+    static title3() { return Font._make(20, "regular"); }
+    static headline() { return Font._make(17, "semibold"); }
+    static body() { return Font._make(17, "regular"); }
+    static subheadline() { return Font._make(15, "regular"); }
+    static footnote() { return Font._make(13, "regular"); }
+    static caption1() { return Font._make(12, "regular"); }
+    static caption2() { return Font._make(11, "regular"); }
+  }
+
+  class LinearGradient {
+    constructor() {
+      this.colors = [];
+      this.locations = [];
+      this.startPoint = new Point(0, 0);
+      this.endPoint = new Point(0, 1);
+    }
+  }
+
+  class ImageRef {
+    constructor(props) { Object.assign(this, props); }
+  }
+
+  class SFSymbol {
+    constructor(name) {
+      this.name = name || "square";
+      this._size = 24;
+      this.image = new ImageRef({ sfSymbolName: this.name, sfSymbolSize: this._size });
+    }
+    static named(name) { return new SFSymbol(name); }
+    applyFont(font) {
+      if (font && font.size) {
+        this._size = font.size;
+        this.image.sfSymbolSize = font.size;
+      }
+    }
+    applyUltraLightWeight() {} applyThinWeight() {} applyLightWeight() {}
+    applyRegularWeight() {} applyMediumWeight() {} applySemiboldWeight() {}
+    applyBoldWeight() {} applyHeavyWeight() {} applyBlackWeight() {}
+  }
+
+  class Path {
+    constructor() { this._ops = []; }
+    move(pt) { this._ops.push({ op: "move", x: pt.x, y: pt.y }); }
+    addLine(pt) { this._ops.push({ op: "line", x: pt.x, y: pt.y }); }
+    addLines(pts) {
+      if (!Array.isArray(pts) || pts.length === 0) return;
+      this.move(pts[0]);
+      for (let i = 1; i < pts.length; i++) this.addLine(pts[i]);
+    }
+    addRect(r) {
+      this.move({ x: r.x, y: r.y });
+      this.addLine({ x: r.x + r.width, y: r.y });
+      this.addLine({ x: r.x + r.width, y: r.y + r.height });
+      this.addLine({ x: r.x, y: r.y + r.height });
+      this.closeSubpath();
+    }
+    addEllipse(r) {
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const rx = r.width / 2, ry = r.height / 2;
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const p = { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry };
+        if (i === 0) this.move(p); else this.addLine(p);
+      }
+      this.closeSubpath();
+    }
+    closeSubpath() { this._ops.push({ op: "close", x: 0, y: 0 }); }
+  }
+
+  class DrawContext {
+    constructor() {
+      this.size = new Size(100, 100);
+      this.opaque = false;
+      this.respectScreenScale = true;
+      this._commands = [];
+      this._path = new Path();
+      this._font = Font.systemFont(14);
+      this._fillColor = Color.white();
+      this._strokeColor = Color.white();
+      this._lineWidth = 1;
+      this._align = "left";
+    }
+    setFillColor(c) {
+      this._fillColor = c;
+      this._commands.push({ op: "setFillColor", color: __normColor(c) });
+    }
+    setStrokeColor(c) {
+      this._strokeColor = c;
+      this._commands.push({ op: "setStrokeColor", color: __normColor(c) });
+    }
+    setLineWidth(w) {
+      this._lineWidth = Number(w) || 1;
+      this._commands.push({ op: "setLineWidth", lineWidth: this._lineWidth });
+    }
+    setFont(f) { this._font = f; }
+    setTextColor(c) { this._fillColor = c; }
+    setTextAlignedLeft() { this._align = "left"; }
+    setTextAlignedCenter() { this._align = "center"; }
+    setTextAlignedRight() { this._align = "right"; }
+    fill(rect) { this.fillRect(rect); }
+    fillRect(r) {
+      this._commands.push({ op: "fillRect", color: __normColor(this._fillColor), rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+    }
+    stroke(rect) { this.strokeRect(rect); }
+    strokeRect(r) {
+      this._commands.push({ op: "strokeRect", color: __normColor(this._strokeColor), lineWidth: this._lineWidth, rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+    }
+    fillEllipse(r) {
+      this._commands.push({ op: "fillEllipse", color: __normColor(this._fillColor), rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+    }
+    strokeEllipse(r) {
+      this._commands.push({ op: "strokeEllipse", color: __normColor(this._strokeColor), lineWidth: this._lineWidth, rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+    }
+    addPath(p) {
+      if (p && Array.isArray(p._ops)) this._path._ops = this._path._ops.concat(p._ops);
+    }
+    strokePath() {
+      this._commands.push({ op: "strokePath", color: __normColor(this._strokeColor), lineWidth: this._lineWidth, lineCap: "round", points: this._path._ops.slice() });
+      this._path = new Path();
+    }
+    fillPath() {
+      this._commands.push({ op: "fillPath", color: __normColor(this._fillColor), points: this._path._ops.slice() });
+      this._path = new Path();
+    }
+    drawText(text, pt) {
+      this._commands.push({ op: "drawText", text: String(text), color: __normColor(this._fillColor), font: __normFont(this._font), point: { x: pt.x, y: pt.y }, alignment: this._align });
+    }
+    drawTextInRect(text, r) {
+      this._commands.push({ op: "drawTextInRect", text: String(text), color: __normColor(this._fillColor), font: __normFont(this._font), rect: { x: r.x, y: r.y, width: r.width, height: r.height }, alignment: this._align });
+    }
+    getImage() {
+      const id = "canvas_" + (++__canvasSeq);
+      __canvases[id] = {
+        id,
+        width: this.size.width || 100,
+        height: this.size.height || 100,
+        opaque: !!this.opaque,
+        commands: this._commands.slice()
+      };
+      return new ImageRef({ canvasId: id });
+    }
+  }
+
+  class WidgetText {
+    constructor(text) {
+      this.text = String(text ?? "");
+      this.font = Font.systemFont(14);
+      this.textColor = null;
+      this.textOpacity = 1;
+      this.lineLimit = null;
+      this.minimumScaleFactor = 1;
+      this.shadowColor = null;
+      this.shadowRadius = 0;
+      this.shadowOffset = new Point(0, 0);
+      this._alignment = "leading";
+    }
+    leftAlignText() { this._alignment = "leading"; }
+    centerAlignText() { this._alignment = "center"; }
+    rightAlignText() { this._alignment = "trailing"; }
+    _serialize() {
+      return {
+        type: "text",
+        payload: {
+          text: this.text,
+          font: __normFont(this.font),
+          textColor: this.textColor ? __normColor(this.textColor) : null,
+          textOpacity: this.textOpacity,
+          lineLimit: this.lineLimit,
+          minimumScaleFactor: this.minimumScaleFactor,
+          alignment: this._alignment,
+          shadowColor: this.shadowColor ? __normColor(this.shadowColor) : null,
+          shadowRadius: this.shadowRadius,
+          shadowOffset: { x: this.shadowOffset.x, y: this.shadowOffset.y }
+        }
+      };
+    }
+  }
+
+  class WidgetDate {
+    constructor(date) {
+      this.date = date instanceof Date ? date : new Date();
+      this.font = Font.systemFont(14);
+      this.textColor = null;
+      this.textOpacity = 1;
+      this._style = "date";
+      this._alignment = "leading";
+    }
+    applyTimeStyle() { this._style = "time"; }
+    applyDateStyle() { this._style = "date"; }
+    applyRelativeStyle() { this._style = "relative"; }
+    applyOffsetStyle() { this._style = "offset"; }
+    applyTimerStyle() { this._style = "timer"; }
+    leftAlignText() { this._alignment = "leading"; }
+    centerAlignText() { this._alignment = "center"; }
+    rightAlignText() { this._alignment = "trailing"; }
+    _serialize() {
+      return {
+        type: "date",
+        payload: {
+          timestampMs: this.date.getTime(),
+          style: this._style,
+          font: __normFont(this.font),
+          textColor: this.textColor ? __normColor(this.textColor) : null,
+          textOpacity: this.textOpacity,
+          alignment: this._alignment
+        }
+      };
+    }
+  }
+
+  class WidgetImage {
+    constructor(img) {
+      this.image = img;
+      this.imageSize = null;
+      this.cornerRadius = 0;
+      this.tintColor = null;
+      this.imageOpacity = 1;
+      this.resizable = true;
+      this._contentMode = "fit";
+      this._alignment = "leading";
+    }
+    applyFittingContentMode() { this._contentMode = "fit"; }
+    applyFillingContentMode() { this._contentMode = "fill"; }
+    leftAlignImage() { this._alignment = "leading"; }
+    centerAlignImage() { this._alignment = "center"; }
+    rightAlignImage() { this._alignment = "trailing"; }
+    _serialize() {
+      const ref = this.image || {};
+      return {
+        type: "image",
+        payload: {
+          canvasId: ref.canvasId || null,
+          sfSymbolName: ref.sfSymbolName || null,
+          sfSymbolSize: ref.sfSymbolSize || null,
+          remoteDataBase64: ref.remoteDataBase64 || null,
+          imageSize: this.imageSize ? { width: this.imageSize.width, height: this.imageSize.height } : null,
+          cornerRadius: this.cornerRadius,
+          contentMode: this._contentMode,
+          tintColor: this.tintColor ? __normColor(this.tintColor) : null,
+          opacity: this.imageOpacity,
+          alignment: this._alignment,
+          resizable: !!this.resizable
+        }
+      };
+    }
+  }
+
+  class WidgetSpacer {
+    constructor(length) { this.length = typeof length === "number" ? length : null; }
+    _serialize() { return { type: "spacer", payload: { length: this.length } }; }
+  }
+
+  class WidgetStack {
+    constructor() {
+      this._layout = "horizontal";
+      this._alignment = "center";
+      this.spacing = 4;
+      this._padding = null;
+      this.size = null;
+      this.cornerRadius = 0;
+      this.backgroundColor = null;
+      this.backgroundGradient = null;
+      this.borderColor = null;
+      this.borderWidth = 0;
+      this._children = [];
+    }
+    layoutHorizontally() { this._layout = "horizontal"; }
+    layoutVertically() { this._layout = "vertical"; }
+    topAlignContent() { this._alignment = "top"; }
+    centerAlignContent() { this._alignment = "center"; }
+    bottomAlignContent() { this._alignment = "bottom"; }
+    setPadding(t, l, b, r) { this._padding = { top: t, leading: l, bottom: b, trailing: r }; }
+    useDefaultPadding() { this._padding = { top: 8, leading: 8, bottom: 8, trailing: 8 }; }
+    addText(t) { const n = new WidgetText(t); this._children.push(n); return n; }
+    addDate(d) { const n = new WidgetDate(d); this._children.push(n); return n; }
+    addImage(i) { const n = new WidgetImage(i); this._children.push(n); return n; }
+    addSpacer(len) { const n = new WidgetSpacer(len); this._children.push(n); return n; }
+    addStack() { const n = new WidgetStack(); this._children.push(n); return n; }
+    _serialize() {
+      return {
+        type: "stack",
+        payload: {
+          layout: this._layout,
+          alignment: this._alignment,
+          spacing: this.spacing,
+          padding: this._padding,
+          size: this.size ? { width: this.size.width, height: this.size.height } : null,
+          cornerRadius: this.cornerRadius,
+          backgroundColor: this.backgroundColor ? __normColor(this.backgroundColor) : null,
+          backgroundGradient: this.backgroundGradient ? {
+            colors: (this.backgroundGradient.colors || []).map(__normColor),
+            locations: this.backgroundGradient.locations || [],
+            startPoint: { x: this.backgroundGradient.startPoint?.x ?? 0, y: this.backgroundGradient.startPoint?.y ?? 0 },
+            endPoint: { x: this.backgroundGradient.endPoint?.x ?? 0, y: this.backgroundGradient.endPoint?.y ?? 1 }
+          } : null,
+          border: this.borderColor && this.borderWidth > 0 ? { color: __normColor(this.borderColor), width: this.borderWidth } : null,
+          children: this._children.map(c => c._serialize())
+        }
+      };
+    }
+  }
+
+  class ListWidget {
+    constructor() {
+      this.backgroundColor = null;
+      this.backgroundGradient = null;
+      this.spacing = 4;
+      this.url = null;
+      this._padding = { top: 14, leading: 14, bottom: 14, trailing: 14 };
+      this._children = [];
+    }
+    setPadding(t, l, b, r) { this._padding = { top: t, leading: l, bottom: b, trailing: r }; }
+    useDefaultPadding() { this._padding = { top: 14, leading: 14, bottom: 14, trailing: 14 }; }
+    addText(t) { const n = new WidgetText(t); this._children.push(n); return n; }
+    addDate(d) { const n = new WidgetDate(d); this._children.push(n); return n; }
+    addImage(i) { const n = new WidgetImage(i); this._children.push(n); return n; }
+    addSpacer(len) { const n = new WidgetSpacer(len); this._children.push(n); return n; }
+    addStack() { const n = new WidgetStack(); this._children.push(n); return n; }
+    presentSmall() { __widgetOutput = this; return Promise.resolve(); }
+    presentMedium() { __widgetOutput = this; return Promise.resolve(); }
+    presentLarge() { __widgetOutput = this; return Promise.resolve(); }
+    presentAccessoryCircular() { __widgetOutput = this; return Promise.resolve(); }
+    presentAccessoryRectangular() { __widgetOutput = this; return Promise.resolve(); }
+    presentAccessoryInline() { __widgetOutput = this; return Promise.resolve(); }
+    _serialize() {
+      return {
+        backgroundColor: this.backgroundColor ? __normColor(this.backgroundColor) : null,
+        backgroundGradient: this.backgroundGradient ? {
+          colors: (this.backgroundGradient.colors || []).map(__normColor),
+          locations: this.backgroundGradient.locations || [],
+          startPoint: { x: this.backgroundGradient.startPoint?.x ?? 0, y: this.backgroundGradient.startPoint?.y ?? 0 },
+          endPoint: { x: this.backgroundGradient.endPoint?.x ?? 0, y: this.backgroundGradient.endPoint?.y ?? 1 }
+        } : null,
+        padding: this._padding,
+        spacing: this.spacing,
+        url: this.url,
+        children: this._children.map(c => c._serialize())
+      };
+    }
+  }
+
+  class Request {
+    constructor(url) {
+      this.url = url;
+      this.method = "GET";
+      this.headers = {};
+      this.body = null;
+      this.timeoutInterval = 10;
+      this.response = null;
+    }
+    _perform() {
+      return new Promise((resolve, reject) => {
+        try {
+          const raw = global.__scritaFetch(JSON.stringify({
+            url: String(this.url),
+            method: String(this.method || "GET"),
+            headers: this.headers || {},
+            body: this.body ? String(this.body) : null,
+            timeout: Number(this.timeoutInterval || 10)
+          }));
+          const res = JSON.parse(raw);
+          this.response = { statusCode: res.statusCode || 0, url: this.url, headers: res.headers || {} };
+          if (res.error) reject(new Error(res.error));
+          else resolve(res.body || "");
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+    async loadString() { return await this._perform(); }
+    async loadJSON() {
+      const s = await this._perform();
+      return JSON.parse(s);
+    }
+    async loadImage() {
+      try {
+        const raw = global.__scritaFetchImage(String(this.url));
+        if (!raw) throw new Error("Empty image");
+        return new ImageRef({ remoteDataBase64: raw });
+      } catch (err) {
+        throw err;
+      }
+    }
+  }
+
+  const Keychain = {
+    contains: (k) => Object.prototype.hasOwnProperty.call(__kv, k),
+    get: (k) => __kv[k] ?? "",
+    set: (k, v) => { __kv[k] = String(v); },
+    remove: (k) => { delete __kv[k]; }
+  };
+
+  const FileManager = {
+    local: () => ({
+      documentsDirectory: () => "/sandbox/docs",
+      cacheDirectory: () => "/sandbox/cache",
+      temporaryDirectory: () => "/sandbox/tmp",
+      joinPath: (a, b) => String(a).replace(/\/$/, "") + "/" + String(b).replace(/^\//, ""),
+      fileExists: (p) => Object.prototype.hasOwnProperty.call(__files, p),
+      readString: (p) => __files[p] ?? "",
+      writeString: (p, s) => { __files[p] = String(s); },
+      remove: (p) => { delete __files[p]; },
+      isFileStoredIniCloud: () => false,
+      downloadFileFromiCloud: () => Promise.resolve()
+    }),
+    iCloud: () => FileManager.local()
+  };
+
+  const Device = {
+    name: () => "iPhone",
+    model: () => "iPhone",
+    systemName: () => "iOS",
+    systemVersion: () => "26.0",
+    isUsingDarkAppearance: () => !!global.__scritaIsDark,
+    screenSize: () => new Size(393, 852),
+    screenScale: () => 3,
+    batteryLevel: () => 0.86,
+    isCharging: () => false,
+    locale: () => "zh_CN",
+    language: () => "zh-Hans"
+  };
+
+  class DateFormatter {
+    constructor() { this.dateFormat = "yyyy-MM-dd HH:mm"; }
+    string(d) {
+      const dt = d instanceof Date ? d : new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return this.dateFormat
+        .replace("yyyy", dt.getFullYear())
+        .replace("MM", pad(dt.getMonth() + 1))
+        .replace("dd", pad(dt.getDate()))
+        .replace("HH", pad(dt.getHours()))
+        .replace("mm", pad(dt.getMinutes()))
+        .replace("ss", pad(dt.getSeconds()));
+    }
+  }
+
+  class RelativeDateTimeFormatter {
+    useNamedDateTimeStyle() {}
+    string(d) {
+      const diff = Math.round(((d instanceof Date ? d.getTime() : Date.now()) - Date.now()) / 86400000);
+      return diff >= 0 ? `${diff}天后` : `${Math.abs(diff)}天前`;
+    }
+  }
+
+  const Script = {
+    setWidget: (w) => { __widgetOutput = w; },
+    complete: () => { __completed = true; },
+    name: () => global.__scritaScriptName || "Widget"
+  };
+
+  const __emitLog = (level, items) => {
+    const msg = Array.from(items).map(x => {
+      if (typeof x === "string") return x;
+      try { return JSON.stringify(x); } catch (_) { return String(x); }
+    }).join(" ");
+    if (global.__scritaLog) global.__scritaLog(level, msg);
+  };
+
+  global.Color = Color;
+  global.Size = Size;
+  global.Point = Point;
+  global.Rect = Rect;
+  global.Font = Font;
+  global.LinearGradient = LinearGradient;
+  global.SFSymbol = SFSymbol;
+  global.Path = Path;
+  global.DrawContext = DrawContext;
+  global.ListWidget = ListWidget;
+  global.Request = Request;
+  global.Keychain = Keychain;
+  global.FileManager = FileManager;
+  global.Device = Device;
+  global.DateFormatter = DateFormatter;
+  global.RelativeDateTimeFormatter = RelativeDateTimeFormatter;
+  global.Script = Script;
+  global.console = {
+    log: (...a) => __emitLog("log", a),
+    warn: (...a) => __emitLog("warn", a),
+    error: (...a) => __emitLog("error", a),
+    info: (...a) => __emitLog("log", a)
+  };
+  global.log = (...a) => __emitLog("log", a);
+  global.logWarning = (...a) => __emitLog("warn", a);
+  global.logError = (...a) => __emitLog("error", a);
+
+  global.__scritaCollectResult = () => JSON.stringify({
+    widget: __widgetOutput ? __widgetOutput._serialize() : null,
+    canvases: __canvases,
+    completed: __completed
+  });
+})(this);
+"""#
+}

@@ -1,0 +1,218 @@
+import Foundation
+
+public enum WidgetFamily: String, CaseIterable, Codable, Sendable, Identifiable {
+    case small
+    case medium
+    case large
+    case accessoryCircular
+    case accessoryRectangular
+    case accessoryInline
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .small: return "S"
+        case .medium: return "M"
+        case .large: return "L"
+        case .accessoryCircular: return "圆"
+        case .accessoryRectangular: return "矩"
+        case .accessoryInline: return "行"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        case .accessoryCircular: return "锁屏圆形"
+        case .accessoryRectangular: return "锁屏矩形"
+        case .accessoryInline: return "锁屏行内"
+        }
+    }
+
+    /// Approximate iPhone Home/Lock Screen preview size in points.
+    public var previewSize: (width: Double, height: Double) {
+        switch self {
+        case .small: return (155, 155)
+        case .medium: return (329, 155)
+        case .large: return (329, 345)
+        case .accessoryCircular: return (76, 76)
+        case .accessoryRectangular: return (172, 76)
+        case .accessoryInline: return (240, 28)
+        }
+    }
+
+    /// Scriptable `config.widgetFamily` value.
+    public var scriptableName: String { rawValue }
+
+    public var isLockScreen: Bool {
+        switch self {
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline:
+            return true
+        case .small, .medium, .large:
+            return false
+        }
+    }
+
+    public static var primaryStageChoices: [WidgetFamily] {
+        [.small, .medium, .large, .accessoryRectangular]
+    }
+}
+
+public enum WidgetFinish: String, CaseIterable, Codable, Sendable, Identifiable {
+    case standard
+    case tinted
+    case clear
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .standard: return "标准"
+        case .tinted: return "着墨"
+        case .clear: return "通透"
+        }
+    }
+
+    public var next: WidgetFinish {
+        switch self {
+        case .standard: return .tinted
+        case .tinted: return .clear
+        case .clear: return .standard
+        }
+    }
+}
+
+public enum WidgetWallpaper: String, CaseIterable, Codable, Sendable, Identifiable {
+    case sunset
+    case indigo
+    case aurora
+    case minimal
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .sunset: return "落日"
+        case .indigo: return "靛蓝"
+        case .aurora: return "极光"
+        case .minimal: return "浅灰"
+        }
+    }
+
+    public var next: WidgetWallpaper {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self) else { return .sunset }
+        return all[(idx + 1) % all.count]
+    }
+}
+
+public enum SnapshotSource: String, Codable, Sendable {
+    case aiGenerated = "AI 生成"
+    case aiFix = "AI 修复"
+    case manualEdit = "编辑"
+    case template = "模板"
+}
+
+public struct WidgetSnapshot: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var version: Int
+    public var source: SnapshotSource
+    public var note: String
+    public var code: String
+    public var createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        version: Int,
+        source: SnapshotSource,
+        note: String,
+        code: String,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.version = version
+        self.source = source
+        self.note = note
+        self.code = code
+        self.createdAt = createdAt
+    }
+}
+
+public enum ChatRole: String, Codable, Sendable {
+    case user
+    case assistant
+}
+
+public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var role: ChatRole
+    public var text: String
+    public var imageDataBase64: String?
+    public var snapshotVersion: Int?
+    public var diffSummary: String?
+    public var createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        role: ChatRole,
+        text: String,
+        imageDataBase64: String? = nil,
+        snapshotVersion: Int? = nil,
+        diffSummary: String? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.role = role
+        self.text = text
+        self.imageDataBase64 = imageDataBase64
+        self.snapshotVersion = snapshotVersion
+        self.diffSummary = diffSummary
+        self.createdAt = createdAt
+    }
+}
+
+public struct WidgetProject: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var category: String
+    public var code: String
+    public var widgetParameter: String
+    public var preferredFamily: WidgetFamily
+    public var supportedFamilies: [WidgetFamily]
+    public var versions: [WidgetSnapshot]
+    public var messages: [ChatMessage]
+    public var updatedAt: Date
+
+    public var currentVersion: Int {
+        versions.map(\.version).max() ?? 1
+    }
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        category: String = "桌面",
+        code: String,
+        widgetParameter: String = "",
+        preferredFamily: WidgetFamily = .medium,
+        supportedFamilies: [WidgetFamily] = [.small, .medium, .large],
+        versions: [WidgetSnapshot] = [],
+        messages: [ChatMessage] = [],
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.code = code
+        self.widgetParameter = widgetParameter
+        self.preferredFamily = preferredFamily
+        self.supportedFamilies = supportedFamilies
+        self.versions = versions.isEmpty
+            ? [WidgetSnapshot(version: 1, source: .template, note: "初始版本", code: code, createdAt: updatedAt)]
+            : versions
+        self.messages = messages
+        self.updatedAt = updatedAt
+    }
+}

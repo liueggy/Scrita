@@ -1,0 +1,17 @@
+# Xcode / SPM
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+Payload/
+*.ipa
+*.xcresult
+.build/
+.swiftpm/
+screenshots/
+*.log
+
+# macOS / IDE
+.DS_Store
+xcuserdata/
+*.xcuserdatad/
