@@ -22,31 +22,31 @@ final class ScritaSnapshotUITests: XCTestCase {
             saveScreenshot(name: "02_Studio")
 
             // Open Model Picker sheet
-            let modelBtn = app.buttons["选择模型"]
+            let modelBtn = app.buttons["选择模型"].firstMatch
             if modelBtn.waitForExistence(timeout: 5) {
                 modelBtn.tap()
                 sleep(1)
                 saveScreenshot(name: "03_ModelPicker")
-                let doneBtn = app.buttons["完成"]
+                let doneBtn = app.buttons["完成"].firstMatch
                 if doneBtn.exists { doneBtn.tap() }
             }
 
             // Switch to Code tab (Runestone Tree-sitter JS editor)
-            let codeTab = app.buttons["代码"]
-            if codeTab.exists {
+            let codeTab = app.segmentedControls.buttons["代码"].firstMatch
+            if codeTab.waitForExistence(timeout: 5) {
                 codeTab.tap()
                 sleep(1)
                 saveScreenshot(name: "04_StudioCode")
             }
 
             // Return to root tab bar
-            let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+            let backBtn = app.navigationBars.buttons.element(boundBy: 0).firstMatch
             if backBtn.exists { backBtn.tap() }
             sleep(1)
         }
 
         // Open Settings tab
-        let settingsTab = app.tabBars.buttons["设置"]
+        let settingsTab = app.tabBars.buttons["设置"].firstMatch
         if settingsTab.waitForExistence(timeout: 5) {
             settingsTab.tap()
             sleep(1)

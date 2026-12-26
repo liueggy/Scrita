@@ -60,6 +60,7 @@ jobs:
             -project Scrita.xcodeproj \
             -scheme Scrita \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -clonedSourcePackagesDirPath SourcePackages \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -91,6 +92,7 @@ jobs:
             -scheme Scrita \
             -configuration Release \
             -sdk iphoneos \
+            -clonedSourcePackagesDirPath SourcePackages \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
