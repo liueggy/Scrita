@@ -136,33 +136,39 @@ struct RenderedWidgetCard: View {
         }
     }
 
-    private func renderElement(_ element: WidgetElement) -> AnyView {
+    private func renderElement(_ element: WidgetElement, inHorizontalStack: Bool = false) -> AnyView {
         switch element {
         case .spacer(let spacer):
             if let len = spacer.length {
+                if inHorizontalStack {
+                    return AnyView(Spacer(minLength: CGFloat(len)).frame(width: CGFloat(len)))
+                }
                 return AnyView(Spacer(minLength: CGFloat(len)).frame(height: CGFloat(len)))
             }
             return AnyView(Spacer(minLength: 0))
 
         case .text(let node):
             let color = node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
-            let textView = Text(node.text)
+            let baseText = Text(node.text)
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
                 .lineLimit(node.lineLimit)
                 .minimumScaleFactor(CGFloat(node.minimumScaleFactor))
-                .frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment))
-            return AnyView(textView)
+            if inHorizontalStack {
+                return AnyView(baseText)
+            }
+            return AnyView(baseText.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)))
 
         case .date(let node):
             let date = Date(timeIntervalSince1970: node.timestampMs / 1000.0)
             let color = node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
-            return AnyView(
-                Text(date, style: dateStyle(node.style))
-                    .font(swiftUIFont(node.font))
-                    .foregroundStyle(color.opacity(node.textOpacity))
-                    .frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment))
-            )
+            let baseDate = Text(date, style: dateStyle(node.style))
+                .font(swiftUIFont(node.font))
+                .foregroundStyle(color.opacity(node.textOpacity))
+            if inHorizontalStack {
+                return AnyView(baseDate)
+            }
+            return AnyView(baseDate.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)))
 
         case .image(let node):
             return AnyView(renderImage(node))
@@ -216,17 +222,18 @@ struct RenderedWidgetCard: View {
 
     @ViewBuilder
     private func renderStack(_ stack: WidgetStackNode) -> some View {
+        let isHorizontal = stack.layout != "vertical"
         let inner: some View = Group {
-            if stack.layout == "vertical" {
+            if !isHorizontal {
                 VStack(alignment: horizontalAlign(stack.alignment), spacing: CGFloat(stack.spacing)) {
                     ForEach(Array(stack.children.enumerated()), id: \.offset) { _, child in
-                        renderElement(child)
+                        renderElement(child, inHorizontalStack: false)
                     }
                 }
             } else {
                 HStack(alignment: verticalAlign(stack.alignment), spacing: CGFloat(stack.spacing)) {
                     ForEach(Array(stack.children.enumerated()), id: \.offset) { _, child in
-                        renderElement(child)
+                        renderElement(child, inHorizontalStack: true)
                     }
                 }
             }

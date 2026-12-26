@@ -72,6 +72,7 @@ struct StudioView: View {
                             .background(accent.opacity(0.14), in: Capsule())
                     }
                 }
+                .buttonStyle(.plain)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
@@ -216,37 +217,34 @@ struct StudioView: View {
             .buttonStyle(.plain)
         } else {
             VStack(spacing: 8) {
-                ZStack {
-                    ScriptableStageView(
-                        output: runtimeOutput,
-                        family: family,
-                        wallpaper: wallpaper,
-                        finish: finish,
-                        isRunning: isRunning
-                    )
-                    VStack {
-                        HStack {
-                            Text(isGenerating ? "更新中" : family.displayName)
+                ScriptableStageView(
+                    output: runtimeOutput,
+                    family: family,
+                    wallpaper: wallpaper,
+                    finish: finish,
+                    isRunning: isRunning
+                )
+                .overlay(alignment: .top) {
+                    HStack {
+                        Text(isGenerating ? "更新中" : family.displayName)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.32), in: Capsule())
+                        Spacer()
+                        Button {
+                            finish = finish.next
+                        } label: {
+                            Text(finish.label)
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(.black.opacity(0.32), in: Capsule())
-                            Spacer()
-                            Button {
-                                finish = finish.next
-                            } label: {
-                                Text(finish.label)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(.black.opacity(0.32), in: Capsule())
-                            }
                         }
-                        .padding(10)
-                        Spacer()
                     }
+                    .padding(10)
                 }
 
                 ScritaGlassContainer(spacing: 6) {

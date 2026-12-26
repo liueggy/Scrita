@@ -131,6 +131,7 @@ struct SettingsView: View {
                                     .foregroundStyle(.tertiary)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
                 } header: {
                     HStack {

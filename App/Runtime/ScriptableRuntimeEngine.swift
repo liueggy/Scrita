@@ -179,10 +179,13 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
 
         // Async wrapper to support top-level await in Scriptable scripts
         let doneSema = DispatchSemaphore(value: 0)
-        let onDone: @convention(block) (String?) -> Void = { errMsg in
-            if let errMsg, !errMsg.isEmpty {
-                capturedError = errMsg
-                appendLog(.error, errMsg)
+        let onDone: @convention(block) (JSValue?) -> Void = { value in
+            if let value, !value.isNull, !value.isUndefined {
+                let errMsg = value.toString()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !errMsg.isEmpty && errMsg != "null" && errMsg != "undefined" {
+                    capturedError = errMsg
+                    appendLog(.error, errMsg)
+                }
             }
             doneSema.signal()
         }
@@ -192,7 +195,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         (async () => {
         \(code)
         })().then(() => {
-          __scritaDone(null);
+          __scritaDone("");
         }).catch((err) => {
           const lineInfo = (err && err.line) ? ` (Line ${err.line})` : "";
           __scritaDone(String(err) + lineInfo);
