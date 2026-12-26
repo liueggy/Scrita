@@ -319,7 +319,7 @@ struct StudioView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Button("应用") {
-                            if let project { store.updateProject(project) }
+                            if let liveProject = self.project { store.updateProject(liveProject) }
                             Task { await runPreview() }
                         }
                         .font(.caption.weight(.semibold))
@@ -692,12 +692,11 @@ struct StudioView: View {
         }
 
         do {
-            var assistantText = ""
             let placeholderId = UUID()
             current.messages.append(ChatMessage(id: placeholderId, role: .assistant, text: "…"))
             project = current
 
-            let response = try await OpenAICompatibleClient.sendChat(
+            let finalResponse = try await OpenAICompatibleClient.sendChat(
                 baseURL: sel.provider.baseURL,
                 apiKey: apiKey,
                 model: sel.model.id,
@@ -706,7 +705,6 @@ struct StudioView: View {
                 temperature: store.settings.temperature,
                 stream: store.settings.streamSSE,
                 onDelta: { partial in
-                    assistantText = partial
                     Task { @MainActor in
                         if let idx = self.project?.messages.firstIndex(where: { $0.id == placeholderId }) {
                             self.project?.messages[idx].text = partial
@@ -714,8 +712,6 @@ struct StudioView: View {
                     }
                 }
             )
-
-            let finalResponse = response.isEmpty ? assistantText : response
             var newVersion: Int?
             var diff: String?
             if let extracted = ScriptableCodeExtractor.extractJavaScript(from: finalResponse) {
