@@ -1,0 +1,93 @@
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v1.0.0-alpha.1)"
+        required: true
+        type: string
+        default: "v1.0.0-alpha.1"
+      run_id:
+        description: "CI run ID containing Scrita-unsigned-ipa"
+        required: true
+        type: string
+      target_sha:
+        description: "Full commit SHA or branch to tag"
+        required: false
+        type: string
+        default: "main"
+      title:
+        description: "Optional release title"
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: true
+      notes:
+        description: "Optional custom release notes"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+      TARGET_SHA: ${{ inputs.target_sha }}
+      TITLE: ${{ inputs.title }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      NOTES: ${{ inputs.notes }}
+
+    steps:
+      - name: Download Scrita-unsigned-ipa artifact
+        run: |
+          mkdir -p dist
+          gh run download "$RUN_ID" -R "$REPO" -n Scrita-unsigned-ipa -D dist
+          ls -lh dist/Scrita-unsigned.ipa
+          test -s dist/Scrita-unsigned.ipa
+
+      - name: Publish GitHub Release
+        run: |
+          SHORT_SHA="${TARGET_SHA:0:7}"
+          RELEASE_TITLE="${TITLE:-Scrita ${TAG} (Unsigned IPA)}"
+
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > /tmp/release_notes.md
+          else
+            cat <<EOF > /tmp/release_notes.md
+          Scrita 无签名真机测试版（基于 commit \`${SHORT_SHA}\`，CI Run #${RUN_ID}，Xcode 26.6 / iOS 26.5 SDK 编译，最低支持 iOS 17.0）。
+
+          - 原生 SwiftUI：iOS 26+ 自动启用官方 Liquid Glass，iOS 17–18 自动回退实色非玻璃风格
+          - 本地预览与编辑：内置 JavaScriptCore + DrawContext 实时预览与 Runestone 语法高亮编辑器
+          - AI 服务商管理：支持自定义 OpenAI 兼容端点、拉取模型、模型可见性筛选及对话内按服务商选模型
+          - Scriptable 集成：支持一键复制/写入 iCloud Drive \`Scriptable\` 目录并跳转 Scriptable
+          - 自签说明：本包为无签名 \`.ipa\`，不含付费开发者专属权限，支持轻松签 / 巨魔（TrollStore）/ Sideloadly / AltStore / SideStore 直接安装
+          EOF
+          fi
+
+          ARGS=(
+            "$TAG"
+            dist/Scrita-unsigned.ipa
+            -R "$REPO"
+            --target "$TARGET_SHA"
+            --title "$RELEASE_TITLE"
+            --notes-file /tmp/release_notes.md
+          )
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+
+          gh release create "${ARGS[@]}"
