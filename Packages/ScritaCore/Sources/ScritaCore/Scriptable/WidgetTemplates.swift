@@ -99,8 +99,46 @@ async function menu(title, msg, items) {
   a.addCancelAction("取消");
   return await a.presentSheet();
 }
+function lockSummary(w, title, value, detail, compact, url, percent) {
+  const round = fam === "accessoryCircular", inline = fam === "accessoryInline";
+  w.backgroundColor = Color.clear();
+  w.addAccessoryWidgetBackground = round;
+  w.spacing = inline ? 0 : 2;
+  const inset = inline ? 0 : (round ? 6 : 4);
+  w.setPadding(inset, inset, inset, inset);
+  if (url) w.url = url;
+  let content = w;
+  if (round && Number.isFinite(percent) && typeof w.addProgress === "function") {
+    const ring = w.addProgress(Math.max(0, Math.min(100, percent)), {
+      style: "circular", progressColor: T.fg, trackColor: T.line, thickness: 3.5
+    });
+    ring.size = new Size(64, 64);
+    if (typeof ring.addText === "function") content = ring;
+  }
+  function line(text, size, opacity) {
+    const t = label(content, text, size, T.fg);
+    t.minimumScaleFactor = 0.75;
+    t.textOpacity = opacity;
+    if (round || inline) t.centerAlignText();
+  }
+  if (inline) {
+    const words = Array.from(String(title).trim());
+    const shortTitle = words.length > 10 ? words.slice(0, 9).join("") + "…" : words.join("");
+    line(shortTitle + " · " + value, 13, 1);
+  } else if (round) {
+    line(compact, 10, 0.78);
+    line(value, String(value).length > 5 ? 13 : (content === w ? 17 : 15), 1);
+  } else {
+    line(title, 11, 0.8);
+    line(value, 20, 1);
+    line(detail, 10, 0.8);
+  }
+}
 async function show(w) {
   if (config.runsInWidget) Script.setWidget(w);
+  else if (fam === "accessoryCircular" && w.presentAccessoryCircular) await w.presentAccessoryCircular();
+  else if (fam === "accessoryRectangular" && w.presentAccessoryRectangular) await w.presentAccessoryRectangular();
+  else if (fam === "accessoryInline" && w.presentAccessoryInline) await w.presentAccessoryInline();
   else if (isSmall) await w.presentSmall();
   else if (fam === "large") await w.presentLarge();
   else await w.presentMedium();
@@ -181,8 +219,7 @@ const d = nodes[st.node];
 const next = keys[(keys.indexOf(st.node) + 1) % keys.length];
 const w = newWidget();
 if (isLock) {
-  label(w, d.n + " " + d.ping + "MS", 12, T.fg);
-  label(w, "CPU " + d.cpu + "%  MEM " + d.mem + "%", 10, T.fg);
+  lockSummary(w, d.n, d.ping + "ms", "CPU " + d.cpu + "%  MEM " + d.mem + "%", d.n, run + "?node=" + next);
 } else {
   header(w, "NODE / " + d.n, "ONLINE", run + "?node=" + next);
   w.addSpacer();
@@ -213,8 +250,7 @@ const target = new Date(st.date + "T00:00:00");
 const days = Math.max(0, Math.ceil((target - new Date()) / 86400000));
 const w = newWidget();
 if (isLock) {
-  label(w, st.title, 10, T.dim);
-  label(w, days + " DAYS", 14, T.fg);
+  lockSummary(w, st.title, days + "天", st.date, "倒数", run);
 } else {
   header(w, st.title, st.date, run + "?date=" + st.date);
   w.addSpacer();
@@ -253,8 +289,7 @@ function ring(v, size, n, d) {
 }
 const w = newWidget();
 if (isLock) {
-  label(w, "FOCUS", 10, T.dim);
-  label(w, st.n + "/" + goal, 16, T.fg);
+  lockSummary(w, "今日专注", st.n + "/" + goal, "点按记录一次专注", "专注", run + "?action=inc", st.n / goal * 100);
 } else {
   header(w, "FOCUS", st.day.slice(5), run + "?action=inc");
   const row = w.addStack();
@@ -302,8 +337,7 @@ const hist = [0.992, 0.996, 1.001, 0.998, 1.004, 1.002, 1].map(x => rate * x);
 const next = pairs[(pairs.indexOf(st.pair) + 1) % pairs.length];
 const w = newWidget();
 if (isLock) {
-  label(w, st.pair, 10, T.dim);
-  label(w, rate.toFixed(2), 15, T.fg);
+  lockSummary(w, st.pair, rate.toFixed(2), live ? "实时汇率" : "离线示例", to, run + "?pair=" + encodeURIComponent(next));
 } else {
   header(w, st.pair, live ? "LIVE" : "OFFLINE", run + "?pair=" + encodeURIComponent(next));
   w.addSpacer();
@@ -349,8 +383,7 @@ function week(h, d) {
 const w = newWidget();
 const doneToday = habits.filter(h => st[h].includes(day)).length;
 if (isLock) {
-  label(w, "HABITS", 10, T.dim);
-  label(w, doneToday + "/" + habits.length + " TODAY", 13, T.fg);
+  lockSummary(w, "今日习惯", doneToday + "/" + habits.length, "点按选择打卡项目", "打卡", run, doneToday / habits.length * 100);
 } else {
   header(w, "HABITS / 7D", doneToday + "/" + habits.length, null);
   w.addSpacer();
@@ -385,8 +418,7 @@ const dim = new Date(y, now.getMonth() + 1, 0).getDate();
 const pct = st.mode === "year" ? (dayOfYear + 1) / totalY : now.getDate() / dim;
 const w = newWidget();
 if (isLock) {
-  label(w, st.mode === "year" ? String(y) : "MONTH", 10, T.dim);
-  label(w, Math.round(pct * 100) + "%", 16, T.fg);
+  lockSummary(w, st.mode === "year" ? y + " 年进度" : "本月进度", Math.round(pct * 100) + "%", "点按切换年 / 月", st.mode === "year" ? "年度" : "本月", run + "?mode=" + (st.mode === "year" ? "month" : "year"), pct * 100);
 } else {
   header(w, st.mode === "year" ? String(y) : y + "." + (now.getMonth() + 1), Math.round(pct * 100) + "%", run + "?mode=" + (st.mode === "year" ? "month" : "year"));
   w.addSpacer();
@@ -442,8 +474,8 @@ levels = levels.slice(-weeks * 7);
 const shades = [T.line, new Color("#D71921", 0.28), new Color("#D71921", 0.5), new Color("#D71921", 0.75), new Color("#D71921")];
 const w = newWidget();
 if (isLock) {
-  label(w, "GITHUB", 10, T.dim);
-  label(w, levels.slice(-7).filter(x => x > 0).length + "/7 DAYS", 12, T.fg);
+  const activeDays = levels.slice(-7).filter(x => x > 0).length;
+  lockSummary(w, "近七日贡献", activeDays + "/7", live ? "活跃天数" : "离线示例", "活跃", run, activeDays / 7 * 100);
 } else {
   header(w, "GITHUB / " + st.user.toUpperCase(), live ? "LIVE" : "OFFLINE", "https://github.com/" + st.user);
   w.addSpacer();
@@ -476,8 +508,7 @@ const charging = Device.isCharging();
 const low = pct <= st.low;
 const w = newWidget();
 if (isLock) {
-  label(w, charging ? "CHARGING" : "BATTERY", 10, T.dim);
-  label(w, pct + "%", 16, T.fg);
+  lockSummary(w, charging ? "充电中" : "电池电量", pct + "%", "低电量阈值 " + st.low + "%", "电量", run + "?low=" + (st.low >= 30 ? 10 : st.low + 10), pct);
 } else {
   header(w, "BATTERY", charging ? "CHARGING" : (low ? "LOW" : "OK"), run + "?low=" + (st.low >= 30 ? 10 : st.low + 10));
   w.addSpacer();
@@ -545,12 +576,14 @@ if (token && id !== "visibility") {
 } else if (st.user) status = "CACHED";
 save("account.json", st);
 const w = newWidget();
-header(w, "GITHUB", status, null);
-w.addSpacer();
-const name = st.user ? (st.visible ? "@" + st.user.login : "••••••") : "未登录";
-const title = label(w, name, isSmall ? 14 : 20, T.fg);
-if (st.user && st.visible) title.url = "https://github.com/" + encodeURIComponent(st.user.login);
-if (!isLock) {
+if (isLock) {
+  lockSummary(w, "GitHub", st.user ? "已连接" : "未连接", "锁屏隐藏账户详情", "账户", run);
+} else {
+  header(w, "GITHUB", status, null);
+  w.addSpacer();
+  const name = st.user ? (st.visible ? "@" + st.user.login : "••••••") : "未登录";
+  const title = label(w, name, isSmall ? 14 : 20, T.fg);
+  if (st.user && st.visible) title.url = "https://github.com/" + encodeURIComponent(st.user.login);
   if (st.user && st.visible) label(w, st.user.repos + " REPOS  /  " + st.user.followers + " FOLLOWERS", 10, T.dim);
   else label(w, st.user ? "资料已隐藏" : "开启联网后验证令牌", 10, T.dim);
   w.addSpacer();
@@ -581,7 +614,7 @@ await show(w);
                 code: code,
                 widgetParameter: param,
                 preferredFamily: preferred,
-                supportedFamilies: families,
+                supportedFamilies: families.filter { !$0.isLockScreen } + WidgetFamily.lockScreenChoices,
                 versions: [WidgetSnapshot(version: 1, source: .template, note: note, code: code)]
             )
         }

@@ -117,6 +117,23 @@ struct StudioStageCard: View {
                     }
                 )
                 .allowsHitTesting(vm.preview.actionsEnabled && !vm.isRunning)
+                .overlay(alignment: .topTrailing) {
+                    if !vm.lockWarnings.isEmpty && !vm.isRunning {
+                        Button {
+                            vm.focusPreview = false
+                            vm.inspectorTab = .preflight
+                            vm.workspaceTab = .inspector
+                        } label: {
+                            Label("\(vm.lockWarnings.count)", systemImage: "exclamationmark.triangle")
+                                .font(.caption.weight(.medium))
+                                .padding(8)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(8)
+                        .accessibilityLabel("锁屏预检，\(vm.lockWarnings.count) 条提示")
+                    }
+                }
 
                 ScritaGlassContainer(spacing: 6) {
                     HStack(spacing: 6) {
@@ -124,8 +141,7 @@ struct StudioStageCard: View {
                             ForEach([WidgetFamily.small, .medium, .large]) { choice in
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                    vm.family = choice
-                                    Task { await vm.runPreview() }
+                                    vm.selectFamily(choice)
                                 } label: {
                                     Text(choice.shortLabel)
                                         .font(.caption.weight(.semibold))
@@ -138,18 +154,19 @@ struct StudioStageCard: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("studio.family." + choice.rawValue)
+                                .accessibilityLabel(choice.displayName)
                             }
 
                             Menu {
                                 ForEach(WidgetFamily.lockScreenChoices) { lf in
                                     Button(lf.displayName) {
                                         ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                        vm.family = lf
-                                        Task { await vm.runPreview() }
+                                        vm.selectFamily(lf)
                                     }
                                 }
                             } label: {
-                                Text("锁屏")
+                                Text(vm.family.isLockScreen ? "锁·" + vm.family.shortLabel : "锁屏")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 8)
                                     .frame(height: 28, alignment: .center)
@@ -160,6 +177,7 @@ struct StudioStageCard: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("studio.lockFamilies")
                         }
                         .padding(2)
                         .frame(height: 32)
@@ -285,9 +303,8 @@ struct MultiSizeMatrixSheet: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     Button("切换到此尺寸") {
-                                        vm.family = fam
+                                        vm.selectFamily(fam)
                                         dismiss()
-                                        Task { await vm.runPreview() }
                                     }
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(accent)
@@ -297,7 +314,7 @@ struct MultiSizeMatrixSheet: View {
                                     family: fam,
                                     wallpaper: vm.wallpaper,
                                     finish: vm.finish,
-                                    isRunning: vm.isRenderingMatrix
+                                    isRunning: vm.isRenderingMatrix && vm.multiSizeOutputs[fam] == nil
                                 )
                             }
                         }

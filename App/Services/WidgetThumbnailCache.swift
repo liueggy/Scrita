@@ -55,14 +55,22 @@ final class WidgetThumbnailCache {
             ScriptableStageView.wallpaperView(for: wallpaper)
             VStack(spacing: 14) {
                 if let widget = output.result.widget {
-                    RenderedWidgetCard(
+                    let card = RenderedWidgetCard(
                         widget: widget,
                         canvasImages: output.canvasImages,
                         family: family,
                         finish: .standard,
-                        isDark: isDark
+                        isDark: isDark,
+                        accessoryInk: ScriptableStageView.ink(for: wallpaper)
                     )
-                    .scaleEffect(family == .large ? 0.85 : 1.0)
+                    if family.isLockScreen {
+                        LockScreenComposition(family: family, wallpaper: wallpaper, date: Date(), expanded: false) {
+                            card
+                        }
+                        .frame(height: 180)
+                    } else {
+                        card.scaleEffect(family == .large ? 0.85 : 1.0)
+                    }
                 }
                 HStack(spacing: 6) {
                     Text(projectName)
@@ -81,7 +89,7 @@ final class WidgetThumbnailCache {
             }
             .padding(32)
         }
-        .frame(width: 420, height: family == .large ? 440 : 280)
+        .frame(width: 420, height: family == .large ? 440 : (family.isLockScreen ? 310 : 280))
 
         let renderer = ImageRenderer(content: poster)
         renderer.scale = 3.0

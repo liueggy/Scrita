@@ -115,8 +115,10 @@ struct TemplatesView: View {
                 StudioView(projectId: id)
             }
             .sheet(item: $previewTemplate) { tpl in
-                TemplatePreviewSheet(template: tpl) {
-                    let cloned = store.cloneTemplate(tpl)
+                TemplatePreviewSheet(template: tpl) { selectedFamily in
+                    var chosen = tpl
+                    chosen.preferredFamily = selectedFamily
+                    let cloned = store.cloneTemplate(chosen)
                     ScritaHaptics.success(enabled: store.settings.enableHaptics)
                     previewTemplate = nil
                     navigationPath.append(cloned.id)
@@ -132,7 +134,7 @@ private struct TemplatePreviewSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let template: WidgetProject
-    let onUse: () -> Void
+    let onUse: (WidgetFamily) -> Void
 
     @State private var family: WidgetFamily = .medium
     @State private var wallpaper: WidgetWallpaper = .minimal
@@ -151,7 +153,7 @@ private struct TemplatePreviewSheet: View {
                         wallpaper: wallpaper,
                         finish: .standard,
                         isRunning: session.isRunning,
-                        expanded: family == .large,
+                        expanded: family == .large || family.isLockScreen,
                         onTapURL: { urlStr in
                             Task { await handleTap(urlStr) }
                         },
@@ -164,20 +166,21 @@ private struct TemplatePreviewSheet: View {
 
                     HStack(spacing: 8) {
                         HStack(spacing: 2) {
-                            ForEach(WidgetFamily.primaryStageChoices) { f in
+                            ForEach(WidgetFamily.allCases) { f in
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                     family = f
                                     Task { await render() }
                                 } label: {
-                                    Text(f == .accessoryRectangular ? "锁屏" : f.shortLabel)
+                                    Text(f.shortLabel)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(family == f ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                                        .padding(.horizontal, 11)
-                                        .frame(height: 28, alignment: .center)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 32, alignment: .center)
                                         .background(family == f ? accent.opacity(0.14) : Color.clear, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(f.displayName)
                             }
                         }
                         .padding(2)
@@ -208,7 +211,9 @@ private struct TemplatePreviewSheet: View {
                                 .padding(.vertical, 3)
                                 .background(accent.opacity(0.12), in: Capsule())
                         }
-                        Text("点按组件内的控件体验交互，或用应用运行打开脚本菜单。试用状态不会复制到新组件。")
+                        Text(family.isLockScreen
+                             ? "锁屏使用单色显示。点按组件可运行脚本。创建时保留尺寸，不复制试用数据。"
+                             : "点按组件内的控件体验交互，或用应用运行打开脚本菜单。试用状态不会复制到新组件。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -246,7 +251,7 @@ private struct TemplatePreviewSheet: View {
                     .padding(.horizontal, 16)
 
                     Button {
-                        onUse()
+                        onUse(family)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.square.fill")

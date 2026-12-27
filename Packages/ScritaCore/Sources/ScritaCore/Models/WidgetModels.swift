@@ -161,6 +161,8 @@ public enum ChatRole: String, Codable, Sendable {
 
 public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var id: UUID
+    public var card: AssistantCard?
+    public var toolLabels: [String]?
     public var role: ChatRole
     public var text: String
     public var imageDataBase64: String?
@@ -199,12 +201,14 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, role, text, imageDataBase64, snapshotVersion, baseSnapshotVersion, diffSummary, tokenSummary, reasoningText, reasoningDurationSeconds, createdAt
+        case id, card, toolLabels, role, text, imageDataBase64, snapshotVersion, baseSnapshotVersion, diffSummary, tokenSummary, reasoningText, reasoningDurationSeconds, createdAt
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.card = try? c.decode(AssistantCard.self, forKey: .card)
+        self.toolLabels = try? c.decode([String].self, forKey: .toolLabels)
         self.role = try c.decode(ChatRole.self, forKey: .role)
         self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         self.imageDataBase64 = try c.decodeIfPresent(String.self, forKey: .imageDataBase64)

@@ -116,6 +116,14 @@ struct StudioView: View {
             }
         }
         .previewInteractions(vm.preview)
+        .sheet(isPresented: $vm.showAITools, onDismiss: {
+            if let action = vm.pendingAssistantAction {
+                vm.pendingAssistantAction = nil
+                vm.perform(action)
+            }
+        }) {
+            AssistantToolsSheet(vm: vm)
+        }
         .sheet(isPresented: $vm.showRunSettings) {
             RunSettingsSheet(vm: vm)
         }

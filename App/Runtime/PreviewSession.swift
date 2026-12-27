@@ -18,6 +18,7 @@ final class PreviewSession {
     private var reply: (index: Int, values: [String])?
     private(set) var websiteData = WKWebsiteDataStore.nonPersistent()
     private(set) var output: ExecutedWidgetOutput?
+    private var outputFamily: WidgetFamily?
     private(set) var mode = Mode.automatic
     var prompt: PreviewPrompt?
     var notice: String?
@@ -43,6 +44,7 @@ final class PreviewSession {
         engine = ScriptableRuntimeEngine()
         websiteData = .nonPersistent()
         output = nil
+        outputFamily = nil
         notice = nil
         networkEnabled = false
     }
@@ -91,6 +93,7 @@ final class PreviewSession {
         if let source, source != project.code { reset() }
         stop()
         source = project.code
+        if family != outputFamily { output = nil }
         let token = generation
         self.mode = mode
         let canPresent = mode != .automatic && dialogsEnabled
@@ -111,6 +114,7 @@ final class PreviewSession {
         )
         guard generation == token else { return nil }
         stop()
+        outputFamily = family
         output = result
         return result
     }

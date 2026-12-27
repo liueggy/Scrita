@@ -13,6 +13,8 @@ struct NewWidgetSheet: View {
     @State private var family: WidgetFamily = .medium
     @State private var selectedPresetId = ThemePreset.system.id
     @State private var initialPrompt = ""
+    @State private var lockPreview: ExecutedWidgetOutput?
+    @State private var loadingLockPreview = false
 
     private let categories = ["桌面", "图表", "锁屏", "数据", "工具"]
     private let quickPrompts: [(label: String, prompt: String)] = [
@@ -52,44 +54,19 @@ struct NewWidgetSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name)
-                                .font(.caption.monospaced().weight(.semibold))
-                                .foregroundStyle(previewMuted)
-                            Spacer()
-                            Text(family.displayName)
-                                .font(.caption2.monospaced().weight(.semibold))
-                                .foregroundStyle(previewAccent)
-                        }
-                        Spacer()
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("01")
-                                .font(.system(size: 40, weight: .bold, design: .monospaced))
-                                .foregroundStyle(previewFg)
-                            Circle()
-                                .fill(previewAccent)
-                                .frame(width: 8, height: 8)
-                        }
-                        HStack(spacing: 4) {
-                            ForEach(0..<14, id: \.self) { idx in
-                                Circle()
-                                    .fill(idx < 9 ? previewFg : previewMuted.opacity(0.32))
-                                    .frame(width: 6, height: 6)
+                    Group {
+                        if family.isLockScreen {
+                            ScriptableStageView(
+                                output: lockPreview, family: family, wallpaper: isDark ? .obsidian : .minimal,
+                                finish: .standard, isRunning: loadingLockPreview
+                            )
+                            .task(id: [family.rawValue, name, selectedPreset.id, String(isDark)]) {
+                                await renderLockPreview()
                             }
-                            Spacer()
-                            Text(selectedPreset.name)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(previewMuted)
+                        } else {
+                            homeScreenSample
                         }
                     }
-                    .padding(16)
-                    .frame(height: 138)
-                    .background(previewBg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(previewMuted.opacity(0.28), lineWidth: 0.75)
-                    )
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                 }
@@ -102,8 +79,8 @@ struct NewWidgetSheet: View {
                     }
 
                     Picker("默认尺寸", selection: $family) {
-                        ForEach(WidgetFamily.primaryStageChoices) { f in
-                            Text(f == .accessoryRectangular ? "锁屏" : f.displayName).tag(f)
+                        ForEach(WidgetFamily.allCases) { f in
+                            Text(f.displayName).tag(f)
                         }
                     }
                 }
@@ -198,8 +175,68 @@ struct NewWidgetSheet: View {
         }
     }
 
+    private var homeScreenSample: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name)
+                    .font(.caption.monospaced().weight(.semibold))
+                    .foregroundStyle(previewMuted)
+                Spacer()
+                Text(family.displayName)
+                    .font(.caption2.monospaced().weight(.semibold))
+                    .foregroundStyle(previewAccent)
+            }
+            Spacer()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("01")
+                    .font(.system(size: 40, weight: .bold, design: .monospaced))
+                    .foregroundStyle(previewFg)
+                Circle()
+                    .fill(previewAccent)
+                    .frame(width: 8, height: 8)
+            }
+            HStack(spacing: 4) {
+                ForEach(0..<14, id: \.self) { idx in
+                    Circle()
+                        .fill(idx < 9 ? previewFg : previewMuted.opacity(0.32))
+                        .frame(width: 6, height: 6)
+                }
+                Spacer()
+                Text(selectedPreset.name)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(previewMuted)
+            }
+        }
+        .padding(16)
+        .frame(height: 138)
+        .background(previewBg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(previewMuted.opacity(0.28), lineWidth: 0.75)
+        )
+    }
+
+    private var projectName: String {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "新组件" : value
+    }
+
+    private func renderLockPreview() async {
+        loadingLockPreview = true
+        try? await Task.sleep(for: .milliseconds(120))
+        guard !Task.isCancelled else { return }
+        let result = await ScriptableRuntimeEngine.shared.execute(
+            code: ThemePreset.makeStarterWidgetCode(name: projectName, preset: selectedPreset),
+            scriptName: projectName, family: family, parameter: "", isDark: isDark,
+            allowLiveNetwork: false, timeoutSeconds: 4
+        )
+        guard !Task.isCancelled else { return }
+        lockPreview = result
+        loadingLockPreview = false
+    }
+
     private func createAndOpen() {
-        let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = projectName
         let code = ThemePreset.makeStarterWidgetCode(name: finalName, preset: selectedPreset)
         let prompt = initialPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let created = store.createProject(

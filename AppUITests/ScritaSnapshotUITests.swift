@@ -142,6 +142,85 @@ final class ScritaSnapshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testStudioLockGuideAndToolPermissions() {
+        let app = XCUIApplication()
+        app.launch()
+        let card = app.buttons["服务器监控"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        card.tap()
+        let tools = app.buttons["assistant.tools"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 10))
+        tools.tap()
+        let share = app.switches["assistant.shareSummary"]
+        let functions = app.switches["assistant.functionCalling"]
+        XCTAssertTrue(functions.waitForExistence(timeout: 6))
+        XCTAssertEqual(functions.value as? String, "0")
+        XCTAssertEqual(share.value as? String, "1")
+        share.tap()
+        functions.tap()
+        XCTAssertEqual(share.value as? String, "0")
+        XCTAssertEqual(functions.value as? String, "1")
+        saveScreenshot(name: "13_ToolPermissions")
+        app.buttons["完成"].firstMatch.tap()
+
+        let guide = app.buttons["assistant.lockLayout"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 6))
+        guide.tap()
+        let choose = app.buttons["assistant.choice.圆形 · 一个关键值"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 6))
+        choose.tap()
+        app.buttons["assistant.previewSelection"].tap()
+        let transcript = app.scrollViews["assistant.transcript"]
+        let dark = app.buttons["assistant.choice.深色壁纸"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 6))
+        if !dark.isSelected { dark.tap() }
+        let apply = app.buttons["assistant.applySettings"]
+        if !apply.isHittable { transcript.swipeUp() }
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: apply)
+        wait(for: [ready], timeout: 8)
+        apply.tap()
+        XCTAssertTrue(app.staticTexts["已更新预览"].waitForExistence(timeout: 5))
+        saveScreenshot(name: "14_CircularGuide")
+        for family in ["锁屏矩形", "锁屏行内"] {
+            app.buttons["studio.lockFamilies"].tap()
+            let item = app.buttons[family].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.tap()
+            let selected = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", family)).firstMatch
+            XCTAssertTrue(selected.waitForExistence(timeout: 5))
+            saveScreenshot(name: family)
+        }
+        app.buttons["studio.family.medium"].tap()
+        guide.tap()
+    }
+
+    @MainActor
+    func testOfflineChoiceDraftDoesNotSend() {
+        let app = XCUIApplication()
+        app.launch()
+        let card = app.buttons["服务器监控"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        card.tap()
+        let directions = app.buttons["assistant.direction"]
+        XCTAssertTrue(directions.waitForExistence(timeout: 10))
+        directions.tap()
+        let first = app.buttons["assistant.choice.优化锁屏信息层级"]
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        first.tap()
+        app.buttons["assistant.choice.添加点击与开关"].tap()
+        let use = app.buttons["assistant.useSelection"]
+        if !use.isHittable { app.scrollViews["assistant.transcript"].swipeUp() }
+        saveScreenshot(name: "15_ChooseDirection")
+        use.tap()
+        let draft = app.descendants(matching: .any)["assistant.composer"].firstMatch
+        let populated = expectation(for: NSPredicate(format: "value CONTAINS %@", "优化锁屏信息层级、添加点击与开关"),
+                                    evaluatedWith: draft)
+        wait(for: [populated], timeout: 6)
+        XCTAssertTrue(app.buttons["发送"].isEnabled)
+        XCTAssertFalse(app.buttons["暂停生成"].exists)
+    }
+
+    @MainActor
     private func saveScreenshot(name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)

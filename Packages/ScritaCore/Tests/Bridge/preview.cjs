@@ -37,10 +37,49 @@ async function run(code, options = {}) {
 async function test() {
   for (const tpl of input.templates) {
     for (const family of input.families) {
-      for (const app of [true, false]) await run(tpl.code, { family, app, parameter: tpl.parameter });
+      for (const app of [true, false]) {
+        const { widget } = await run(tpl.code, { family, app, parameter: tpl.parameter });
+        if (!family.startsWith("accessory")) continue;
+        const round = family === "accessoryCircular";
+        const inline = family === "accessoryInline";
+        const gauge = round && ["专注计数", "习惯打卡", "年度进度", "GitHub 热力", "电量"].includes(tpl.name);
+        let lines = widget.children;
+        if (gauge) {
+          assert.equal(lines.length, 1);
+          assert.equal(lines[0].type, "progress");
+          const meter = lines[0].payload;
+          assert.equal(meter.style, "circular");
+          assert.ok(meter.value >= 0 && meter.value <= 100);
+          assert.ok(meter.size.width + 2 * widget.padding.leading + meter.thickness <= 80);
+          lines = meter.children;
+        }
+        assert.equal(lines.length, inline ? 1 : round ? 2 : 3, tpl.name + " · " + family);
+        assert.equal(widget.addAccessoryWidgetBackground, round);
+        assert.match(widget.url, /^scriptable:\/\/\/run/);
+        for (const { type, payload } of lines) {
+          assert.equal(type, "text");
+          assert.equal(payload.lineLimit, 1);
+          assert.ok(payload.text.length > 0);
+          if (round || inline) assert.equal(payload.alignment, "center");
+        }
+      }
+    }
+  }
+  for (const family of input.families) {
+    const { widget } = await run(input.starter, { family, query: { action: "inc" } });
+    if (family.startsWith("accessory")) {
+      assert.match(widget.url, /action=inc$/);
+      assert.match(widget.children[family === "accessoryInline" ? 0 : 1].payload.text, /1$/);
+      if (family === "accessoryInline") assert.match(widget.children[0].payload.text, /… · 1/);
     }
   }
   const template = (name) => input.templates.find((t) => t.name === name).code;
+  const inc = await run(template("专注计数"), {
+    family: "accessoryCircular",
+    app: true,
+    query: { action: "inc" },
+  });
+  assert.equal(inc.widget.children[0].payload.value, 12.5);
   const server = template("服务器监控");
   const sgp = await run(server, {
     app: true,
@@ -74,6 +113,11 @@ async function test() {
   assert.match(JSON.stringify(login.widget), /@octo/);
   assert.doesNotMatch(JSON.stringify([login.widget, login.files]), /test-only/);
   assert.deepEqual(Object.values(login.kv), ["test-only"]);
+  for (const family of input.families.filter((x) => x.startsWith("accessory"))) {
+    const lock = await run(account, { previous: login, family });
+    assert.doesNotMatch(JSON.stringify(lock.widget), /octo|test-only/);
+    assert.match(JSON.stringify(lock.widget), /已连接/);
+  }
   const hidden = await run(account, { previous: login, action: { id: "visibility", isOn: false } });
   assert.doesNotMatch(JSON.stringify(hidden.widget), /octo/);
   assert.match(JSON.stringify(hidden.widget), /"isOn":false/);

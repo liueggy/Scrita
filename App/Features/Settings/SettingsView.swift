@@ -336,8 +336,8 @@ struct EditorPreviewSettingsView: View {
                     get: { store.settings.defaultPreviewFamily },
                     set: { store.settings.defaultPreviewFamily = $0; store.persist() }
                 )) {
-                    ForEach(WidgetFamily.primaryStageChoices) { f in
-                        Text(f == .accessoryRectangular ? "锁屏" : f.shortLabel).tag(f)
+                    ForEach(WidgetFamily.allCases) { f in
+                        Text(f.isLockScreen ? f.displayName : f.shortLabel).tag(f)
                     }
                 } label: {
                     Label("默认尺寸", systemImage: "rectangle.grid.1x2")

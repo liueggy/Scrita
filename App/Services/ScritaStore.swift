@@ -38,10 +38,11 @@ final class ScritaStore {
         for idx in savedProjects.indices {
             let p = savedProjects[idx]
             let isLikelyUntouched = p.versions.count <= 2 &&
-                !p.versions.contains(where: { $0.source == .manualEdit || $0.source == .aiFix }) &&
+                p.versions.first?.code == p.code && p.versions.allSatisfy({ $0.source == .template }) &&
                 (!p.code.contains("config.runsInWidget") || p.code.contains("LinearGradient"))
             if isLikelyUntouched, let upgraded = WidgetTemplates.upgradedCode(forLegacyProjectNamed: p.name) {
                 savedProjects[idx].code = upgraded
+                savedProjects[idx].supportedFamilies = WidgetFamily.allCases
                 if p.name == "服务器监控环" { savedProjects[idx].name = "服务器监控" }
                 if p.name == "考研倒数日" || p.name == "流光倒数日" { savedProjects[idx].name = "倒数日" }
                 if p.name == "专注进度环" { savedProjects[idx].name = "专注计数" }
@@ -187,7 +188,8 @@ final class ScritaStore {
             category: category,
             code: code,
             widgetParameter: parameter,
-            preferredFamily: family ?? settings.defaultPreviewFamily
+            preferredFamily: family ?? settings.defaultPreviewFamily,
+            supportedFamilies: code.contains("function lockSummary(") ? WidgetFamily.allCases : [.small, .medium, .large]
         )
         projects.insert(project, at: 0)
         if let prompt = initialPrompt?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {

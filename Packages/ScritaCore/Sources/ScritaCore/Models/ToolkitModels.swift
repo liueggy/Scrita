@@ -62,7 +62,7 @@ public struct ThemePreset: Identifiable, Equatable, Sendable {
         let safe = name
             .replacingOccurrences(of: "\\", with: "")
             .replacingOccurrences(of: "\"", with: "'")
-            .replacingOccurrences(of: "\n", with: " ")
+            .components(separatedBy: .newlines).joined(separator: " ")
         return WidgetTemplates.themedKit(preset) + """
         // \(safe)
         const st = load("scrita_custom.json", { n: 0 });
@@ -74,8 +74,7 @@ public struct ThemePreset: Identifiable, Equatable, Sendable {
         save("scrita_custom.json", st);
         const w = newWidget();
         if (isLock) {
-          label(w, "\(safe)", 10, T.dim);
-          label(w, String(st.n), 16, T.fg);
+          lockSummary(w, "\(safe)", String(st.n), "点按计数 +1", "计数", run + "?action=inc");
         } else {
           header(w, "\(safe)", "+1", run + "?action=inc");
           w.addSpacer();
@@ -484,6 +483,25 @@ public struct ScriptableAPIDocItem: Identifiable, Equatable, Sendable {
             signature: "new ListWidget()",
             summary: "小组件根容器，支持 backgroundColor、refreshAfterDate、setPadding、spacing、url 与 present*。",
             example: "const w = new ListWidget();\nw.backgroundColor = Color.dynamic(new Color(\"#F4F1EA\"), new Color(\"#0B0B0B\"));\nw.refreshAfterDate = new Date(Date.now() + 900000);"
+        ),
+        ScriptableAPIDocItem(
+            id: "lock-screen",
+            name: "锁屏布局",
+            signature: "config.widgetFamily / addAccessoryWidgetBackground",
+            summary: "行内只放一行，圆形居中显示一个数值，矩形保留两到三行。用 widget.url 提供点击入口，隐藏账户和联系方式。",
+            example: #"""
+const family = config.widgetFamily;
+const round = family === "accessoryCircular";
+const inline = family === "accessoryInline";
+const w = new ListWidget();
+w.addAccessoryWidgetBackground = round;
+w.setPadding(0, 0, 0, 0);
+const t = w.addText(round ? "72%" : "电量 · 72%");
+t.lineLimit = 1;
+if (round || inline) t.centerAlignText();
+Script.setWidget(w);
+Script.complete();
+"""#
         ),
         ScriptableAPIDocItem(
             id: "interactive-controls",

@@ -47,23 +47,10 @@ public enum ScriptableURLBuilder {
 
 public enum ScriptableCodeExtractor {
     public static func extractJavaScript(from response: String) -> String? {
-        let trimmed = response.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        let pattern = #"```(?:javascript|js)?\s*\n([\s\S]*?)```"#
-        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
-            let ns = trimmed as NSString
-            let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
-            if let last = matches.last, last.numberOfRanges >= 2 {
-                let code = ns.substring(with: last.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !code.isEmpty { return code }
-            }
-        }
-
-        if trimmed.contains("ListWidget") || trimmed.contains("Script.setWidget") {
-            return trimmed
-        }
-        return nil
+        let reply = AssistantReply(response)
+        guard !reply.hasOpenFence, reply.scripts.count == 1, reply.patches.isEmpty,
+              let script = reply.scripts.first, !script.isEmpty else { return nil }
+        return script
     }
 
     public static func diffSummary(oldCode: String, newCode: String) -> String {
@@ -92,21 +79,10 @@ public enum ScriptableCodeExtractor {
 
     /// Applies either a compact ```patch block (`<<< / === / >>>`) or a full/kit-marker ```javascript block.
     public static func applyAIResponse(_ response: String, to currentCode: String) -> (code: String, mode: String)? {
-        let trimmed = response.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        if let patched = applyPatchBlock(from: trimmed, to: currentCode) {
-            return (patched, "patch")
-        }
-
-        if let extracted = extractJavaScript(from: trimmed) {
-            let hydrated = rehydrateKit(in: extracted, preservingFrom: currentCode)
-            return (hydrated, "full")
-        }
-        return nil
+        AssistantReply(response).applying(to: currentCode)
     }
 
-    private static func rehydrateKit(in code: String, preservingFrom currentCode: String) -> String {
+    static func rehydrateKit(in code: String, preservingFrom currentCode: String) -> String {
         let markers = ["// [SCRITA_KIT]", "// [USE_SCRITA_KIT]"]
         guard let marker = markers.first(where: { code.contains($0) }) else {
             return code
@@ -120,14 +96,7 @@ public enum ScriptableCodeExtractor {
         return code.replacingOccurrences(of: marker, with: kitToUse)
     }
 
-    private static func applyPatchBlock(from response: String, to currentCode: String) -> String? {
-        let fencePattern = #"```patch\s*\n([\s\S]*?)```"#
-        guard let fenceRegex = try? NSRegularExpression(pattern: fencePattern, options: [.caseInsensitive]) else { return nil }
-        let ns = response as NSString
-        guard let fenceMatch = fenceRegex.firstMatch(in: response, range: NSRange(location: 0, length: ns.length)),
-              fenceMatch.numberOfRanges >= 2 else { return nil }
-
-        let patchBody = ns.substring(with: fenceMatch.range(at: 1))
+    static func applyPatchBody(_ patchBody: String, to currentCode: String) -> String? {
         let hunkPattern = #"<<<\r?\n([\s\S]*?)\r?\n===\r?\n([\s\S]*?)\r?\n>>>"#
         guard let hunkRegex = try? NSRegularExpression(pattern: hunkPattern) else { return nil }
         let pns = patchBody as NSString
@@ -135,9 +104,14 @@ public enum ScriptableCodeExtractor {
         guard !matches.isEmpty else { return nil }
 
         var updated = currentCode
+        var end = 0
         for match in matches {
+            let gap = pns.substring(with: NSRange(location: end, length: match.range.location - end))
+            guard gap.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            end = NSMaxRange(match.range)
             let search = pns.substring(with: match.range(at: 1))
             let replace = pns.substring(with: match.range(at: 2))
+            guard !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             if let range = updated.range(of: search) {
                 updated.replaceSubrange(range, with: replace)
             } else if let linePatched = replaceTrimmedLines(in: updated, search: search, replace: replace) {
@@ -146,6 +120,7 @@ public enum ScriptableCodeExtractor {
                 return nil
             }
         }
+        guard pns.substring(from: end).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return updated
     }
 
@@ -198,6 +173,16 @@ public enum TokenEstimator {
 }
 
 public enum ScriptablePromptBuilder {
+    static let omittedSource = "// [SCRITA_OMITTED]"
+
+    /// Keep both setup and final output. With compression disabled even the
+    /// largest built-in template, including its helpers, fits in full.
+    static func sourceExcerpt(_ code: String, tokenSaver: Bool) -> String {
+        let budget = tokenSaver ? 6000 : 24000
+        guard code.count > budget else { return code }
+        return String(code.prefix(budget / 2)) + "\n" + omittedSource + "\n" + String(code.suffix(budget / 2))
+    }
+
     /// Deterministic keyword router returning only 1-3 compact API lines relevant to the prompt.
     public static func smartReferenceHints(for userPrompt: String) -> String {
         let q = userPrompt.lowercased()
@@ -236,10 +221,13 @@ public enum ScriptablePromptBuilder {
         Output ES6 JS for Scriptable (`ListWidget`). No DOM/window/fetch/localStorage.
         Visual style: flat Nothing/Lovable aesthetic with solid `Color.dynamic`, crisp spacing, monospaced/dot-matrix data hierarchy, and ONE accent color. Do NOT use `LinearGradient` unless explicitly requested.
         Always set `ctx.respectScreenScale=true` on DrawContext, handle `small`/`medium`/`large`/`accessory*` via `config.widgetFamily`, wrap `Request` in try/catch with offline fallback, and call `Script.complete()`.
-        Reply with 1 short Chinese sentence + code.
+        \(AssistantTools.instructions)
         """
         if let targetFamily {
             prompt += "\nFamily: \(targetFamily.scriptableName)"
+            if targetFamily.isLockScreen {
+                prompt += "\nLock screen: monochrome, transparent, no private details. accessoryInline 240x28 one short line. accessoryCircular 76x76 center one value with a short label. accessoryRectangular 172x76 up to three lines. Give each a dedicated branch. Provide a widget.url tap fallback."
+            }
         }
         let trimmedExtra = extra.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedExtra.isEmpty {
@@ -251,17 +239,25 @@ public enum ScriptablePromptBuilder {
                 prompt += "\n\(smart)"
             }
         }
+        prompt += "\nOnly when writing code:"
         if let rawCode = currentCode?.trimmingCharacters(in: .whitespacesAndNewlines), !rawCode.isEmpty {
             let (compressed, hadKit) = tokenSaver ? ScriptableCodeExtractor.compressKit(in: rawCode) : (rawCode, nil)
             if hadKit != nil {
                 prompt += "\nKit marker `// [SCRITA_KIT]` provides: T{bg,fg,dim,line,red}, fam, isLock, isSmall, run, fm, qp, load(f,def), save(f,v), canvas(w,h), dotText(s,d,c), big(st,s,d,c), dotBar(v,n,d,on,off), label(st,s,sz,c), header(w,l,r,url), meter(w,n,v,dots,d,shown), newWidget(), menu(t,m,items), show(w)."
+                if rawCode.contains("function lockSummary(") {
+                    prompt += "\nKit also provides lockSummary(w,title,value,detail,compact,url) for all three lock families. An optional seventh argument (0-100) adds a circular gauge."
+                }
                 prompt += "\nFor small edits prefer a ```patch block:\n<<<\nexact old lines\n===\nnew lines\n>>>\nFor full rewrites keep `// [SCRITA_KIT]` on line 1 inside ```javascript."
             } else if tokenSaver {
                 prompt += "\nFor small edits prefer a ```patch block (<<<\\nold\\n===\\nnew\\n>>>); otherwise return a single ```javascript block."
             } else {
                 prompt += "\nReturn a single ```javascript block containing the full script."
             }
-            prompt += "\nCurrent:\n```javascript\n\(compressed.prefix(6000))\n```"
+            let excerpt = sourceExcerpt(compressed, tokenSaver: tokenSaver)
+            if excerpt.contains(omittedSource) {
+                prompt += "\nThe middle is omitted. Only patch exact visible lines. Do not rewrite or return the omission marker."
+            }
+            prompt += "\nCurrent:\n```javascript\n\(excerpt)\n```"
         } else {
             prompt += "\nReturn a single ```javascript block. You may put `// [SCRITA_KIT]` on line 1 to reuse the flat dot-matrix kit."
         }
@@ -275,7 +271,8 @@ public enum ScriptablePromptBuilder {
         family: WidgetFamily,
         recentLogs: [RuntimeLogEntry],
         includeLogs: Bool,
-        tokenSaver: Bool = true
+        tokenSaver: Bool = true,
+        includeCode: Bool = true
     ) -> String {
         var text = "修复报错（\(family.scriptableName)）："
         if let line = errorLine {
@@ -287,8 +284,9 @@ public enum ScriptablePromptBuilder {
             let logText = recentLogs.prefix(4).map { "[\($0.level.rawValue)] \($0.message)" }.joined(separator: "\n")
             text += "\n日志:\n\(logText)"
         }
+        guard includeCode else { return text }
         let body = tokenSaver ? ScriptableCodeExtractor.compressKit(in: code).compressed : code
-        text += "\n```javascript\n\(body.prefix(5000))\n```"
+        text += "\n```javascript\n\(sourceExcerpt(body, tokenSaver: tokenSaver))\n```"
         return text
     }
 }

@@ -14,6 +14,82 @@ final class StudioViewModel {
         var id: String { rawValue }
     }
 
+    enum InspectorTab: String, CaseIterable, Identifiable {
+        case console = "控制台"
+        case network = "请求"
+        case sandbox = "沙盒"
+        case preflight = "预检"
+        var id: String { rawValue }
+    }
+
+    var inspectorTab: InspectorTab = .console
+    var shareToolSummary = true
+    var useFunctionCalling = false
+    var localCard: AssistantCard?
+    var showAITools = false
+    var pendingAssistantAction: StudioAction?
+
+    var toolSummary: String {
+        AssistantTools.summary(family: family, diagnostics: diagnostics, result: runtimeOutput?.result,
+                               statuses: runtimeOutput?.requests.map(\.status) ?? [],
+                               network: store?.settings.allowLiveNetwork == true && preview.networkEnabled,
+                               dialogs: preview.dialogsEnabled, interactions: preview.actionsEnabled)
+    }
+
+    var toolbox: AssistantToolbox? {
+        guard useFunctionCalling else { return nil }
+        guard shareToolSummary else { return AssistantToolbox() }
+        return AssistantToolbox(family: family, diagnostics: diagnostics, result: runtimeOutput?.result,
+                                statuses: runtimeOutput?.requests.map(\.status) ?? [],
+                                network: store?.settings.allowLiveNetwork == true && preview.networkEnabled,
+                                dialogs: preview.dialogsEnabled, interactions: preview.actionsEnabled)
+    }
+
+    private var toolContext: String {
+        if useFunctionCalling {
+            return "\nIf function calling is available, use scrita_read only when necessary. Request all resources in one round. Use scrita_present by itself to ask for a decision. After receiving a tool result, answer directly in prose, code or scrita-ui."
+        }
+        return shareToolSummary ? "\nScrita tools:\n" + toolSummary : ""
+    }
+
+    func toggleCard(_ card: AssistantCard) {
+        localCard = localCard == card ? nil : card
+        if localCard != nil { isStageCollapsed = true }
+    }
+
+    func appendDraft(_ text: String) {
+        promptText = promptText.isEmpty ? text : promptText + "\n" + text
+    }
+
+    func actionLabel(_ action: StudioAction) -> String {
+        if action == .runApp {
+            return preview.networkEnabled && store?.settings.allowLiveNetwork == true ? "应用运行 · 联网" : "应用运行 · 离线"
+        }
+        return action.label
+    }
+
+    func perform(_ action: StudioAction) {
+        guard !isGenerating else { return }
+        ScritaHaptics.selection(enabled: store?.settings.enableHaptics ?? true)
+        switch action {
+        case .preview, .inline, .circular, .rectangular:
+            isStageCollapsed = false
+            if let size = action.family { selectFamily(size) }
+            else { Task { await runPreview() } }
+        case .runApp:
+            guard !isRunning else { return }
+            isStageCollapsed = false
+            Task { await runPreview(mode: .app) }
+        case .matrix: showMatrixSheet = true
+        case .preflight, .requests, .console:
+            inspectorTab = action == .preflight ? .preflight : (action == .requests ? .network : .console)
+            workspaceTab = .inspector
+        case .settings: showRunSettings = true
+        case .code: workspaceTab = .code
+        case .report: appendDraft(toolSummary)
+        }
+    }
+
     var project: WidgetProject?
     var workspaceTab: WorkspaceTab = .chat
     var family: WidgetFamily = .medium
@@ -60,6 +136,20 @@ final class StudioViewModel {
     private var generationTask: Task<Void, Never>?
     private var autoPreviewTask: Task<Void, Never>?
     private var hasBound = false
+    private var matrixID = UUID()
+
+    var lockWarnings: [ScriptableDiagnostic] {
+        guard family.isLockScreen else { return [] }
+        return diagnostics.filter { $0.id.hasPrefix("lock-") }
+    }
+
+    func draftLockFix() {
+        let advice = lockWarnings.map(\.suggestion).joined(separator: "\n")
+        appendDraft("请优化\(family.displayName)，保留数据来源和已有交互，隐藏隐私信息。\n" + advice)
+        workspaceTab = .chat
+        isStageCollapsed = true
+        localCard = nil
+    }
 
     var diagnosticIssueCount: Int {
         diagnostics.filter { $0.severity == .error || $0.severity == .warning }.count
@@ -130,6 +220,16 @@ final class StudioViewModel {
         await runPreview(mode: .widget, widgetAction: id == "__refresh__" ? nil : action)
     }
 
+    func selectFamily(_ size: WidgetFamily) {
+        family = size
+        if var updated = project, updated.preferredFamily != size {
+            updated.preferredFamily = size
+            project = updated
+            store?.updateProject(updated)
+        }
+        Task { await runPreview() }
+    }
+
     func runPreview(mode: PreviewSession.Mode = .automatic, queryParameters: [String: String] = [:],
                     widgetAction: [String: Any]? = nil) async {
         guard let liveProject = project, let store, hasBound else { return }
@@ -138,7 +238,10 @@ final class StudioViewModel {
             project: liveProject, family: family, isDark: isDark, settings: store.settings,
             mode: mode, query: queryParameters, action: widgetAction
         ) else { return }
-        diagnostics = ScriptableLinter.analyze(code: liveProject.code)
+        let lockChecks = output.result.widget.map {
+            ScriptableLinter.lockScreenDiagnostics(widget: $0, family: family)
+        } ?? []
+        diagnostics = lockChecks + ScriptableLinter.analyze(code: liveProject.code)
         refreshSandboxState()
 
         if var updated = project {
@@ -153,8 +256,12 @@ final class StudioViewModel {
     func renderMultiSizeMatrix() async {
         guard let liveProject = project, let store else { return }
         isRenderingMatrix = true
-        var results: [WidgetFamily: ExecutedWidgetOutput] = [:]
+        multiSizeOutputs.removeAll()
+        let id = UUID()
+        matrixID = id
+        defer { if id == matrixID { isRenderingMatrix = false } }
         for fam in WidgetFamily.allCases {
+            guard !Task.isCancelled, matrixID == id else { return }
             let out = await ScriptableRuntimeEngine.shared.execute(
                 code: liveProject.code,
                 scriptName: "\(liveProject.name)_matrix_\(fam.rawValue)",
@@ -165,10 +272,9 @@ final class StudioViewModel {
                 allowLiveNetwork: false,
                 timeoutSeconds: min(5, store.settings.scriptTimeoutSeconds)
             )
-            results[fam] = out
+            guard !Task.isCancelled, matrixID == id else { return }
+            multiSizeOutputs[fam] = out
         }
-        multiSizeOutputs = results
-        isRenderingMatrix = false
     }
 
     func handleWidgetTapURL(_ urlStr: String) async {
@@ -246,10 +352,10 @@ final class StudioViewModel {
             targetFamily: family,
             tokenSaver: store.settings.tokenSaverMode,
             userHint: promptText
-        )
+        ) + toolContext
         let pending = ChatMessage(role: .user, text: promptText)
         let maxHist = store.settings.tokenSaverMode ? 6 : 24
-        return TokenEstimator.estimateRequestTokens(systemPrompt: sys, messages: current.messages + [pending], maxHistory: maxHist)
+        return TokenEstimator.estimateRequestTokens(systemPrompt: sys, messages: current.messages + [pending], maxHistory: maxHist) + (toolbox?.estimatedDefinitionTokens ?? 0)
     }
 
     func exportPosterPNG() {
@@ -271,6 +377,8 @@ final class StudioViewModel {
     }
 
     func beginEditing(_ msg: ChatMessage) {
+        guard !isGenerating else { return }
+        attachedImageData = nil
         editingMessageId = msg.id
         promptText = msg.text
         if let b64 = msg.imageDataBase64, let data = Data(base64Encoded: b64) {
@@ -307,14 +415,18 @@ final class StudioViewModel {
             family: family,
             recentLogs: runtimeOutput?.result.logs ?? [],
             includeLogs: store.settings.autoAttachLogsOnFix,
-            tokenSaver: store.settings.tokenSaverMode
+            tokenSaver: store.settings.tokenSaverMode,
+            includeCode: false
         )
         startPromptTask(fixPrompt, displayText: "修复运行报错：\(errorMessage)", isFix: true)
     }
 
     func startPromptTask(_ rawText: String, displayText: String? = nil, isFix: Bool = false) {
+        guard !isGenerating, !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         generationTask?.cancel()
+        localCard = nil
         generationTask = Task {
+            guard !Task.isCancelled else { return }
             await sendPrompt(rawText, displayText: displayText, isFix: isFix)
         }
     }
@@ -323,15 +435,10 @@ final class StudioViewModel {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var current = project, let store else { return }
 
-        if let editId = editingMessageId,
-           let editIdx = current.messages.firstIndex(where: { $0.id == editId }) {
-            if let baseVer = current.messages[editIdx].baseSnapshotVersion,
-               let snap = current.versions.first(where: { $0.version == baseVer }) {
-                current.code = snap.code
-            }
-            current.messages.removeSubrange(editIdx...)
-            editingMessageId = nil
-        }
+        // Editing branches the model's history only. Keep the live code and the
+        // previous conversation intact until the replacement actually succeeds.
+        let editID = editingMessageId
+        editingMessageId = nil
 
         let imageB64 = attachedImageData?.base64EncodedString()
         attachedImageData = nil
@@ -360,11 +467,12 @@ final class StudioViewModel {
             imageDataBase64: imageB64,
             baseSnapshotVersion: current.currentVersion
         )
-        current.messages.append(userMsg)
         var historyForAI = current.messages
-        if isFix, let lastIdx = historyForAI.indices.last {
-            historyForAI[lastIdx] = ChatMessage(role: .user, text: trimmed, imageDataBase64: imageB64)
+        if let editID, let index = historyForAI.firstIndex(where: { $0.id == editID }) {
+            historyForAI.removeSubrange(index...)
         }
+        historyForAI.append(ChatMessage(role: .user, text: trimmed, imageDataBase64: imageB64))
+        current.messages.append(userMsg)
 
         let placeholderId = UUID()
         current.messages.append(ChatMessage(id: placeholderId, role: .assistant, text: "…"))
@@ -390,8 +498,8 @@ final class StudioViewModel {
             targetFamily: family,
             tokenSaver: tokenSaver,
             userHint: trimmed
-        )
-        let estInTokens = TokenEstimator.estimateRequestTokens(systemPrompt: sysPrompt, messages: historyForAI, maxHistory: maxHistory)
+        ) + toolContext
+        let estInTokens = TokenEstimator.estimateRequestTokens(systemPrompt: sysPrompt, messages: historyForAI, maxHistory: maxHistory) + (toolbox?.estimatedDefinitionTokens ?? 0)
 
         do {
             let result = try await OpenAICompatibleClient.sendChatResult(
@@ -404,16 +512,27 @@ final class StudioViewModel {
                 reasoningEffort: store.settings.reasoningEffort,
                 stream: store.settings.streamSSE,
                 maxHistoryMessages: maxHistory,
+                toolbox: toolbox,
                 onLog: { level, title, detail in
                     AppLogger.log(category: .ai, level: level, title: title, detail: detail)
                 },
                 onStream: { snapshot in
                     Task { @MainActor in
-                        guard !Task.isCancelled else { return }
+                        guard self.activePlaceholderId == placeholderId, self.generationTask != nil else { return }
                         self.liveStreamSnapshot = snapshot
                     }
                 }
             )
+            try Task.checkCancellation()
+            guard let latest = project, latest.messages.contains(where: { $0.id == placeholderId }) else { return }
+            let baseCode = current.code
+            current = latest
+            let unchanged = baseCode == current.code
+            if unchanged, let editID,
+               let start = current.messages.firstIndex(where: { $0.id == editID }),
+               let end = current.messages.firstIndex(where: { $0.id == userMsg.id }), start < end {
+                current.messages.removeSubrange(start..<end)
+            }
             applyResponse(
                 result,
                 to: &current,
@@ -421,31 +540,32 @@ final class StudioViewModel {
                 promptNote: displayText ?? trimmed,
                 isFix: isFix,
                 autoSnapshot: store.settings.autoSnapshot,
-                estimatedInputTokens: estInTokens
+                estimatedInputTokens: estInTokens,
+                canApply: unchanged
             )
             project = current
-            diagnostics = ScriptableLinter.analyze(code: current.code)
             store.updateProject(current)
             ScritaHaptics.success(enabled: store.settings.enableHaptics)
-            await runPreview()
-        } catch is CancellationError {
-            handleCancelled(current: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix, autoSnapshot: store.settings.autoSnapshot)
-            project = current
-            store.updateProject(current)
-        } catch let urlErr as URLError where urlErr.code == .cancelled {
-            handleCancelled(current: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix, autoSnapshot: store.settings.autoSnapshot)
-            project = current
-            store.updateProject(current)
+            if unchanged && current.code != baseCode {
+                diagnostics = ScriptableLinter.analyze(code: current.code)
+                activePlaceholderId = nil
+                await runPreview()
+            }
         } catch {
+            guard var current = project, let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) else { return }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
+                let partial = AssistantReply(liveStreamSnapshot?.contentText ?? "")
+                let prose = partial.stream.proseText
+                current.messages[idx].text = "已暂停生成，原代码未改动。" + (prose.isEmpty ? "" : "\n" + prose)
+                project = current
+                store.updateProject(current)
+                return
+            }
             var message = "请求失败（\(sel.provider.name) · \(sel.model.label)）：\(error.localizedDescription)"
             if let clientErr = error as? OpenAIClientError, let code = clientErr.statusCode, (code == 401 || code == 403) {
                 message += "\n请检查该服务商的 API Key 是否正确。"
             }
-            if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
-                current.messages[idx].text = message
-            } else {
-                current.messages.append(ChatMessage(role: .assistant, text: message))
-            }
+            current.messages[idx].text = message
             project = current
             store.updateProject(current)
             ScritaHaptics.warning(enabled: store.settings.enableHaptics)
@@ -459,17 +579,24 @@ final class StudioViewModel {
         promptNote: String,
         isFix: Bool,
         autoSnapshot: Bool,
-        estimatedInputTokens: Int
+        estimatedInputTokens: Int,
+        canApply: Bool
     ) {
         let finalResponse = result.content
+        let reply = AssistantReply(finalResponse)
         var newVersion: Int?
         var diff: String?
         var applyMode: String?
-        if let applied = ScriptableCodeExtractor.applyAIResponse(finalResponse, to: current.code) {
+        if canApply, let applied = reply.applying(to: current.code) {
             applyMode = applied.mode
             diff = ScriptableCodeExtractor.diffSummary(oldCode: current.code, newCode: applied.code)
+            if autoSnapshot, current.code != applied.code, current.versions.first?.code != current.code {
+                current.versions.insert(WidgetSnapshot(version: current.currentVersion + 1, source: .manualEdit,
+                                                      note: "AI 修改前的手动编辑", code: current.code), at: 0)
+            }
+            let changed = current.code != applied.code
             current.code = applied.code
-            if autoSnapshot {
+            if autoSnapshot && changed {
                 let nextV = current.currentVersion + 1
                 newVersion = nextV
                 current.versions.insert(
@@ -488,50 +615,17 @@ final class StudioViewModel {
             tokSummary = "~\(estimatedInputTokens + estOut) tok\(modePart)"
         }
         if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
-            let cleaned = finalResponse
-                .replacingOccurrences(of: #"```[\s\S]*?```"#, with: "代码已更新。", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            current.messages[idx].text = cleaned.isEmpty ? "已更新预览。" : cleaned
+            current.messages[idx].text = canApply
+                ? reply.displayText(applied: applyMode != nil)
+                : "生成期间代码已更改，未覆盖你的编辑。请基于最新代码重试。"
+            current.messages[idx].card = canApply ? reply.card : nil
+            current.messages[idx].toolLabels = result.toolLabels.isEmpty ? nil : result.toolLabels
             current.messages[idx].snapshotVersion = newVersion
             current.messages[idx].diffSummary = diff
             current.messages[idx].tokenSummary = tokSummary
             if let reasoning = result.reasoningText, !reasoning.isEmpty {
                 current.messages[idx].reasoningText = reasoning
                 current.messages[idx].reasoningDurationSeconds = result.reasoningDurationSeconds
-            }
-        }
-    }
-
-    private func handleCancelled(current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool, autoSnapshot: Bool) {
-        let partialContent = liveStreamSnapshot?.contentText ?? ""
-        let partialReasoning = liveStreamSnapshot?.reasoningText ?? ""
-        let rSeconds = liveStreamSnapshot?.reasoningSeconds
-
-        if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
-            if !partialReasoning.isEmpty {
-                current.messages[idx].reasoningText = partialReasoning
-                current.messages[idx].reasoningDurationSeconds = rSeconds
-            }
-            if partialContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                current.messages[idx].text = "已暂停生成。"
-            } else if let applied = ScriptableCodeExtractor.applyAIResponse(partialContent, to: current.code) {
-                current.code = applied.code
-                current.messages[idx].text = "已暂停生成（已保留已接收代码）。"
-                if autoSnapshot {
-                    let nextV = current.currentVersion + 1
-                    current.versions.insert(
-                        WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: applied.code),
-                        at: 0
-                    )
-                    current.messages[idx].snapshotVersion = nextV
-                }
-            } else {
-                let summary = OpenAICompatibleClient.summarizeStreamingContent(partialContent)
-                if !summary.proseText.isEmpty {
-                    current.messages[idx].text = summary.proseText + "\n\n（已暂停生成）"
-                } else {
-                    current.messages[idx].text = "已暂停生成。"
-                }
             }
         }
     }

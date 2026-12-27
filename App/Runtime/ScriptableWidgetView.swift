@@ -19,7 +19,28 @@ struct ScriptableStageView: View {
         ZStack {
             Self.wallpaperView(for: wallpaper)
             Group {
-                if let widget = output?.result.widget {
+                if family.isLockScreen, let widget = output?.result.widget {
+                    TimelineView(.everyMinute) { context in
+                        LockScreenComposition(
+                            family: family,
+                            wallpaper: wallpaper,
+                            date: context.date,
+                            expanded: expanded
+                        ) {
+                            RenderedWidgetCard(
+                                widget: widget,
+                                canvasImages: output?.canvasImages ?? [:],
+                                family: family,
+                                finish: finish,
+                                isDark: isDark,
+                                onTapURL: onTapURL,
+                                onWidgetAction: onWidgetAction,
+                                accessoryInk: Self.ink(for: wallpaper)
+                            )
+                        }
+                    }
+                    .accessibilityIdentifier("preview.lock." + family.rawValue)
+                } else if let widget = output?.result.widget {
                     GeometryReader { proxy in
                         let size = family.previewSize
                         let fit = min((proxy.size.width - 20) / CGFloat(size.width), (proxy.size.height - 20) / CGFloat(size.height))
@@ -68,10 +89,11 @@ struct ScriptableStageView: View {
     }
 
     private var stageHeight: CGFloat {
-        if expanded { return family.isLockScreen ? 204 : (family == .large ? 390 : 298) }
+        if family == .accessoryInline { return expanded ? 214 : 138 }
+        if expanded { return family.isLockScreen ? 292 : (family == .large ? 390 : 298) }
         switch family {
         case .large: return 226
-        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 138
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 196
         case .small, .medium: return 188
         }
     }
@@ -83,6 +105,10 @@ struct ScriptableStageView: View {
         case .large: return 0.57
         case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 1.15
         }
+    }
+
+    static func ink(for wallpaper: WidgetWallpaper) -> Color {
+        isLightBackdrop(wallpaper) ? Color(hex: "#191918") : .white
     }
 
     static func isLightBackdrop(_ wallpaper: WidgetWallpaper) -> Bool {
@@ -135,6 +161,50 @@ struct ScriptableStageView: View {
     }
 }
 
+/// Render the accessory in its position relative to the system clock.
+/// The accessory keeps its logical size so links and controls share the visual transform.
+struct LockScreenComposition<Accessory: View>: View {
+    let family: WidgetFamily
+    let wallpaper: WidgetWallpaper
+    let date: Date
+    let expanded: Bool
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = family.previewSize
+            let inline = family == .accessoryInline
+            let scale = max(0.1, min(expanded ? 1.38 : 1, (proxy.size.width - 24) / size.width))
+            let content = accessory()
+                .scaleEffect(scale)
+                .frame(width: size.width * scale, height: size.height * scale)
+
+            VStack(spacing: expanded ? 7 : 3) {
+                if inline {
+                    content
+                } else {
+                    Text(date, format: .dateTime.month().day().weekday(.wide))
+                        .font(.system(size: expanded ? 17 : 13, weight: .semibold, design: .rounded))
+                        .opacity(0.88)
+                        .lineLimit(1)
+                }
+                Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
+                    .font(.system(size: expanded ? 78 : 52, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .accessibilityLabel(Text(date, style: .time))
+                    .allowsHitTesting(false)
+                if !inline {
+                    content
+                }
+            }
+            .foregroundStyle(ScriptableStageView.ink(for: wallpaper))
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+}
+
 struct RenderedWidgetCard: View {
     let widget: RenderedWidget
     let canvasImages: [String: UIImage]
@@ -144,6 +214,12 @@ struct RenderedWidgetCard: View {
     var onTapURL: ((String) -> Void)? = nil
     var onWidgetAction: ((String, Bool?) -> Void)? = nil
 
+    var accessoryInk: Color? = nil
+
+    private var ink: Color? {
+        family.isLockScreen ? (accessoryInk ?? (isDark ? .white : .black)) : nil
+    }
+
     private var targetSize: CGSize {
         let s = family.previewSize
         return CGSize(width: s.width, height: s.height)
@@ -152,35 +228,46 @@ struct RenderedWidgetCard: View {
     private var cornerRadius: CGFloat {
         switch family {
         case .accessoryCircular: return targetSize.height / 2
-        case .accessoryRectangular, .accessoryInline: return 16
+        case .accessoryRectangular: return 12
+        case .accessoryInline: return 0
         case .small, .medium, .large: return 22
         }
     }
 
+    private var contentPadding: EdgeInsets {
+        let cap: Double = family == .accessoryInline ? 0 : (family.isLockScreen ? 6 : .infinity)
+        let p = widget.padding
+        return EdgeInsets(
+            top: min(p.top, cap), leading: min(p.leading, cap),
+            bottom: min(p.bottom, cap), trailing: min(p.trailing, cap)
+        )
+    }
+
     var body: some View {
-        let card = VStack(alignment: .leading, spacing: widget.spacing) {
+        let inline = family == .accessoryInline
+        let round = family == .accessoryCircular
+        let spacing = family.isLockScreen ? min(widget.spacing, 3) : widget.spacing
+        let layout = inline
+            ? AnyLayout(HStackLayout(spacing: spacing))
+            : AnyLayout(VStackLayout(alignment: round ? .center : .leading, spacing: spacing))
+        let card = layout {
             ForEach(Array(widget.children.enumerated()), id: \.offset) { _, element in
-                renderElement(element)
+                renderElement(element, inHorizontalStack: inline)
             }
         }
-        .padding(EdgeInsets(
-            top: widget.padding.top,
-            leading: widget.padding.leading,
-            bottom: widget.padding.bottom,
-            trailing: widget.padding.trailing
-        ))
-        .frame(width: targetSize.width, height: targetSize.height, alignment: .leading)
+        .padding(contentPadding)
+        .frame(width: targetSize.width, height: targetSize.height, alignment: round || inline ? .center : .leading)
         .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.black.opacity(isDark ? 0.35 : 0.08), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous)
+                .strokeBorder(Color.black.opacity(family.isLockScreen ? 0 : (isDark ? 0.35 : 0.08)), lineWidth: 0.75)
         )
-        .shadow(color: .black.opacity(family.isLockScreen ? 0.08 : 0.14), radius: 10, y: 4)
-        .saturation(finish == .tinted ? 0.42 : 1.0)
+        .shadow(color: .black.opacity(family.isLockScreen ? 0 : 0.14), radius: 10, y: 4)
+        .saturation(family.isLockScreen ? 0 : (finish == .tinted ? 0.42 : 1.0))
 
         if let url = widget.url, !url.isEmpty, let onTapURL {
-            card.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            card.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous))
                 .onTapGesture { onTapURL(url) }
         } else {
             card
@@ -208,8 +295,10 @@ struct RenderedWidgetCard: View {
 
     @ViewBuilder
     private var cardBackground: some View {
-        if finish == .clear || family.isLockScreen {
-            Color.white.opacity(finish == .clear ? 0.18 : 0.16)
+        if let ink {
+            ink.opacity(widget.addAccessoryWidgetBackground && family != .accessoryInline ? 0.14 : 0)
+        } else if finish == .clear {
+            Color.white.opacity(0.18)
                 .background(.ultraThinMaterial)
         } else if let bgImg = widget.backgroundImage {
             renderBackgroundImage(bgImg)
@@ -256,7 +345,7 @@ struct RenderedWidgetCard: View {
             return AnyView(Spacer(minLength: 0))
 
         case .text(let node):
-            let color = node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
             let textAlign: TextAlignment = {
                 switch node.alignment {
                 case "center": return .center
@@ -269,10 +358,10 @@ struct RenderedWidgetCard: View {
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
                 .multilineTextAlignment(textAlign)
-                .lineLimit(node.lineLimit)
-                .minimumScaleFactor(CGFloat(node.minimumScaleFactor))
+                .lineLimit(family.isLockScreen ? 1 : node.lineLimit)
+                .minimumScaleFactor(CGFloat(family.isLockScreen ? min(0.74, node.minimumScaleFactor) : node.minimumScaleFactor))
                 .shadow(
-                    color: node.shadowRadius > 0 ? shadowColor : .clear,
+                    color: !family.isLockScreen && node.shadowRadius > 0 ? shadowColor : .clear,
                     radius: CGFloat(node.shadowRadius),
                     x: CGFloat(node.shadowOffset.x),
                     y: CGFloat(node.shadowOffset.y)
@@ -284,10 +373,12 @@ struct RenderedWidgetCard: View {
 
         case .date(let node):
             let date = Date(timeIntervalSince1970: node.timestampMs / 1000.0)
-            let color = node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
             let baseDate = Text(date, style: dateStyle(node.style))
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
+                .lineLimit(family.isLockScreen ? 1 : nil)
+                .minimumScaleFactor(family.isLockScreen ? 0.72 : 1)
             if inHorizontalStack {
                 return linked(baseDate, to: node.url)
             }
@@ -314,10 +405,11 @@ struct RenderedWidgetCard: View {
         let isOn = ctrl.isOn ?? false
         let actionId = isRefresh ? "__refresh__" : (ctrl.actionId ?? "")
         let bgColor: Color = {
+            if let ink { return ink.opacity(isToggle && isOn ? 0.26 : 0.12) }
             if isToggle && isOn { return Color(hex: "#D71921") }
             return Color.primary.opacity(isDark ? 0.16 : 0.08)
         }()
-        let fgColor: Color = (isToggle && isOn) ? .white : (isDark ? .white : Color(hex: "#181817"))
+        let fgColor: Color = ink ?? ((isToggle && isOn) ? .white : (isDark ? .white : Color(hex: "#181817")))
 
         let pill = HStack(spacing: 5) {
             if isRefresh {
@@ -357,8 +449,8 @@ struct RenderedWidgetCard: View {
     @ViewBuilder
     private func renderProgress(_ prog: WidgetProgressNode) -> some View {
         let frac = max(0, min(1, prog.value / 100.0))
-        let pColor = prog.progressColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color(hex: "#D71921")
-        let tColor = prog.trackColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color.primary.opacity(0.16)
+        let pColor = ink ?? prog.progressColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color(hex: "#D71921")
+        let tColor = ink?.opacity(0.18) ?? prog.trackColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color.primary.opacity(0.16)
         if prog.style == "linear" {
             let h = CGFloat(prog.thickness ?? 6)
             let w = CGFloat(prog.size?.width ?? 120)
@@ -399,7 +491,7 @@ struct RenderedWidgetCard: View {
                     .resizable()
                     .aspectRatio(contentMode: node.contentMode == "fill" ? .fill : .fit)
             } else if let symbol = node.sfSymbolName {
-                let tint = node.tintColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+                let tint = ink ?? node.tintColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
                 Image(systemName: symbol)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -459,7 +551,11 @@ struct RenderedWidgetCard: View {
                 height: stack.size.map { CGFloat($0.height) }
             )
             .background {
-                if let bgImg = stack.backgroundImage {
+                if let ink {
+                    if stack.backgroundColor != nil || stack.backgroundGradient != nil || stack.backgroundImage != nil {
+                        RoundedRectangle(cornerRadius: CGFloat(stack.cornerRadius)).fill(ink.opacity(0.10))
+                    }
+                } else if let bgImg = stack.backgroundImage {
                     renderBackgroundImage(bgImg)
                         .clipShape(RoundedRectangle(cornerRadius: CGFloat(stack.cornerRadius), style: .continuous))
                 } else if let bg = stack.backgroundColor {
@@ -515,7 +611,8 @@ struct RenderedWidgetCard: View {
         case "rounded": design = .rounded
         default: design = .default
         }
-        let font = Font.system(size: CGFloat(f.size), weight: weight, design: design)
+        let size = family.isLockScreen ? min(f.size, family == .accessoryInline ? 16 : 28) : f.size
+        let font = Font.system(size: CGFloat(size), weight: weight, design: design)
         return f.isItalic ? font.italic() : font
     }
 
@@ -573,7 +670,8 @@ struct WidgetLiveThumbnailView: View {
                     canvasImages: output?.canvasImages ?? [:],
                     family: family,
                     finish: .standard,
-                    isDark: isDark
+                    isDark: isDark,
+                    accessoryInk: ScriptableStageView.ink(for: wallpaper)
                 )
                 .scaleEffect(thumbnailScale(for: family))
                 .allowsHitTesting(false)

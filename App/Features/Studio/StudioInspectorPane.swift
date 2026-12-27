@@ -9,25 +9,16 @@ struct StudioInspectorPane: View {
 
     private var isDark: Bool { colorScheme == .dark }
 
-    enum InspectorTab: String, CaseIterable, Identifiable {
-        case console = "控制台"
-        case network = "请求"
-        case sandbox = "沙盒"
-        case preflight = "预检"
-        var id: String { rawValue }
-    }
-
     @State private var confirmReset = false
-    @State private var inspectorTab: InspectorTab = .console
 
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
-                    ForEach(InspectorTab.allCases) { tab in
-                        let active = inspectorTab == tab
+                    ForEach(StudioViewModel.InspectorTab.allCases) { tab in
+                        let active = vm.inspectorTab == tab
                         Button {
-                            inspectorTab = tab
+                            vm.inspectorTab = tab
                             if tab == .sandbox { vm.refreshSandboxState() }
                         } label: {
                             HStack(spacing: 4) {
@@ -56,7 +47,7 @@ struct StudioInspectorPane: View {
             }
             .padding(.horizontal, 12)
 
-            switch inspectorTab {
+            switch vm.inspectorTab {
             case .console:
                 consoleView
             case .network:
@@ -210,6 +201,14 @@ struct StudioInspectorPane: View {
     private var preflightView: some View {
         let canFix = vm.diagnostics.contains(where: { $0.id == "no-inapp-preview" || $0.id == "drawctx-blurry" || $0.id == "complete-missing" })
         return List {
+            if !vm.lockWarnings.isEmpty {
+                Section {
+                    Button { vm.draftLockFix() } label: {
+                        Label("将锁屏优化建议填入对话框", systemImage: "text.bubble")
+                    }
+                    .disabled(vm.isGenerating)
+                }
+            }
             if canFix {
                 Section {
                     Button {
@@ -217,7 +216,7 @@ struct StudioInspectorPane: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "wand.and.stars")
-                            Text("一键修复全部建议 · 0 Token")
+                            Text("修复可自动处理的建议 · 0 Token")
                                 .fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
@@ -227,7 +226,7 @@ struct StudioInspectorPane: View {
                 }
             }
 
-            Section("静态预检（\(vm.diagnostics.count) 项）") {
+            Section("预检（\(vm.diagnostics.count) 项）") {
                 ForEach(vm.diagnostics) { diag in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: iconName(for: diag.severity))

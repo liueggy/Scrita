@@ -28,6 +28,7 @@ public struct AIChatStreamSnapshot: Equatable, Sendable {
     public let reasoningText: String
     public let contentText: String
     public let reasoningSeconds: Int
+    public var toolLabel: String?
 
     public init(reasoningText: String, contentText: String, reasoningSeconds: Int) {
         self.reasoningText = reasoningText
@@ -41,6 +42,8 @@ public struct AIChatResult: Equatable, Sendable {
     public let reasoningText: String?
     public let reasoningDurationSeconds: Int?
     public let usage: AIChatUsage?
+    public internal(set) var toolLabels: [String] = []
+    var calls: [AssistantFunctionCall] = []
 
     public init(content: String, reasoningText: String? = nil, reasoningDurationSeconds: Int? = nil, usage: AIChatUsage? = nil) {
         self.content = content
@@ -120,44 +123,7 @@ public enum OpenAICompatibleClient {
 
     /// Separates prose from fenced code blocks during streaming so chat bubbles never jump wildly with raw code.
     public static func summarizeStreamingContent(_ raw: String) -> StreamingContentSummary {
-        guard let openRange = raw.range(of: "```") else {
-            return StreamingContentSummary(
-                proseText: raw.trimmingCharacters(in: .whitespacesAndNewlines),
-                codeLineCount: nil,
-                isCodeFenceClosed: false
-            )
-        }
-
-        let beforeFence = String(raw[..<openRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let afterOpen = raw[openRange.upperBound...]
-
-        // Skip optional language identifier line (e.g. `javascript\n`)
-        let codeStart: String.Index
-        if let nl = afterOpen.firstIndex(of: "\n") {
-            codeStart = afterOpen.index(after: nl)
-        } else {
-            return StreamingContentSummary(proseText: beforeFence, codeLineCount: 1, isCodeFenceClosed: false)
-        }
-
-        let bodyRegion = afterOpen[codeStart...]
-        if let closeRange = bodyRegion.range(of: "```") {
-            let codeInside = bodyRegion[..<closeRange.lowerBound]
-            let lines = max(1, codeInside.split(separator: "\n", omittingEmptySubsequences: false).count)
-            let afterClose = String(bodyRegion[closeRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let proseParts = [beforeFence, afterClose].filter { !$0.isEmpty }
-            return StreamingContentSummary(
-                proseText: proseParts.joined(separator: "\n\n"),
-                codeLineCount: lines,
-                isCodeFenceClosed: true
-            )
-        } else {
-            let linesSoFar = max(1, bodyRegion.split(separator: "\n", omittingEmptySubsequences: false).count)
-            return StreamingContentSummary(
-                proseText: beforeFence,
-                codeLineCount: linesSoFar,
-                isCodeFenceClosed: false
-            )
-        }
+        AssistantReply(raw).stream
     }
 
     /// Relaxed decoder supporting `{ "data": [{ "id": ... }] }`, `{ "models": [...] }`, or plain arrays.
@@ -220,7 +186,14 @@ public enum OpenAICompatibleClient {
         var normalizedImages: [String?] = []
 
         for msg in trimmedInput {
-            let trimmed = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var trimmed = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if msg.role == .assistant, let card = msg.card {
+                if !trimmed.contains(card.title) { trimmed += "\n" + card.title }
+                if !card.choices.isEmpty { trimmed += "\n选项：" + card.choices.joined(separator: " / ") }
+                if let doc = card.document, msg.id == trimmedInput.dropLast().last?.id {
+                    trimmed += "\nScrita API [\(doc.id)] \(doc.summary)\n\(doc.example)"
+                }
+            }
             if msg.role == .assistant {
                 if trimmed.isEmpty ||
                     trimmed == "…" ||
@@ -436,6 +409,65 @@ public enum OpenAICompatibleClient {
         reasoningEffort: ReasoningEffort = .auto,
         stream: Bool,
         maxHistoryMessages: Int = 6,
+        toolbox: AssistantToolbox? = nil,
+        onLog: (@Sendable (AppLogLevel, String, String?) -> Void)? = nil,
+        onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
+    ) async throws -> AIChatResult {
+        func request(_ round: AssistantToolRound) async throws -> AIChatResult {
+            try Task.checkCancellation()
+            return try await sendRound(
+                baseURL: baseURL, apiKey: apiKey, model: model, systemPrompt: systemPrompt,
+                messages: messages, temperature: temperature, reasoningEffort: reasoningEffort,
+                stream: stream, maxHistoryMessages: maxHistoryMessages, round: round,
+                onLog: onLog, onStream: onStream
+            )
+        }
+        let first = try await request(toolbox.map(AssistantToolRound.offer) ?? .disabled)
+        guard !first.calls.isEmpty else { return first }
+        try Task.checkCancellation()
+        guard let toolbox else { throw OpenAIClientError.decodingError("本次会话未开启函数调用。") }
+        switch try toolbox.resolve(first) {
+        case .present(let card):
+            let encoded = String(decoding: try JSONEncoder().encode(card), as: UTF8.self)
+            let prose = AssistantReply(first.content).stream.proseText
+            var reply = AIChatResult(content: prose + "\n```scrita-ui\n" + encoded + "\n```",
+                                     reasoningText: first.reasoningText, reasoningDurationSeconds: first.reasoningDurationSeconds,
+                                     usage: first.usage)
+            reply.toolLabels = ["交互选项"]
+            return reply
+        case .read(let exchange):
+            let labels = exchange.responses.map(\.label)
+            var activity = AIChatStreamSnapshot(reasoningText: "", contentText: "", reasoningSeconds: 0)
+            activity.toolLabel = "查阅 " + labels.joined(separator: "、")
+            onStream(activity)
+            onLog?(.info, "已读取本地资料", labels.joined(separator: "、"))
+            let second = try await request(.finish(exchange))
+            guard second.calls.isEmpty else {
+                throw OpenAIClientError.decodingError("已完成一轮工具读取，不再继续调用。")
+            }
+            var usage: AIChatUsage?
+            if let a = first.usage, let b = second.usage {
+                usage = AIChatUsage(promptTokens: a.promptTokens + b.promptTokens,
+                                    completionTokens: a.completionTokens + b.completionTokens)
+            }
+            var reply = AIChatResult(content: second.content, reasoningText: second.reasoningText,
+                                     reasoningDurationSeconds: second.reasoningDurationSeconds, usage: usage)
+            reply.toolLabels = labels
+            return reply
+        }
+    }
+
+    private static func sendRound(
+        baseURL: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        messages: [ChatMessage],
+        temperature: Double,
+        reasoningEffort: ReasoningEffort = .auto,
+        stream: Bool,
+        maxHistoryMessages: Int = 6,
+        round: AssistantToolRound,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)? = nil,
         onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
     ) async throws -> AIChatResult {
@@ -460,6 +492,7 @@ public enum OpenAICompatibleClient {
                 reasoningEffort: reasoningEffort,
                 stream: stream,
                 maxHistoryMessages: maxHistoryMessages,
+                round: round,
                 forceCloseConnection: false,
                 onLog: onLog,
                 onStream: onStream
@@ -478,12 +511,13 @@ public enum OpenAICompatibleClient {
                 throw CancellationError()
             }
 
-            // Fallback when model/gateway does not accept reasoning parameters (HTTP 400 / 422)
-            if reasoningEffort != .auto,
+            // Older gateways reject optional parameters. Retry the initial turn
+            // without tool definitions; keep the response chain on a follow-up.
+            if reasoningEffort != .auto || round.offersTools,
                let clientErr = error as? OpenAIClientError,
                case .httpError(let code, let msg) = clientErr,
                (code == 400 || code == 422) {
-                onLog?(.warning, "模型不兼容思考参数 (\(reasoningEffort.label))，已回退默认参数重试", msg)
+                onLog?(.warning, "模型不支持可选参数，改用兼容模式", String(msg.prefix(200)))
                 let compatResult = try await performSingleChatResult(
                     baseURL: baseURL,
                     url: url,
@@ -495,6 +529,7 @@ public enum OpenAICompatibleClient {
                     reasoningEffort: .auto,
                     stream: stream,
                     maxHistoryMessages: maxHistoryMessages,
+                    round: round.offersTools ? .disabled : round,
                     forceCloseConnection: false,
                     onLog: onLog,
                     onStream: onStream
@@ -527,6 +562,7 @@ public enum OpenAICompatibleClient {
                     reasoningEffort: reasoningEffort,
                     stream: false,
                     maxHistoryMessages: maxHistoryMessages,
+                    round: round,
                     forceCloseConnection: true,
                     onLog: onLog,
                     onStream: onStream
@@ -554,6 +590,7 @@ public enum OpenAICompatibleClient {
         reasoningEffort: ReasoningEffort,
         stream: Bool,
         maxHistoryMessages: Int,
+        round: AssistantToolRound,
         forceCloseConnection: Bool,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)?,
         onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
@@ -570,7 +607,7 @@ public enum OpenAICompatibleClient {
         if !cleanKey.isEmpty {
             req.setValue("Bearer \(cleanKey)", forHTTPHeaderField: "Authorization")
         }
-        req.httpBody = try buildChatBody(
+        let payload = try buildChatBody(
             baseURL: baseURL,
             model: model,
             systemPrompt: systemPrompt,
@@ -581,6 +618,7 @@ public enum OpenAICompatibleClient {
             maxHistoryMessages: maxHistoryMessages
         )
 
+        req.httpBody = try round.prepare(payload)
         let session = makeEphemeralSession(requestTimeout: 180)
         defer { session.finishTasksAndInvalidate() }
 
@@ -598,88 +636,21 @@ public enum OpenAICompatibleClient {
                 throw OpenAIClientError.httpError(http.statusCode, msg)
             }
 
-            var accumulatedContent = ""
-            var accumulatedReasoning = ""
-            var capturedUsage: AIChatUsage?
-            var reasoningStart: Date?
-            var reasoningEnd: Date?
-            var lastEmit = Date.distantPast
-            var didEmitFirstReasoning = false
-            var didEmitFirstContent = false
-
-            func currentReasoningSeconds() -> Int {
-                guard let reasoningStart else { return 0 }
-                return max(1, Int((reasoningEnd ?? Date()).timeIntervalSince(reasoningStart)))
+            if response.mimeType?.lowercased() == "application/json" {
+                // Some otherwise compatible gateways ignore stream=true. Decode
+                // their completed response without sending a second paid request.
+                var data = Data()
+                for try await byte in bytes { data.append(byte) }
+                try Task.checkCancellation()
+                return try decodeChatResult(data, onStream: onStream)
             }
-
+            var accumulator = ChatStreamAccumulator()
             for try await line in bytes.lines {
                 try Task.checkCancellation()
-                guard let event = SSEParser.parseLine(line) else { continue }
-                if let errMsg = event.errorMessage {
-                    throw OpenAIClientError.httpError(200, errMsg)
-                }
-                if let usage = event.usage {
-                    capturedUsage = usage
-                }
-                if let reasoning = event.reasoningDelta {
-                    if reasoningStart == nil { reasoningStart = Date() }
-                    accumulatedReasoning += reasoning
-                    let now = Date()
-                    if !didEmitFirstReasoning || now.timeIntervalSince(lastEmit) >= 0.16 {
-                        didEmitFirstReasoning = true
-                        lastEmit = now
-                        onStream(AIChatStreamSnapshot(
-                            reasoningText: accumulatedReasoning,
-                            contentText: accumulatedContent,
-                            reasoningSeconds: currentReasoningSeconds()
-                        ))
-                    }
-                }
-                if let delta = event.deltaContent {
-                    if reasoningStart != nil && reasoningEnd == nil {
-                        reasoningEnd = Date()
-                    }
-                    accumulatedContent += delta
-                    let now = Date()
-                    if !didEmitFirstContent || now.timeIntervalSince(lastEmit) >= 0.16 {
-                        didEmitFirstContent = true
-                        lastEmit = now
-                        onStream(AIChatStreamSnapshot(
-                            reasoningText: accumulatedReasoning,
-                            contentText: accumulatedContent,
-                            reasoningSeconds: currentReasoningSeconds()
-                        ))
-                    }
-                }
-                if event.isDone { break }
+                try accumulator.push(line, onStream: onStream)
+                if accumulator.sawDone { break }
             }
-
-            if reasoningStart != nil && reasoningEnd == nil {
-                reasoningEnd = Date()
-            }
-            let rSeconds = reasoningStart == nil ? nil : currentReasoningSeconds()
-            onStream(AIChatStreamSnapshot(
-                reasoningText: accumulatedReasoning,
-                contentText: accumulatedContent,
-                reasoningSeconds: rSeconds ?? 0
-            ))
-
-            if accumulatedContent.isEmpty && !accumulatedReasoning.isEmpty {
-                onLog?(.warning, "模型仅返回 reasoning 内容", "model=\(model)")
-                return AIChatResult(
-                    content: accumulatedReasoning,
-                    reasoningText: nil,
-                    reasoningDurationSeconds: rSeconds,
-                    usage: capturedUsage
-                )
-            }
-            guard !accumulatedContent.isEmpty else { throw OpenAIClientError.emptyResponse }
-            return AIChatResult(
-                content: accumulatedContent,
-                reasoningText: accumulatedReasoning.isEmpty ? nil : accumulatedReasoning,
-                reasoningDurationSeconds: rSeconds,
-                usage: capturedUsage
-            )
+            return try accumulator.finish(onStream: onStream)
         }
         #endif
 
@@ -690,6 +661,19 @@ public enum OpenAICompatibleClient {
             let msg = extractAPIErrorMessage(from: data, fallbackText: text)
             throw OpenAIClientError.httpError(http.statusCode, msg)
         }
+        if response.mimeType?.lowercased() == "text/event-stream" {
+            var accumulator = ChatStreamAccumulator()
+            for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+                try Task.checkCancellation()
+                try accumulator.push(String(line), onStream: onStream)
+                if accumulator.sawDone { break }
+            }
+            return try accumulator.finish(onStream: onStream)
+        }
+        return try decodeChatResult(data, onStream: onStream)
+    }
+
+    static func decodeChatResult(_ data: Data, onStream: (AIChatStreamSnapshot) -> Void) throws -> AIChatResult {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any] else {
@@ -703,14 +687,31 @@ public enum OpenAICompatibleClient {
         }
         let rawContent = message["content"] as? String ?? ""
         let rawReasoning = (message["reasoning_content"] as? String) ?? (message["reasoning"] as? String) ?? ""
-        let finalContent = rawContent.isEmpty ? rawReasoning : rawContent
-        guard !finalContent.isEmpty else { throw OpenAIClientError.emptyResponse }
+        var tools = AssistantFunctionCall.Collector()
+        try tools.append(AssistantFunctionCall.Fragment.decode(message["tool_calls"]))
         onStream(AIChatStreamSnapshot(reasoningText: rawReasoning, contentText: rawContent, reasoningSeconds: 0))
-        return AIChatResult(
-            content: finalContent,
-            reasoningText: rawContent.isEmpty || rawReasoning.isEmpty ? nil : rawReasoning,
-            reasoningDurationSeconds: nil,
-            usage: parsedUsage
+        return try validatedReply(
+            content: rawContent, reasoning: rawReasoning, seconds: nil, usage: parsedUsage,
+            calls: tools.calls, finishReason: choices.first?["finish_reason"] as? String, completed: true
         )
+    }
+
+    /// Neither private reasoning nor a cut-off response is executable script.
+    static func validatedReply(content: String, reasoning: String, seconds: Int?, usage: AIChatUsage?,
+                               calls: [AssistantFunctionCall], finishReason: String?, completed: Bool) throws -> AIChatResult {
+        guard completed, finishReason != "length", finishReason != "content_filter" else {
+            throw OpenAIClientError.decodingError("模型输出被截断，已保留原代码。")
+        }
+        if finishReason == "tool_calls" && calls.isEmpty {
+            throw OpenAIClientError.decodingError("工具调用缺少参数。")
+        }
+        if calls.isEmpty && content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !reasoning.isEmpty { throw OpenAIClientError.decodingError("模型仅返回思考过程，没有最终答复。") }
+            throw OpenAIClientError.emptyResponse
+        }
+        var result = AIChatResult(content: content, reasoningText: reasoning.isEmpty ? nil : reasoning,
+                                  reasoningDurationSeconds: seconds, usage: usage)
+        result.calls = calls
+        return result
     }
 }

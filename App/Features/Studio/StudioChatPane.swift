@@ -11,6 +11,8 @@ struct StudioChatPane: View {
     var isPromptFocused: FocusState<Bool>.Binding
     var onOpenSettings: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var followLatest = true
     @State private var selectedPhotoItem: PhotosPickerItem?
 
     private var isDark: Bool { colorScheme == .dark }
@@ -33,6 +35,12 @@ struct StudioChatPane: View {
     var body: some View {
         VStack(spacing: 0) {
             chatScrollView
+            if !isPromptFocused.wrappedValue && !vm.isGenerating {
+                quickActionChips
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             composerBar
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
@@ -61,17 +69,68 @@ struct StudioChatPane: View {
                         }
                     }
 
-                    quickActionChips
-                        .padding(.top, 4)
+                    if let card = vm.localCard {
+                        Group {
+                            if card == .lockLayout {
+                                AssistantLayoutGuide(vm: vm, accent: accent) {
+                                    isPromptFocused.wrappedValue = true
+                                }
+                            } else {
+                                AssistantChoiceView(vm: vm, card: card, accent: accent) {
+                                    isPromptFocused.wrappedValue = true
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .scritaCardSurface(cornerRadius: 16)
+                        .id(card.title)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
             }
-            .onChange(of: messages.count) { _, _ in
-                if let lastId = messages.last?.id {
-                    withAnimation(.easeOut(duration: 0.22)) {
-                        proxy.scrollTo(lastId, anchor: .bottom)
+            .accessibilityIdentifier("assistant.transcript")
+            .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { value in
+                if vm.isGenerating && abs(value.translation.height) > abs(value.translation.width) {
+                    followLatest = false
+                }
+            })
+            .overlay(alignment: .bottomTrailing) {
+                if vm.isGenerating && !followLatest {
+                    Button {
+                        followLatest = true
+                        if let id = messages.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+                    } label: {
+                        Image(systemName: "arrow.down").frame(width: 36, height: 36)
+                            .background(.regularMaterial, in: Circle())
                     }
+                    .accessibilityLabel("跟随回复")
+                    .padding(10)
+                }
+            }
+            .onChange(of: messages.count) { _, _ in
+                followLatest = true
+                if let id = messages.last?.id {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { proxy.scrollTo(id, anchor: .bottom) }
+                }
+            }
+            .onChange(of: vm.isStageCollapsed) { _, collapsed in
+                if !collapsed, let card = vm.localCard { proxy.scrollTo(card.title, anchor: .top) }
+            }
+            .onChange(of: vm.localCard) { _, card in
+                if let card { proxy.scrollTo(card.title, anchor: .top) }
+            }
+            .onAppear {
+                if let card = vm.localCard { proxy.scrollTo(card.title, anchor: .top) }
+                else if let last = messages.last { proxy.scrollTo(last.id, anchor: last.card == nil ? .bottom : .top) }
+            }
+            .onChange(of: (vm.liveStreamSnapshot?.contentText.count ?? 0) / 70) { _, _ in
+                if vm.isGenerating && followLatest, let id = messages.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+            }
+            .onChange(of: vm.isGenerating) { _, generating in
+                if !generating && followLatest, let msg = messages.last {
+                    proxy.scrollTo(msg.id, anchor: msg.card == nil ? .bottom : .top)
                 }
             }
         }
@@ -88,7 +147,7 @@ struct StudioChatPane: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(starters, id: \.title) { item in
                     Button {
-                        vm.startPromptTask(item.prompt, displayText: item.title)
+                        vm.startPromptTask(item.prompt)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Image(systemName: item.icon)
@@ -222,10 +281,30 @@ struct StudioChatPane: View {
                     }
                 }
 
-                markdownText(msg.text)
-                    .font(.subheadline)
-                    .foregroundStyle(isErrorBubble ? Color.red : ScritaTheme.inkPrimary(isDark: isDark))
-                    .textSelection(.enabled)
+                if let labels = msg.toolLabels, !labels.isEmpty {
+                    Label(labels.joined(separator: " · "), systemImage: "wrench.and.screwdriver")
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .accessibilityLabel("已使用 " + labels.joined(separator: "、"))
+                }
+                if msg.text != msg.card?.title {
+                    markdownText(msg.text)
+                        .font(.subheadline)
+                        .foregroundStyle(isErrorBubble ? Color.red : ScritaTheme.inkPrimary(isDark: isDark))
+                        .textSelection(.enabled)
+                }
+
+                if let card = msg.card {
+                    if isLastMessage {
+                        AssistantChoiceView(vm: vm, card: card, accent: accent) {
+                            isPromptFocused.wrappedValue = true
+                        }
+                    } else {
+                        Text(verbatim: card.title).font(.subheadline.weight(.medium))
+                        if !card.choices.isEmpty {
+                            Text(verbatim: card.choices.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
 
                 if isErrorBubble {
                     HStack(spacing: 8) {
@@ -336,109 +415,69 @@ struct StudioChatPane: View {
         return Text(raw)
     }
 
-    @ViewBuilder
     private func streamingAssistantBubble() -> some View {
         let snap = vm.liveStreamSnapshot
-        let hasReasoning = !(snap?.reasoningText.isEmpty ?? true)
-        let content = snap?.contentText ?? ""
-
-        VStack(alignment: .leading, spacing: 8) {
-            if hasReasoning, let snap {
-                Button {
-                    vm.isLiveReasoningExpanded.toggle()
-                } label: {
-                    HStack(spacing: 6) {
-                        if content.isEmpty {
-                            ProgressView().controlSize(.small)
-                            Text("思考中 · \(max(1, snap.reasoningSeconds))s · \(snap.reasoningText.count) 字")
-                                .font(.caption.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                .lineLimit(1)
-                        } else {
-                            Image(systemName: "brain")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("已思考 \(max(1, snap.reasoningSeconds))s · \(snap.reasoningText.count) 字")
-                                .font(.caption.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Image(systemName: vm.isLiveReasoningExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                if vm.isLiveReasoningExpanded {
+        let reply = AssistantReply(snap?.contentText ?? "")
+        let summary = reply.stream
+        let reasoning = snap?.reasoningText ?? ""
+        let phase: String = {
+            if let tool = snap?.toolLabel { return tool }
+            if reply.hasCardFence { return "整理选项" }
+            if let lines = summary.codeLineCount { return "编写组件 · \(lines) 行" }
+            if !reply.body.isEmpty { return "正在回复" }
+            if !reasoning.isEmpty { return "正在思考" }
+            return "正在连接模型"
+        }()
+        return VStack(alignment: .leading, spacing: 9) {
+            AssistantActivity(label: phase, accent: accent)
+            if !reasoning.isEmpty {
+                DisclosureGroup("思考 · \(snap?.reasoningSeconds ?? 0)s · \(reasoning.count) 字",
+                                isExpanded: $vm.isLiveReasoningExpanded) {
                     ScrollView {
-                        Text(snap.reasoningText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
+                        Text(verbatim: reasoning).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: 132)
-                    .background(ScritaTheme.subtleFill(isDark: isDark).opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(maxHeight: 132)
                 }
-            } else if content.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("正在连接模型…")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .font(.caption).foregroundStyle(.secondary)
             }
-
-            if !content.isEmpty {
-                let summary = OpenAICompatibleClient.summarizeStreamingContent(content)
-                if !summary.proseText.isEmpty {
-                    markdownText(summary.proseText)
-                        .font(.subheadline)
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                }
-                if let lines = summary.codeLineCount {
-                    HStack(spacing: 8) {
-                        if summary.isCodeFenceClosed {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.green)
-                        } else {
-                            ProgressView().controlSize(.small)
-                        }
-                        Image(systemName: "curlybraces")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(accent)
-                        Text(summary.isCodeFenceClosed ? "代码完成 · \(lines) 行" : "编写中 · \(lines) 行")
-                            .font(.caption.weight(.medium))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
+            if !summary.proseText.isEmpty {
+                StreamingProse(text: summary.proseText)
+            }
+            if let card = reply.card {
+                AssistantChoiceView(vm: vm, card: card, accent: accent) {}
+                    .allowsHitTesting(false)
+                    .transition(reduceMotion ? .identity : .opacity)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(12)
         .scritaCardSurface(cornerRadius: 16)
     }
 
     private var quickActionChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Button {
+                    vm.toggleCard(.direction)
+                } label: {
+                    Label("选方向", systemImage: "list.bullet.circle")
+                        .scritaChipSurface(active: vm.localCard == .direction, height: 32)
+                }
+                .buttonStyle(.plain)
+                .disabled(vm.isGenerating)
+                .accessibilityIdentifier("assistant.direction")
+                Button { vm.showAITools = true } label: {
+                    Label("AI 工具", systemImage: "wrench.and.screwdriver")
+                        .scritaChipSurface(active: false, height: 32)
+                }
+                .buttonStyle(.plain)
+                .disabled(vm.isGenerating)
+                .accessibilityIdentifier("assistant.tools")
+                Button { vm.toggleCard(.lockLayout) } label: {
+                    Label("锁屏布局", systemImage: "lock")
+                        .scritaChipSurface(active: vm.localCard == .lockLayout, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("assistant.lockLayout")
                 Menu {
                     ForEach(ThemePreset.all) { preset in
                         Button("\(preset.name) · 0 tok") {
@@ -475,16 +514,13 @@ struct StudioChatPane: View {
                 .buttonStyle(.plain)
                 .disabled(vm.isGenerating)
 
-                ForEach(["锁屏布局", "精简排版"], id: \.self) { chip in
-                    Button {
-                        vm.startPromptTask(chip)
-                    } label: {
-                        Text(chip)
-                            .scritaChipSurface(active: false, height: 30)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(vm.isGenerating)
+                Button {
+                    vm.appendDraft("请精简排版，保留最重要的信息，检查每种尺寸是否溢出。")
+                    isPromptFocused.wrappedValue = true
+                } label: {
+                    Text("精简排版").scritaChipSurface(active: false, height: 30)
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -547,6 +583,7 @@ struct StudioChatPane: View {
                     .font(.subheadline)
                     .lineLimit(1...4)
                     .focused(isPromptFocused)
+                    .accessibilityIdentifier("assistant.composer")
                     .padding(.vertical, 5)
                     .frame(minHeight: 32, alignment: .center)
 

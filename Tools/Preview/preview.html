@@ -457,6 +457,11 @@
       display: flex;
       gap: 14px;
     }
+    .log time,
+    .log b {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
     .log time {
       color: #96948d;
     }
@@ -634,6 +639,347 @@
         gap: 6px;
       }
     }
+    [hidden] {
+      display: none !important;
+    }
+    #stage.lock {
+      --ink: #211f1c;
+      --veil: #211f1c20;
+      --screen: #eeece4;
+      --dots: #ceccc3;
+      color: var(--ink);
+      background:
+        radial-gradient(var(--dots) 0.9px, transparent 1px) center/15px 15px,
+        var(--screen);
+    }
+    #stage.lock.dark {
+      --ink: #faf8ef;
+      --veil: #fff2;
+      --screen: #191b1a;
+      --dots: #343735;
+    }
+    #stage.lock #widget {
+      color: var(--ink) !important;
+      box-shadow: none;
+      background: none !important;
+      cursor: pointer;
+      justify-content: center;
+      border-radius: 12px !important;
+    }
+    #stage.lock:not(.inline) #widget {
+      top: calc(50% + 10px);
+    }
+    #stage.lock.round #widget {
+      border-radius: 50% !important;
+      background: var(--veil) !important;
+      align-items: center !important;
+    }
+    #stage.lock.inline #widget {
+      top: calc(50% - 90px);
+      align-items: center !important;
+      border-radius: 0 !important;
+    }
+    #widget .gauge {
+      flex: none;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #widget .gauge .meter {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(var(--ink) var(--percent), var(--veil) 0);
+      mask: radial-gradient(
+        closest-side,
+        transparent calc(100% - var(--stroke) - 0.3px),
+        black calc(100% - var(--stroke) + 0.3px)
+      );
+    }
+    #stage.lock #widget .txt {
+      color: inherit !important;
+      line-height: 1.18;
+    }
+    #stage.lock #widget:not(.static):hover {
+      outline: 1px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+      outline-offset: 3px;
+    }
+    #clock {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      bottom: calc(50% + 20px);
+      gap: 5px;
+      user-select: none;
+    }
+    #stage.inline #clock {
+      bottom: calc(50% - 49px);
+    }
+    #time {
+      font-size: clamp(68px, 7.2vw, 94px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.06em;
+      line-height: 1;
+      padding-right: 0.055em;
+    }
+    #date {
+      font-size: 16px;
+      font-weight: 550;
+    }
+    #stage.inline #date {
+      display: none;
+    }
+    #locks {
+      position: absolute;
+      bottom: 16px;
+      background: var(--veil);
+      backdrop-filter: blur(12px);
+    }
+    #locks button {
+      color: var(--ink);
+      min-width: 56px;
+    }
+    #locks button.selected {
+      color: var(--screen);
+      background: var(--ink);
+    }
+    .tools {
+      display: flex;
+      flex-direction: column;
+    }
+    .toolhead {
+      display: flex;
+      gap: 16px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .toolhead button {
+      gap: 6px;
+      height: 62px;
+      font-size: 14px;
+      font-weight: 550;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .toolhead button.selected {
+      color: #1a1917;
+      border-color: var(--red);
+    }
+    #showChat svg {
+      color: var(--red);
+    }
+    .settings {
+      flex: 1;
+    }
+    #conversation {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+    .chatmeta {
+      font-size: 12px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      color: var(--muted);
+    }
+    .chatmeta::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #409868;
+    }
+    .said {
+      align-self: flex-end;
+      max-width: 98%;
+      background: #22211e;
+      color: white;
+      padding: 9px 14px;
+      border-radius: 15px 15px 4px 15px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .assistantTurn {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      line-height: 1.6;
+    }
+    .wave {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+      height: 22px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .wave i {
+      width: 3px;
+      height: 15px;
+      background: var(--red);
+      border-radius: 4px;
+      animation: wave 1.12s ease-in-out infinite;
+    }
+    .wave i:nth-child(2) {
+      animation-delay: -0.91s;
+    }
+    .wave i:nth-child(3) {
+      animation-delay: -0.7s;
+    }
+    .wave i:nth-child(4) {
+      animation-delay: -0.49s;
+      margin-right: 6px;
+    }
+    @keyframes wave {
+      0%,
+      100% {
+        transform: scaleY(0.33);
+        opacity: 0.4;
+      }
+      50% {
+        transform: scaleY(1);
+        opacity: 1;
+      }
+    }
+    .choices {
+      display: grid;
+      gap: 7px;
+      animation: appear 0.22s ease-out;
+    }
+    @keyframes appear {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+    }
+    .choices button {
+      font-size: 13px;
+      padding: 9px 12px;
+      min-height: 40px;
+      gap: 9px;
+      background: #f7f6f2;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      justify-content: flex-start;
+    }
+    .choices button::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border-radius: 100%;
+      border: 1px solid #ccc9c2;
+      flex: none;
+    }
+    .choices button[aria-pressed="true"] {
+      background: #fff3f1;
+      border-color: #e94a4b65;
+    }
+    .choices button[aria-pressed="true"]::before {
+      border-color: var(--red);
+      background: var(--red);
+      box-shadow: inset 0 0 0 3px white;
+    }
+    .choices.multi button::before {
+      border-radius: 4px;
+    }
+    .assistantTurn .primary,
+    .assistantTurn .soft {
+      width: 100%;
+      font-size: 13px;
+    }
+    .assistantTurn button:disabled {
+      cursor: default;
+      background: #efeee9;
+      color: #85827a;
+    }
+    #conversation small {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: auto;
+      line-height: 1.65;
+    }
+    .recap {
+      display: grid;
+      padding: 12px;
+      gap: 6px;
+      border-radius: 12px;
+      background: #f7f6f2;
+      font-size: 13px;
+    }
+    .recap span {
+      display: flex;
+      justify-content: space-between;
+      color: #625e55;
+    }
+    .recap b {
+      color: #201f1b;
+      font-weight: 550;
+    }
+    @media (max-width: 1090px) {
+      .toolhead {
+        padding: 0 14px;
+        gap: 13px;
+      }
+      .toolhead button {
+        height: 58px;
+        font-size: 13px;
+      }
+      .toolhead svg {
+        width: 16px;
+      }
+      #conversation {
+        padding: 15px;
+      }
+    }
+    @media (max-width: 915px) {
+      .toolhead button {
+        flex: 1;
+        height: 48px;
+      }
+      #conversation {
+        gap: 10px;
+      }
+    }
+    @media (max-width: 700px) {
+      #stage.lock:not(.inline) #widget {
+        top: calc(50% - 2px);
+      }
+      #stage.lock.inline #widget {
+        top: calc(50% - 88px);
+      }
+      #date {
+        font-size: 14px;
+      }
+      #time {
+        font-size: 67px;
+      }
+      #stage.inline #clock {
+        bottom: calc(50% - 31px);
+      }
+      #locks {
+        bottom: 10px;
+      }
+      #stage.lock #widget {
+        max-width: 100%;
+      }
+      #locks button {
+        height: 29px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
   </style>
   <main>
     <aside>
@@ -684,32 +1030,51 @@
               ><button data-i="moon" aria-label="深色" class="selected"></button>
             </div>
           </div>
-          <div id="stage"><div id="widget"></div></div>
+          <div id="stage">
+            <div id="clock" hidden><span id="date"></span><time id="time"></time></div>
+            <div id="widget"></div>
+            <div class="segment" id="locks" hidden aria-label="锁屏布局">
+              <button>矩形</button><button>圆形</button><button>行内</button>
+            </div>
+          </div>
           <div id="hint"><i data-i="tap"></i><span></span></div>
         </section>
-        <section class="panel settings">
-          <h2><i data-i="sliders"></i>运行设置</h2>
-          <label
-            ><span><i data-i="tap"></i>组件交互</span><input id="actions" type="checkbox" checked
-          /></label>
-          <label
-            ><span><i data-i="form"></i>脚本表单</span><input id="forms" type="checkbox" checked
-          /></label>
-          <label
-            ><span><i data-i="net"></i>实时网络</span><input id="net" type="checkbox"
-          /></label>
-          <hr />
-          <label for="parameter">组件参数</label>
-          <div class="row">
-            <input id="parameter" autocomplete="off" placeholder="可选参数" /><button
-              class="apply"
-              id="apply"
-              aria-label="应用参数"
-              data-i="arrow"
-            ></button>
+        <section class="panel tools">
+          <div class="toolhead">
+            <button id="showSettings" class="selected" aria-pressed="true">
+              <i data-i="sliders"></i>运行设置
+            </button>
+            <button id="showChat" aria-pressed="false"><i data-i="chat"></i>会话演示</button>
           </div>
-          <p class="note" id="note">自动预览始终离线。开启网络后，手动运行可获取公开汇率与贡献数据。</p>
-          <button class="soft" id="reset"><i data-i="reset"></i>重置当前模板</button>
+          <div class="settings">
+            <label
+              ><span><i data-i="tap"></i>组件交互</span><input id="actions" type="checkbox" checked
+            /></label>
+            <label
+              ><span><i data-i="form"></i>脚本表单</span><input id="forms" type="checkbox" checked
+            /></label>
+            <label
+              ><span><i data-i="net"></i>实时网络</span><input id="net" type="checkbox"
+            /></label>
+            <hr />
+            <label for="parameter">组件参数</label>
+            <div class="row">
+              <input id="parameter" autocomplete="off" placeholder="可选参数" /><button
+                class="apply"
+                id="apply"
+                aria-label="应用参数"
+                data-i="arrow"
+              ></button>
+            </div>
+            <p class="note" id="note">自动预览始终离线。开启网络后，手动运行可获取公开汇率与贡献数据。</p>
+            <button class="soft" id="reset"><i data-i="reset"></i>重置当前模板</button>
+          </div>
+          <div id="conversation" hidden>
+            <div class="chatmeta">本地交互演示 · 未连接 AI</div>
+            <p class="said"></p>
+            <div class="assistantTurn"></div>
+            <small>用预设对话体验选择和预览。iOS 版可连接自己的模型。</small>
+          </div>
         </section>
       </div>
       <section class="panel output">
@@ -735,6 +1100,7 @@
       year: "M4 19V9m5 10V4m5 15v-7m5 7V7",
       heat: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
       battery: "M2 6h17v12H2zM22 10v4M6 10v4m4-4v4",
+      chat: "M4 4h16v13H9l-5 4zM8 9h8M8 12h4",
       next: "m9 6 6 6-6 6",
       arrow: "M4 12h16m-6-6 6 6-6 6",
       refresh: "M20 10a8 8 0 1 0-1 7m1-13v6h-6",
@@ -787,9 +1153,12 @@
       ["medium", 329, 155],
       ["large", 329, 345],
       ["accessoryRectangular", 172, 76],
+      ["accessoryCircular", 76, 76],
+      ["accessoryInline", 240, 28],
     ];
     let current = 0,
       size = 1,
+      lockSize = 3,
       dark = true,
       tab = 0,
       revision = 0,
@@ -823,6 +1192,7 @@
           : "自动预览始终离线。开启网络后，手动运行可获取公开汇率与贡献数据。";
       logs.length = requests.length = 0;
       run();
+      if (!$("#conversation").hidden) chatStep(0);
     }
     function log(message, kind = "运行", list = logs) {
       list.unshift([new Date().toTimeString().slice(0, 8), kind, message]);
@@ -874,6 +1244,9 @@
           x.textContent = n.text;
           x.style.fontSize = n.font.size + "px";
           x.style.color = color(n.textColor);
+          x.style.opacity = n.textOpacity ?? 1;
+          x.style.textAlign =
+            n.alignment === "center" ? "center" : n.alignment === "trailing" ? "right" : "left";
         }
         if (type === "image") {
           const c = model.canvases[n.canvasId],
@@ -902,6 +1275,19 @@
             if (cmd.op === "fillRect") ctx.fillRect(x, y, w, h);
           }
         }
+        if (type === "progress" && n.style === "circular") {
+          x.className = "gauge";
+          paint(x, { ...n, layout: "vertical", spacing: 0 }, false);
+          x.style.width = n.size.width + "px";
+          x.style.height = n.size.height + "px";
+          x.style.alignItems = "center";
+          x.style.setProperty("--percent", n.value + "%");
+          x.style.setProperty("--stroke", (n.thickness || 4) + "px");
+          x.setAttribute("role", "meter");
+          x.setAttribute("aria-valuenow", Math.round(n.value));
+          x.setAttribute("aria-label", n.children.map((c) => c.payload.text).join(" "));
+          add(x, "div", null, "meter");
+        }
         if (type === "control") {
           x.className = "ctl" + (n.isOn ? " on" : "");
           x.textContent = (n.kind === "toggle" ? (n.isOn ? "● " : "○ ") : "") + n.title;
@@ -912,29 +1298,86 @@
             if (!$("#actions").checked || busy) return;
             if (n.actionId)
               return run("widget", {}, { id: n.actionId, isOn: n.kind === "toggle" ? !n.isOn : undefined });
-            if (n.url) {
-              const url = new URL(n.url);
-              if (url.protocol === "scriptable:") return run("app", Object.fromEntries(url.searchParams));
-              return log("网页跳转请在 iOS 应用中体验。", "链接");
-            }
+            if (n.url) return openWidgetURL(n.url);
             run("widget");
           };
       }
     }
+    function openWidgetURL(value) {
+      if (!$("#actions").checked || busy) return;
+      const url = new URL(value);
+      if (url.protocol === "scriptable:") return run("app", Object.fromEntries(url.searchParams));
+      log("网页跳转请在 iOS 应用中体验。", "链接");
+    }
+    function updateClock() {
+      const now = new Date();
+      $("#time").textContent = now.toLocaleTimeString("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      });
+      $("#date").textContent = now.toLocaleDateString("zh-CN", {
+        month: "long",
+        day: "numeric",
+        weekday: "long",
+      });
+    }
+    setInterval(updateClock, 15000);
     function resize() {
       const box = $("#stage"),
         w = $("#widget"),
         [, width, height] = sizes[size];
       w.style.width = width + "px";
       w.style.height = height + "px";
-      w.style.transform =
-        "scale(" + Math.min(1.65, (box.clientWidth - 38) / width, (box.clientHeight - 38) / height) + ")";
+      const zoom =
+        size < 3
+          ? Math.min(1.65, (box.clientHeight - 38) / height)
+          : size === 5
+            ? 1.32
+            : Math.min(1.45, (box.clientHeight - 120) / 142);
+      w.style.transform = "scale(" + Math.min(zoom, (box.clientWidth - 38) / width) + ")";
     }
     function render() {
-      const w = $("#widget");
+      const w = $("#widget"),
+        box = $("#stage"),
+        lock = size >= 3;
       w.replaceChildren();
+      box.className = lock
+        ? ["lock", dark ? "dark" : "", size === 4 ? "round" : size === 5 ? "inline" : ""].join(" ")
+        : "";
+      $("#clock").hidden = $("#locks").hidden = !lock;
+      if (lock) updateClock();
+      mark("#sizes", Math.min(size, 3));
+      mark("#locks", lockSize - 3);
+      mark("#theme", dark ? 1 : 0);
+      $("#hint span").textContent = !$("#actions").checked
+        ? "组件交互已关闭。可前往运行设置重新开启。"
+        : lock
+          ? [
+              "时钟下方的矩形布局，最多展示三行。",
+              "圆形布局聚焦一个数值。",
+              "行内布局在时间上方显示一句话。",
+            ][size - 3] + "点按组件可运行脚本。"
+          : hints[current];
       paint(w, model.widget, true);
       w.style.color = dark ? "white" : "black";
+      const url = model.widget.url;
+      w.onclick = url ? () => openWidgetURL(url) : null;
+      w.onkeydown = url
+        ? (e) => {
+            if (e.target === w && [" ", "Enter"].includes(e.key)) {
+              e.preventDefault();
+              openWidgetURL(url);
+            }
+          }
+        : null;
+      if (url && $("#actions").checked) {
+        w.setAttribute("role", "button");
+        w.tabIndex = 0;
+      } else {
+        w.removeAttribute("role");
+        w.removeAttribute("tabindex");
+      }
       resize();
       output();
     }
@@ -1064,18 +1507,133 @@
       );
     }
     segments("#sizes", (i) => {
-      size = i;
+      size = i < 3 ? i : lockSize;
       run();
+      if (!$("#conversation").hidden && step === 2) chatStep(0);
+    });
+    segments("#locks", (i) => {
+      size = lockSize = i + 3;
+      run();
+      if (!$("#conversation").hidden && step === 2) chatStep(0);
     });
     segments("#theme", (i) => {
       dark = i === 1;
       if (model) render();
+      if (!$("#conversation").hidden && step > 0) chatStep(1, "切换到" + (dark ? "深色" : "浅色"));
     });
     segments("#tabs", (i) => {
       tab = i;
       output();
     });
-    $("#actions").onchange = (e) => $("#widget").classList.toggle("static", !e.target.checked);
+    // The guided demo stays local. All preview changes go through the same template runtime.
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let turn = 0,
+      step = 0;
+    function showPanel(chat) {
+      if (chat === !$("#conversation").hidden) return;
+      $("#conversation").hidden = !chat;
+      $(".settings").hidden = chat;
+      for (const [id, active] of [
+        ["#showChat", chat],
+        ["#showSettings", !chat],
+      ]) {
+        $(id).classList.toggle("selected", active);
+        $(id).setAttribute("aria-pressed", String(active));
+      }
+      if (chat) chatStep(0);
+      else turn++;
+    }
+    $("#showSettings").onclick = () => showPanel(false);
+    $("#showChat").onclick = () => showPanel(true);
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function chatStep(index, answer) {
+      const id = ++turn;
+      step = index;
+      const card = data.cards[index];
+      const host = $(".assistantTurn");
+      host.replaceChildren();
+      $(".said").textContent = answer || "帮我优化「" + tpl().name + "」的锁屏布局";
+      const activity = add(host, "div", null, "wave");
+      activity.setAttribute("role", "status");
+      for (let i = 0; i < 4; i++) add(activity, "i");
+      add(activity, "span", index ? "更新预览" : "整理选项");
+      if (!reduced.matches) await wait(600);
+      if (turn !== id) return;
+      activity.remove();
+      const words = card?.title || "已按你的选择更新预览。";
+      const prose = add(host, "p");
+      prose.setAttribute("aria-label", words);
+      const animated = add(prose, "span");
+      animated.setAttribute("aria-hidden", "true");
+      if (!reduced.matches) {
+        for (const ch of words) {
+          if (turn !== id) return;
+          animated.textContent += ch;
+          await wait(33);
+        }
+      }
+      animated.textContent = words;
+      if (turn !== id) return;
+      if (!card) {
+        const details = add(host, "div", null, "recap");
+        for (const [k, v] of [
+          [
+            "尺寸",
+            size < 3 ? ["小号", "中号", "大号"][size] : ["锁屏矩形", "锁屏圆形", "锁屏行内"][size - 3],
+          ],
+          ["外观", dark ? "深色" : "浅色"],
+          ["组件交互", $("#actions").checked ? "已开启" : "已关闭"],
+          ["脚本表单", $("#forms").checked ? "已开启" : "已关闭"],
+        ])
+          add(add(details, "span", k), "b", v);
+        add(host, "button", "继续选布局", "primary").onclick = () => chatStep(0);
+        add(host, "button", "查看运行设置", "soft").onclick = () => showPanel(false);
+        return;
+      }
+      const choices = add(host, "div", null, "choices" + (card.multiple ? " multi" : ""));
+      const chosen = new Set();
+      const apply = add(host, "button", index === 0 ? "预览选择" : "应用设置", "primary");
+      apply.append(icon("arrow"));
+      apply.disabled = !card.multiple;
+      card.choices.forEach((text, i) => {
+        const button = add(choices, "button", text);
+        if (card.multiple && [dark, $("#actions").checked, $("#forms").checked][i]) chosen.add(i);
+        button.setAttribute("aria-pressed", String(chosen.has(i)));
+        button.onclick = () => {
+          if (chosen.has(i)) chosen.delete(i);
+          else {
+            if (!card.multiple) chosen.clear();
+            chosen.add(i);
+          }
+          [...choices.children].forEach((item, j) =>
+            item.setAttribute("aria-pressed", String(chosen.has(j))),
+          );
+          apply.disabled = !card.multiple && !chosen.size;
+        };
+      });
+      apply.onclick = () => {
+        if (turn !== id || apply.disabled) return;
+        apply.disabled = true;
+        const result = card.choices.filter((_, i) => chosen.has(i)).join("、");
+        if (!card.multiple) {
+          const target = card.actions[[...chosen][0]];
+          size = lockSize = { rectangular: 3, circular: 4, inline: 5 }[target];
+          run();
+        } else {
+          dark = chosen.has(0);
+          $("#actions").checked = chosen.has(1);
+          $("#forms").checked = chosen.has(2);
+          updateActions();
+        }
+        chatStep(index + 1, result || "用浅色，关闭交互和表单");
+      };
+    }
+    function updateActions() {
+      $("#widget").classList.toggle("static", !$("#actions").checked);
+      if (model) render();
+    }
+    $("#actions").onchange = updateActions;
+
     $("#reset").onclick = () => {
       states.delete(current);
       select(current);
@@ -1087,6 +1645,10 @@
     $("#parameter").onkeydown = (e) => {
       if (e.key === "Enter") run();
     };
+    if (new URLSearchParams(location.search).get("demo") === "lock") {
+      size = lockSize = 4;
+    }
     select(0);
+    if (size === 4) showPanel(true);
   </script>
 </html>

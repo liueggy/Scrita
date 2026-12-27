@@ -17,6 +17,8 @@ public struct SSEEvent: Equatable, Sendable {
     public let errorMessage: String?
     public let usage: AIChatUsage?
     public let isDone: Bool
+    var toolFragments: [AssistantFunctionCall.Fragment] = []
+    var finishReason: String?
 
     public init(
         deltaContent: String? = nil,
@@ -65,24 +67,83 @@ public enum SSEParser {
         }
 
         if let choices = json["choices"] as? [[String: Any]], let first = choices.first {
-            if let delta = first["delta"] as? [String: Any] {
-                let rawContent = delta["content"] as? String
-                let rawReasoning = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String)
-                let content = (rawContent?.isEmpty == false) ? rawContent : nil
-                let reasoning = (rawReasoning?.isEmpty == false) ? rawReasoning : nil
-                if content != nil || reasoning != nil || parsedUsage != nil {
-                    return SSEEvent(deltaContent: content, reasoningDelta: reasoning, usage: parsedUsage, isDone: false)
-                }
-            }
-            if let message = first["message"] as? [String: Any],
-               let content = message["content"] as? String,
-               !content.isEmpty {
-                return SSEEvent(deltaContent: content, usage: parsedUsage, isDone: false)
-            }
+            let delta = (first["delta"] as? [String: Any]) ?? (first["message"] as? [String: Any])
+            let rawContent = delta?["content"] as? String
+            let rawReasoning = (delta?["reasoning_content"] as? String) ?? (delta?["reasoning"] as? String)
+            var event = SSEEvent(
+                deltaContent: rawContent?.isEmpty == false ? rawContent : nil,
+                reasoningDelta: rawReasoning?.isEmpty == false ? rawReasoning : nil,
+                usage: parsedUsage
+            )
+            event.toolFragments = AssistantFunctionCall.Fragment.decode(delta?["tool_calls"])
+            event.finishReason = first["finish_reason"] as? String
+            if event.deltaContent != nil || event.reasoningDelta != nil || parsedUsage != nil ||
+                !event.toolFragments.isEmpty || event.finishReason != nil { return event }
         }
         if let parsedUsage {
             return SSEEvent(usage: parsedUsage, isDone: false)
         }
         return nil
+    }
+}
+
+/// A single accumulator for URLSession.AsyncBytes on Apple platforms and buffered
+/// SSE responses on platforms without that API. Keeps tool JSON out of prose.
+struct ChatStreamAccumulator {
+    private var tools = AssistantFunctionCall.Collector()
+    private var content = ""
+    private var reasoning = ""
+    private var usage: AIChatUsage?
+    private var reasoningStart: Date?
+    private var reasoningEnd: Date?
+    private var finishReason: String?
+    private var lastEmit = Date.distantPast
+    private(set) var sawDone = false
+
+    var snapshot: AIChatStreamSnapshot {
+        let interval = reasoningStart.map { (reasoningEnd ?? Date()).timeIntervalSince($0) }
+        var snap = AIChatStreamSnapshot(reasoningText: reasoning, contentText: content,
+                                        reasoningSeconds: interval.map { max(1, Int($0)) } ?? 0)
+        if let first = tools.calls.first {
+            snap.toolLabel = first.name == AssistantToolbox.presentName ? "整理选项" : "准备查阅资料"
+        }
+        return snap
+    }
+
+    mutating func push(_ line: String, onStream: (AIChatStreamSnapshot) -> Void) throws {
+        guard !sawDone, let event = SSEParser.parseLine(line) else { return }
+        if let message = event.errorMessage { throw OpenAIClientError.httpError(200, message) }
+        if let value = event.usage { usage = value }
+        if let reason = event.finishReason { finishReason = reason }
+        let hasNewText = event.reasoningDelta != nil || event.deltaContent != nil
+        let firstPiece = (reasoning.isEmpty && event.reasoningDelta != nil) ||
+            (content.isEmpty && event.deltaContent != nil) || (tools.calls.isEmpty && !event.toolFragments.isEmpty)
+        try tools.append(event.toolFragments)
+        let now = Date()
+        if let thought = event.reasoningDelta {
+            if reasoningStart == nil { reasoningStart = now }
+            reasoning += thought
+        }
+        if let delta = event.deltaContent {
+            if reasoningStart != nil && reasoningEnd == nil { reasoningEnd = now }
+            content += delta
+        }
+        if firstPiece || (hasNewText && now.timeIntervalSince(lastEmit) >= 0.07) {
+            lastEmit = now
+            onStream(snapshot)
+        }
+        sawDone = event.isDone
+    }
+
+    func finish(onStream: (AIChatStreamSnapshot) -> Void) throws -> AIChatResult {
+        let snap = snapshot
+        onStream(snap)
+        if snap.contentText.isEmpty && snap.reasoningText.isEmpty && tools.calls.isEmpty && finishReason == nil {
+            throw OpenAIClientError.emptyResponse
+        }
+        return try OpenAICompatibleClient.validatedReply(
+            content: content, reasoning: reasoning, seconds: reasoning.isEmpty ? nil : snap.reasoningSeconds,
+            usage: usage, calls: tools.calls, finishReason: finishReason, completed: sawDone || finishReason != nil
+        )
     }
 }

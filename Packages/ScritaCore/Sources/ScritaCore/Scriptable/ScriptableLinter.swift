@@ -134,11 +134,12 @@ public enum ScriptableLinter {
                     let w = Double(ns.substring(with: m.range(at: 1))) ?? 0
                     let h = Double(ns.substring(with: m.range(at: 2))) ?? 0
                     if w > 600 || h > 600 {
-                        let lineNum = code[..<code.index(code.startIndex, offsetBy: m.range.location)].filter { $0 == "\n" }.count + 1
+                        guard let match = Range(m.range, in: code) else { continue }
+                        let lineNum = code[..<match.lowerBound].filter { $0 == "\n" }.count + 1
                         results.append(ScriptableDiagnostic(
                             id: "drawctx-oversize-\(lineNum)",
                             severity: .warning,
-                            title: "DrawContext 画布过大 (\(Int(w))×\(Int(h)))",
+                            title: "DrawContext 画布过大 (\(ns.substring(with: m.range(at: 1)))×\(ns.substring(with: m.range(at: 2))))",
                             suggestion: "iOS 小组件内存上限约 30MB，建议将画布尺寸控制在 600pt 以内。",
                             line: lineNum
                         ))
