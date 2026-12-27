@@ -42,7 +42,7 @@ struct ToolkitView: View {
                     case .symbols:
                         IconsLibrarySection(accent: accent, onCopy: showToast)
                     case .api:
-                        APITesterSection(accent: accent, onCopy: showToast)
+                        APITesterSection(accent: accent, onCopy: showToast) { navigationPath.append($0.id) }
                     case .references:
                         ReferencesAndDocsSection(accent: accent, onCopy: showToast)
                     }
@@ -529,11 +529,19 @@ private struct APITesterSection: View {
     let accent: Color
     let onCopy: (String) -> Void
 
+    let onCreateProject: (WidgetProject) -> Void
+    @State private var transport = PreviewHTTP()
+    @State private var activeRequest: PreviewRun?
+    @State private var bodyText = ""
+    @State private var confirmWrite = false
+    @State private var confirmCreate = false
     @State private var urlText = "https://api.github.com/zen"
     @State private var method = "GET"
     @State private var headerKey = ""
     @State private var headerValue = ""
-    @State private var isLoading = false
+    private var isLoading: Bool { activeRequest != nil }
+    private var hasBody: Bool { ["POST", "PUT", "PATCH"].contains(method) }
+    private var recipe: RequestRecipe? { RequestRecipe(address: urlText, method: method, header: headerKey) }
     @State private var statusCode: Int?
     @State private var latencyMs: Int?
     @State private var responseBody = ""
@@ -549,6 +557,9 @@ private struct APITesterSection: View {
                         Picker("Method", selection: $method) {
                             Text("GET").tag("GET")
                             Text("POST").tag("POST")
+                            Text("PUT").tag("PUT")
+                            Text("PATCH").tag("PATCH")
+                            Text("DELETE").tag("DELETE")
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -570,15 +581,26 @@ private struct APITesterSection: View {
                             .font(.caption.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        TextField("值", text: $headerValue)
+                        SecureField("请求头完整值", text: $headerValue)
                             .font(.caption.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
 
+                    if hasBody {
+                        Divider()
+                        TextField("JSON 正文（可选）", text: $bodyText, axis: .vertical)
+                            .lineLimit(3...8)
+                            .font(.caption.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .privacySensitive()
+                    }
                     HStack(spacing: 8) {
                         Button {
-                            Task { await sendTestRequest() }
+                            if isLoading { cancel() }
+                            else if method != "GET" { confirmWrite = true }
+                            else { Task { await sendTestRequest() } }
                         } label: {
                             HStack(spacing: 6) {
                                 if isLoading {
@@ -586,7 +608,7 @@ private struct APITesterSection: View {
                                 } else {
                                     Image(systemName: "paperplane.fill")
                                 }
-                                Text(isLoading ? "请求中…" : "发送")
+                                Text(isLoading ? "取消请求" : "发送")
                             }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
@@ -594,19 +616,12 @@ private struct APITesterSection: View {
                             .background(accent, in: Capsule())
                         }
                         .buttonStyle(.plain)
-                        .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!isLoading && urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         Button {
-                            var headers: [String: String] = [:]
-                            let k = headerKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !k.isEmpty { headers[k] = headerValue }
-                            let code = RequestCodeGenerator.generateScriptableRequestJS(
-                                url: urlText.trimmingCharacters(in: .whitespacesAndNewlines),
-                                method: method,
-                                headers: headers
-                            )
-                            UIPasteboard.general.string = code
-                            onCopy("已复制 Request JS")
+                            guard let recipe else { errorText = "请提供有效的 HTTPS 地址"; return }
+                            UIPasteboard.general.string = recipe.code
+                            onCopy("已复制组件 JS，未包含查询、请求头值和正文")
                         } label: {
                             Text("生成 JS")
                                 .font(.caption.weight(.semibold))
@@ -617,6 +632,25 @@ private struct APITesterSection: View {
                         }
                         .buttonStyle(.plain)
                     }
+                }
+                .padding(14)
+                .scritaCardSurface(cornerRadius: 18)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Button("清除会话", role: .destructive) { clearSession() }
+                        Spacer()
+                        Button {
+                            confirmCreate = true
+                        } label: {
+                            Label("在工作室创建组件", systemImage: "plus.square")
+                        }
+                        .disabled(recipe == nil || isLoading)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    Text("请求在接口页内共用临时登录会话。生成代码仅保留网址路径、方法和请求头名称，其他值在运行时填写。请勿在路径中放入密钥。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(14)
                 .scritaCardSurface(cornerRadius: 18)
@@ -667,7 +701,8 @@ private struct APITesterSection: View {
                                 .foregroundStyle(.red)
                         } else {
                             ScrollView {
-                                Text(responseBody)
+                                Text(verbatim: String(responseBody.prefix(32_768)) + (responseBody.count > 32_768 ? "\n… 仅预览前 32,768 个字符，复制可获取完整响应。" : ""))
+                                    .privacySensitive()
                                     .font(.caption.monospaced())
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -683,46 +718,89 @@ private struct APITesterSection: View {
             }
             .padding(16)
         }
+        .onChange(of: urlText) { old, new in
+            let before = URLComponents(string: old)
+            let after = URLComponents(string: new)
+            if before?.host != after?.host || before?.port != after?.port || before?.scheme != after?.scheme {
+                headerValue = ""
+                bodyText = ""
+            }
+        }
+        .onDisappear { clearSession() }
+        .confirmationDialog("确认发送 \(method) 请求？此操作可能修改服务器数据。", isPresented: $confirmWrite, titleVisibility: .visible) {
+            Button("发送", role: .destructive) { Task { await sendTestRequest() } }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("将以下路径保存到新组件？\n\(recipe?.endpoint ?? "")", isPresented: $confirmCreate, titleVisibility: .visible) {
+            Button("创建并打开") {
+                guard let recipe else { return }
+                let project = store.createProject(name: "\(method) 接口", code: recipe.code, category: "工具", family: .medium)
+                onCreateProject(project)
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private func cancel() {
+        activeRequest?.cancel()
+        activeRequest = nil
+    }
+
+    private func clearSession() {
+        cancel()
+        transport = PreviewHTTP()
+        headerValue = ""
+        bodyText = ""
+        urlText = recipe?.endpoint ?? ""
+        responseBody = ""
+        statusCode = nil
+        latencyMs = nil
+        errorText = nil
     }
 
     private func sendTestRequest() async {
-        guard let url = URL(string: urlText.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            errorText = "URL 格式不正确"
-            return
-        }
-        isLoading = true
+        guard !isLoading else { return }
         statusCode = nil
         latencyMs = nil
         errorText = nil
         responseBody = ""
-        let start = Date()
-
-        var req = URLRequest(url: url, timeoutInterval: 10)
-        req.httpMethod = method
-        let k = headerKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !k.isEmpty {
-            req.setValue(headerValue, forHTTPHeaderField: k)
-        }
-
-        let cfg = URLSessionConfiguration.ephemeral
-        let session = URLSession(configuration: cfg)
-        defer { session.finishTasksAndInvalidate(); isLoading = false }
-
-        do {
-            let (data, resp) = try await session.data(for: req)
-            latencyMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
-            statusCode = (resp as? HTTPURLResponse)?.statusCode ?? 200
-            if let obj = try? JSONSerialization.jsonObject(with: data),
-               let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
-               let str = String(data: pretty, encoding: .utf8) {
-                responseBody = str
-            } else {
-                responseBody = String(data: data, encoding: .utf8) ?? "<binary \(data.count) bytes>"
+        guard let recipe else { errorText = "请提供有效的 HTTPS 地址"; return }
+        var headers: [String: String] = [:]
+        if !recipe.header.isEmpty { headers[recipe.header] = headerValue }
+        var input: [String: Any] = [
+            "url": urlText.trimmingCharacters(in: .whitespacesAndNewlines),
+            "method": method
+        ]
+        if hasBody && !bodyText.isEmpty {
+            guard (try? JSONSerialization.jsonObject(with: Data(bodyText.utf8), options: [.fragmentsAllowed])) != nil else {
+                errorText = "JSON 格式不正确，请检查正文"
+                return
             }
-            ScritaHaptics.light(enabled: store.settings.enableHaptics)
-        } catch {
-            errorText = error.localizedDescription
+            if recipe.header.lowercased() != "content-type" { headers["Content-Type"] = "application/json" }
+            input["body"] = bodyText
         }
+        input["headers"] = headers
+        guard let data = try? JSONSerialization.data(withJSONObject: input) else { errorText = "无法编码请求"; return }
+        let run = PreviewRun()
+        activeRequest = run
+        let client = transport
+        let limit = Double(store.settings.scriptTimeoutSeconds)
+        let start = Date()
+        let result = await Task.detached(priority: .userInitiated) {
+            client.fetch(String(decoding: data, as: UTF8.self), enabled: true, timeout: limit, run: run) { _ in }
+        }.value
+        guard activeRequest === run else { return }
+        activeRequest = nil
+        latencyMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
+        statusCode = result.statusCode == 0 ? nil : result.statusCode
+        errorText = result.error
+        if let obj = try? JSONSerialization.jsonObject(with: Data(result.body.utf8)),
+           let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
+            responseBody = String(decoding: pretty, as: UTF8.self)
+        } else {
+            responseBody = result.body
+        }
+        ScritaHaptics.light(enabled: store.settings.enableHaptics)
     }
 }
 

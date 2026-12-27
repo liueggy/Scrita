@@ -531,7 +531,7 @@ public struct ScriptableAPIDocItem: Identifiable, Equatable, Sendable {
             id: "request",
             name: "Request",
             signature: "new Request(url)",
-            summary: "异步 HTTP 请求，建议设置 timeoutInterval 并用 try/catch + 本地缓存兜底。",
+            summary: "手动运行并开启联网后可请求 HTTPS。用 response.statusCode 检查状态，自动预览请提供离线回退。",
             example: "const req = new Request(\"https://api.example.com\");\nreq.timeoutInterval = 6;\nconst json = await req.loadJSON();"
         ),
         ScriptableAPIDocItem(
@@ -545,8 +545,37 @@ public struct ScriptableAPIDocItem: Identifiable, Equatable, Sendable {
             id: "keychain",
             name: "Keychain",
             signature: "Keychain.get(key)",
-            summary: "安全保存 API Token，避免将密钥硬编码在脚本中。",
+            summary: "Scrita 的虚拟 Keychain 仅用于本次会话。代码更改或退出时清除。避免在脚本和参数中填写密钥。",
             example: "if (!Keychain.contains(\"token\")) Keychain.set(\"token\", \"\");\nconst token = Keychain.get(\"token\");"
+        ),
+        ScriptableAPIDocItem(
+            id: "session-login",
+            name: "登录与安全输入",
+            signature: "Alert.addSecureTextField / Request",
+            summary: "应用运行时输入令牌，验证成功后保存。仅对可信服务使用，勿输出密码或响应正文。",
+            example: #"""
+if (config.runsInApp) {
+  const a = new Alert();
+  a.title = "连接账户";
+  a.addSecureTextField("Token");
+  a.addAction("验证");
+  a.addCancelAction("取消");
+  if (await a.presentAlert() === 0) {
+    const token = a.textFieldValue(0);
+    const r = new Request("https://api.example.com/me");
+    r.headers = {Authorization: "Bearer " + token};
+    await r.loadString();
+    if (r.response.statusCode === 200) Keychain.set("token", token);
+  }
+}
+"""#
+        ),
+        ScriptableAPIDocItem(
+            id: "session-web",
+            name: "内嵌网页",
+            signature: "Safari.openInApp / WebView.present",
+            summary: "确认域名后在临时浏览器打开 HTTPS 网页。网页与 Request 的 Cookie 隔离，不提供网页脚本注入。",
+            example: "if (config.runsInApp) await Safari.openInApp(\"https://example.org\");"
         ),
         ScriptableAPIDocItem(
             id: "alert-params",

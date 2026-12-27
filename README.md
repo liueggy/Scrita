@@ -2,6 +2,14 @@
 
 AI-powered native iOS studio (`iOS 17.0+`) for generating, debugging, previewing, and exporting [Scriptable](https://scriptable.app) widgets.
 
+[应用内运行、登录和网络调试指南](Docs/InteractivePreview.zh-CN.md)
+
+## Interactive Studio
+
+Use **应用运行** to execute the app branch of a script. The refresh button runs the widget branch. Tap the preview to send widget actions or Scriptable run links. Forms support cancel, destructive actions, text fields and secure fields. The inspector shows redacted request metadata. Automatic renders are offline. Enable HTTPS for a trusted session in **运行设置**.
+
+The **GitHub 账户** template demonstrates a token check, profile visibility, refresh and sign-out. **工具 → 接口** can test JSON requests and create a runnable widget without copying query strings, request header values or request bodies into the project.
+
 ## Highlights
 - **Dual-Era Native UI**: Automatically uses Apple's official Liquid Glass APIs on `iOS 26+` (`#available(iOS 26.0, *)`) and clean solid `InsetGrouped` controls on `iOS 17–18` — no manual glass toggle.
 - **BYOK Multi-Provider AI**: OpenAI-compatible custom Base URLs, Keychain API key storage, live **`GET /models`** fetching, per-model visibility toggles, and a provider-grouped Model Picker inside the Studio composer.
@@ -16,7 +24,14 @@ AI-powered native iOS studio (`iOS 17.0+`) for generating, debugging, previewing
 - `project.yml`: XcodeGen specification.
 - `.github/workflows/ios-ci.yml`: Automated `macos-26` CI running `ScritaCore` tests, UI screenshot tests, and unsigned `.ipa` packaging.
 
+## Try the built-in templates in a browser
+
+With Swift 5.9+ installed, run `Tools/Preview/build.sh` from the repository root and open `build/preview/index.html`. The single-file playground uses the package's JavaScript shim and nine templates. Its GitHub account is a local fixture. It supports public exchange-rate and contribution lookups where browser CORS policy permits. It does not simulate the iOS SDK, WKWebView or native networking.
+
 ## Local Core Tests (Linux / macOS)
+
+The bridge suite uses Node.js 22+ on PATH. Set `SCRITA_JS_RUNNER=bun` to run those same scenarios on JavaScriptCore through Bun.
+
 ```bash
 swift test --package-path Packages/ScritaCore
 ```

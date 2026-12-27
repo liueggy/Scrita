@@ -20,6 +20,10 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Run ScritaCore Unit Tests
         run: swift test --package-path Packages/ScritaCore
 

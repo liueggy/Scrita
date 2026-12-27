@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Scrita · 组件工作室</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #1a1917;
+      background: #f8f7f4;
+      font:
+        14px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      --red: #d51b25;
+      --muted: #797871;
+      --line: #e7e5df;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      border: 0;
+      background: none;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition:
+        background 0.16s,
+        transform 0.15s;
+    }
+    button:active {
+      transform: scale(0.975);
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #e0586066;
+    }
+    svg {
+      height: 19px;
+      width: 19px;
+      flex: none;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -0.5px;
+    }
+    main {
+      max-width: 1510px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: 215px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: #f1f0eb;
+      border-right: 1px solid var(--line);
+      padding: 27px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .brand {
+      font-size: 26px;
+      font-weight: 750;
+      letter-spacing: -1.2px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-left: 10px;
+    }
+    .brand svg {
+      width: 35px;
+      height: 35px;
+    }
+    .small {
+      font:
+        12px ui-monospace,
+        monospace;
+      color: var(--muted);
+    }
+    .caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 550;
+      margin: 9px 12px 13px;
+    }
+    nav {
+      display: grid;
+      gap: 5px;
+    }
+    nav button {
+      justify-content: flex-start;
+      gap: 12px;
+      height: 44px;
+      border-radius: 11px;
+      padding: 0 13px;
+      font-weight: 500;
+      color: #56554f;
+      text-align: left;
+    }
+    nav button:hover,
+    .icon:hover,
+    .soft:hover {
+      background: #e8e7e1;
+    }
+    nav .selected,
+    nav .selected:hover {
+      background: white;
+      color: #171716;
+      box-shadow: 0 1px 3px #29251910;
+      font-weight: 650;
+    }
+    nav .selected svg {
+      color: var(--red);
+    }
+    nav .selected:after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      margin-left: auto;
+      background: var(--red);
+      border-radius: 100%;
+    }
+    aside footer {
+      margin-top: auto;
+      padding-left: 11px;
+      font-size: 12px;
+      color: #797871;
+      line-height: 2;
+    }
+    article {
+      padding: 0 clamp(20px, 3.7vw, 60px) 32px;
+      min-width: 0;
+    }
+    header,
+    .row,
+    .toolbar,
+    .between {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .between,
+    header {
+      justify-content: space-between;
+    }
+    header {
+      height: 88px;
+      border-bottom: 1px solid var(--line);
+    }
+    .trail {
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+    }
+    .trail b {
+      color: #34332f;
+    }
+    .trail svg {
+      width: 14px;
+    }
+    .pill {
+      padding: 5px 10px;
+      border-radius: 30px;
+      background: #edece7;
+      font-size: 12px;
+      color: #67665f;
+    }
+    .heading {
+      margin: 30px 0 22px;
+    }
+    .primary,
+    .soft,
+    .icon {
+      min-height: 40px;
+      border-radius: 12px;
+      padding: 0 17px;
+      font-weight: 600;
+    }
+    .primary {
+      background: var(--red);
+      color: white;
+    }
+    .primary:hover {
+      background: #bc101c;
+    }
+    .soft,
+    .icon {
+      border: 1px solid #e3e1da;
+      background: #fff;
+    }
+    .icon {
+      padding: 0;
+      width: 40px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 285px;
+      gap: 20px;
+    }
+    .panel {
+      border-radius: 20px;
+      background: white;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      min-width: 0;
+    }
+    .toolbar {
+      justify-content: space-between;
+      padding: 13px 17px;
+      border-bottom: 1px solid var(--line);
+    }
+    .segment {
+      display: flex;
+      gap: 2px;
+      background: #f2f1ec;
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .segment button {
+      min-width: 42px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #74736d;
+    }
+    .segment .selected {
+      background: white;
+      box-shadow: 0 1px 4px #221e141a;
+      color: #191916;
+      font-weight: 600;
+    }
+    .segment svg {
+      width: 16px;
+    }
+    #stage {
+      height: clamp(365px, 45vh, 530px);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      position: relative;
+      background:
+        radial-gradient(#c9c7be 0.9px, transparent 1px) center/15px 15px,
+        #edece6;
+    }
+    #widget {
+      display: flex;
+      position: absolute;
+      box-shadow:
+        0 15px 28px #17151122,
+        0 3px 5px #17151113;
+      overflow: hidden;
+      user-select: none;
+      transition: background 0.2s;
+    }
+    #widget * {
+      min-width: 0;
+      min-height: 0;
+    }
+    #widget .txt {
+      font-family: ui-monospace, monospace;
+      font-weight: 600;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    #widget button:hover {
+      outline: 1px dashed #9999;
+      outline-offset: 2px;
+    }
+    #widget .ctl {
+      padding: 5px 10px;
+      border-radius: 25px;
+      font: 600 11px monospace;
+      background: #8883;
+      white-space: nowrap;
+    }
+    #widget .on {
+      background: var(--red);
+      color: white;
+    }
+    #widget.static {
+      pointer-events: none;
+    }
+    #hint {
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      min-height: 56px;
+      line-height: 1.6;
+      color: #686760;
+    }
+    #hint svg {
+      color: var(--red);
+    }
+    .settings {
+      padding: 21px;
+      display: flex;
+      flex-direction: column;
+    }
+    .settings h2 {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 23px;
+    }
+    label {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .settings label {
+      margin-bottom: 19px;
+    }
+    .settings label span {
+      display: flex;
+      gap: 9px;
+      align-items: center;
+    }
+    .settings label svg {
+      color: #77766e;
+      width: 17px;
+    }
+    input[type="checkbox"] {
+      appearance: none;
+      margin: 0;
+      cursor: pointer;
+      width: 36px;
+      height: 22px;
+      background: #d6d5cf;
+      border-radius: 16px;
+      padding: 3px;
+      transition: 0.2s;
+    }
+    input[type="checkbox"]:checked {
+      background: var(--red);
+    }
+    input[type="checkbox"]:before {
+      display: block;
+      content: "";
+      width: 16px;
+      height: 16px;
+      border-radius: 100%;
+      background: white;
+      box-shadow: 0 1px 2px #0002;
+      transition: 0.2s;
+    }
+    input[type="checkbox"]:checked:before {
+      transform: translateX(14px);
+    }
+    hr {
+      width: 100%;
+      height: 1px;
+      border: 0;
+      background: var(--line);
+      margin: 3px 0 20px;
+    }
+    input:not([type="checkbox"]),
+    select {
+      border: 1px solid #e1dfd7;
+      border-radius: 10px;
+      background: #faf9f6;
+      min-width: 0;
+      padding: 11px;
+      font: 13px monospace;
+    }
+    #parameter {
+      flex: 1;
+      width: 0;
+    }
+    .apply {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #23221f;
+      color: white;
+    }
+    .note {
+      font-size: 12px;
+      color: #75736c;
+      line-height: 1.7;
+      margin: 14px 0 22px;
+    }
+    #reset {
+      margin-top: auto;
+      color: #55544d;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .output {
+      margin-top: 20px;
+    }
+    .output .toolbar {
+      justify-content: flex-start;
+      padding: 0 19px;
+      gap: 22px;
+    }
+    .output .toolbar button {
+      height: 50px;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .output button.selected {
+      border-color: var(--red);
+      font-weight: 600;
+      color: #171716;
+    }
+    #timing {
+      margin-left: auto;
+    }
+    .outbody {
+      padding: 16px 20px;
+      min-height: 106px;
+      max-height: 285px;
+      overflow: auto;
+      font:
+        12px/2 ui-monospace,
+        monospace;
+      overflow-wrap: anywhere;
+    }
+    .log {
+      display: flex;
+      gap: 14px;
+    }
+    .log time {
+      color: #96948d;
+    }
+    .log b {
+      color: #268154;
+      font-weight: 550;
+    }
+    .log b.error {
+      color: var(--red);
+    }
+    dialog {
+      border: 0;
+      border-radius: 23px;
+      box-shadow: 0 15px 60px #0003;
+      width: min(380px, 92vw);
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #19171255;
+      backdrop-filter: blur(4px);
+    }
+    dialog h2 {
+      font-size: 20px;
+    }
+    dialog p {
+      margin: 11px 0 17px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    dialog button,
+    dialog input {
+      width: 100%;
+      margin-top: 8px;
+    }
+    dialog button {
+      height: 42px;
+    }
+    #mobile {
+      display: none;
+    }
+    @media (max-width: 1090px) {
+      main {
+        grid-template-columns: 185px 1fr;
+      }
+      aside {
+        padding: 22px 10px;
+      }
+      .layout {
+        grid-template-columns: minmax(0, 1fr) 244px;
+        gap: 14px;
+      }
+      article {
+        padding: 0 20px 24px;
+      }
+      .settings {
+        padding: 17px;
+      }
+      .toolbar {
+        padding: 11px;
+      }
+      .segment button {
+        min-width: 30px;
+      }
+      .output .toolbar {
+        gap: 14px;
+      }
+    }
+    @media (max-width: 915px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .settings {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 13px 26px;
+      }
+      .settings > * {
+        margin: 0 !important;
+      }
+      .settings hr {
+        display: none;
+      }
+      .settings h2,
+      .settings .note,
+      .settings #reset {
+        grid-column: 1/-1;
+      }
+      #stage {
+        height: 350px;
+      }
+    }
+    @media (max-width: 700px) {
+      main {
+        display: block;
+      }
+      aside {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 16px;
+        gap: 6px;
+        border: 0;
+      }
+      aside footer,
+      aside section,
+      header {
+        display: none;
+      }
+      .brand {
+        font-size: 21px;
+        padding: 0;
+      }
+      .brand svg {
+        width: 30px;
+        height: 30px;
+      }
+      #mobile {
+        display: block;
+      }
+      article {
+        padding: 0 12px 22px;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      .heading {
+        margin: 17px 4px;
+      }
+      .heading .row {
+        gap: 7px;
+      }
+      .pill {
+        display: none;
+      }
+      .primary {
+        padding: 0 12px;
+      }
+      .layout {
+        gap: 12px;
+      }
+      #stage {
+        height: 280px;
+      }
+      .settings {
+        gap: 15px;
+      }
+      .settings label {
+        font-size: 13px;
+      }
+      .settings label span {
+        gap: 4px;
+      }
+      .settings label svg {
+        display: none;
+      }
+      .output {
+        margin-top: 12px;
+      }
+      #timing {
+        font-size: 10px;
+      }
+      .outbody {
+        padding: 12px;
+      }
+      .toolbar {
+        gap: 4px;
+      }
+      .output .toolbar {
+        padding: 0 12px;
+      }
+      .segment button {
+        padding: 0 7px;
+      }
+      .log {
+        gap: 6px;
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="#181816" />
+          <path
+            d="M25 10H14a4 4 0 0 0 0 8h8a4 4 0 0 1 0 8H11"
+            fill="none"
+            stroke="white"
+            stroke-width="3.2"
+            stroke-linecap="round"
+          />
+          <circle cx="25" cy="10" r="3.4" fill="#f33034" /></svg
+        >Scrita
+      </div>
+      <section>
+        <div class="caption">组件模板 <span class="small">09</span></div>
+        <nav></nav>
+      </section>
+      <select id="mobile" aria-label="选择模板"></select>
+      <footer>Scrita · 网页试玩版<br />使用 ScritaCore 模板</footer>
+    </aside>
+    <article>
+      <header>
+        <div class="trail">工作室 <i data-i="next"></i><b>交互预览</b></div>
+        <span class="small" id="mode"></span>
+      </header>
+      <div class="between heading">
+        <div class="row">
+          <h1></h1>
+          <span class="pill" id="category"></span>
+        </div>
+        <div class="row">
+          <button class="icon" id="refresh" aria-label="刷新组件" title="刷新组件" data-i="refresh"></button
+          ><button class="primary" id="run"><i data-i="play"></i>应用运行</button>
+        </div>
+      </div>
+      <div class="layout">
+        <section class="panel">
+          <div class="toolbar">
+            <div class="segment" id="sizes">
+              <button>小号</button><button class="selected">中号</button><button>大号</button
+              ><button>锁屏</button>
+            </div>
+            <div class="segment" id="theme">
+              <button data-i="sun" aria-label="浅色"></button
+              ><button data-i="moon" aria-label="深色" class="selected"></button>
+            </div>
+          </div>
+          <div id="stage"><div id="widget"></div></div>
+          <div id="hint"><i data-i="tap"></i><span></span></div>
+        </section>
+        <section class="panel settings">
+          <h2><i data-i="sliders"></i>运行设置</h2>
+          <label
+            ><span><i data-i="tap"></i>组件交互</span><input id="actions" type="checkbox" checked
+          /></label>
+          <label
+            ><span><i data-i="form"></i>脚本表单</span><input id="forms" type="checkbox" checked
+          /></label>
+          <label
+            ><span><i data-i="net"></i>实时网络</span><input id="net" type="checkbox"
+          /></label>
+          <hr />
+          <label for="parameter">组件参数</label>
+          <div class="row">
+            <input id="parameter" autocomplete="off" placeholder="可选参数" /><button
+              class="apply"
+              id="apply"
+              aria-label="应用参数"
+              data-i="arrow"
+            ></button>
+          </div>
+          <p class="note" id="note">自动预览始终离线。开启网络后，手动运行可获取公开汇率与贡献数据。</p>
+          <button class="soft" id="reset"><i data-i="reset"></i>重置当前模板</button>
+        </section>
+      </div>
+      <section class="panel output">
+        <div class="toolbar" id="tabs">
+          <button class="selected">控制台</button><button>网络</button><button>沙盒</button
+          ><button>源码</button><span class="small" id="timing"></span>
+        </div>
+        <div class="outbody" aria-live="polite"></div>
+      </section>
+    </article>
+  </main>
+  <dialog></dialog>
+  <script>
+    const data = SCRITA_PAYLOAD;
+    const $ = (s) => document.querySelector(s);
+    const paths = {
+      server: "M4 3h16v7H4zM4 14h16v7H4zM7 6.5h1M7 17.5h1",
+      date: "M3 6h18v15H3zM3 10h18M8 3v5M16 3v5M8 15h3",
+      focus: "M21 12a9 9 0 1 1-9-9m5 1 3 3M12 7v5l3 2",
+      exchange: "M3 7h17l-4-4M21 17H4l4 4",
+      account: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+      habit: "M21 11v9H4V4h11m-6 7 3 3 9-10",
+      year: "M4 19V9m5 10V4m5 15v-7m5 7V7",
+      heat: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+      battery: "M2 6h17v12H2zM22 10v4M6 10v4m4-4v4",
+      next: "m9 6 6 6-6 6",
+      arrow: "M4 12h16m-6-6 6 6-6 6",
+      refresh: "M20 10a8 8 0 1 0-1 7m1-13v6h-6",
+      play: "M6 4v16l13-8z",
+      sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+      moon: "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11",
+      sliders: "M3 7h5m4 0h9M3 17h9m4 0h5M8 5h4v4H8zM12 15h4v4h-4z",
+      tap: "M9 13V5a2 2 0 0 1 4 0v6l6 2a2 2 0 0 1 1 2l-2 6H9l-5-7a2 2 0 0 1 3-2l2 2M3 6H1m4-4L4 1m13 2 2-2",
+      form: "M3 4h18v16H3zM3 9h18M7 14h5",
+      net: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18",
+      reset: "M4 10a8 8 0 1 1 1 7M4 4v6h6M12 8v5l3 2",
+    };
+    function icon(name) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      el.setAttribute("viewBox", "0 0 24 24");
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML =
+        '<path stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="' +
+        (name === "play" ? "currentColor" : "none") +
+        '" d="' +
+        paths[name] +
+        '"/>';
+      return el;
+    }
+    document
+      .querySelectorAll("[data-i]")
+      .forEach((el) =>
+        el.tagName === "I" ? el.replaceWith(icon(el.dataset.i)) : el.append(icon(el.dataset.i)),
+      );
+    function add(parent, tag, text, cls) {
+      const el = document.createElement(tag);
+      if (text != null) el.textContent = text;
+      if (cls) el.className = cls;
+      parent.append(el);
+      return el;
+    }
+    const hints = [
+      "点击组件顶部的节点名称切换服务器，或用「应用运行」选择节点。",
+      "用「应用运行」修改目标日期。",
+      "点击 +1 记录一次专注，或用「应用运行」清零。",
+      "点击币种切换汇率，开启网络后刷新可加载实时数据。",
+      "点击登录体验模拟账户，切换「资料」控制显示。",
+      "点击任意习惯进行打卡，再次点击可撤销。",
+      "点击年份切换年、月视图。",
+      "用「应用运行」修改 GitHub 用户名。",
+      "点击标题切换低电量阈值。",
+    ];
+    const sizes = [
+      ["small", 155, 155],
+      ["medium", 329, 155],
+      ["large", 329, 345],
+      ["accessoryRectangular", 172, 76],
+    ];
+    let current = 0,
+      size = 1,
+      dark = true,
+      tab = 0,
+      revision = 0,
+      model,
+      busy = false;
+    const states = new Map(),
+      logs = [],
+      requests = [];
+    const tpl = () => data.templates[current];
+    data.templates.forEach((t, i) => {
+      const b = add($("nav"), "button", t.name);
+      b.prepend(icon(Object.keys(paths)[i]));
+      b.onclick = () => select(i);
+      add($("#mobile"), "option", t.name).value = i;
+    });
+    $("#mobile").onchange = (e) => select(+e.target.value);
+    function mark(id, i) {
+      document.querySelectorAll(id + " button").forEach((b, j) => b.classList.toggle("selected", j === i));
+    }
+    function select(i) {
+      current = i;
+      mark("nav", i);
+      $("#mobile").value = i;
+      $("h1").textContent = tpl().name;
+      $("#category").textContent = tpl().category;
+      $("#hint span").textContent = hints[i];
+      $("#parameter").value = states.get(i)?.parameter ?? tpl().parameter;
+      $("#note").textContent =
+        i === 4
+          ? "网页仅使用模拟账户，无需输入令牌。真实 GitHub 验证请在 iOS 应用内使用。"
+          : "自动预览始终离线。开启网络后，手动运行可获取公开汇率与贡献数据。";
+      logs.length = requests.length = 0;
+      run();
+    }
+    function log(message, kind = "运行", list = logs) {
+      list.unshift([new Date().toTimeString().slice(0, 8), kind, message]);
+      list.splice(50);
+      output();
+    }
+    function output() {
+      const el = $(".outbody");
+      el.replaceChildren();
+      if (tab < 2) {
+        const rows = tab === 0 ? logs : requests;
+        if (!rows.length) add(el, "span", tab ? "本次预览还没有发起请求。" : "等待运行", "small");
+        rows.forEach(([time, type, text]) => {
+          const row = add(el, "div", null, "log");
+          add(row, "time", time);
+          add(row, "b", type, type === "错误" ? "error" : "");
+          add(row, "span", text);
+        });
+      } else {
+        const state = states.get(current) || {};
+        const source =
+          tab === 3
+            ? tpl().code
+            : JSON.stringify({ files: state.files || {}, keychain: Object.keys(state.kv || {}) }, null, 2);
+        add(el, "pre", source).style.whiteSpace = "pre-wrap";
+      }
+    }
+    const color = (v) => v?.[dark ? "darkHex" : "lightHex"] || "transparent";
+    function paint(el, p, root) {
+      const pad = p.padding;
+      const vertical = root || p.layout === "vertical";
+      Object.assign(el.style, {
+        display: "flex",
+        flexDirection: vertical ? "column" : "row",
+        alignItems: vertical ? "stretch" : "center",
+        gap: p.spacing + "px",
+        background: color(p.backgroundColor),
+        borderRadius: (root ? 22 : p.cornerRadius || 0) + "px",
+      });
+      if (pad)
+        el.style.padding = [pad.top, pad.trailing, pad.bottom, pad.leading].map((v) => v + "px").join(" ");
+      for (const { type, payload: n } of p.children) {
+        const actionable = n.url || n.actionId || type === "control";
+        const x = add(el, actionable ? "button" : type === "image" ? "canvas" : "div");
+        if (type === "stack") paint(x, n, false);
+        if (type === "spacer") x.style.flex = n.length == null ? "1" : "0 0 " + n.length + "px";
+        if (type === "text") {
+          x.className = "txt";
+          x.textContent = n.text;
+          x.style.fontSize = n.font.size + "px";
+          x.style.color = color(n.textColor);
+        }
+        if (type === "image") {
+          const c = model.canvases[n.canvasId],
+            canvas = actionable ? add(x, "canvas") : x;
+          if (!c) continue;
+          canvas.width = c.width * 3;
+          canvas.height = c.height * 3;
+          Object.assign(canvas.style, {
+            width: (n.imageSize?.width || c.width) + "px",
+            height: (n.imageSize?.height || c.height) + "px",
+            maxWidth: "100%",
+            objectFit: "contain",
+          });
+          const ctx = canvas.getContext("2d");
+          ctx.scale(3, 3);
+          for (const cmd of c.commands) {
+            if (!cmd.rect) continue;
+            ctx.globalAlpha = cmd.color?.alpha ?? 1;
+            ctx.fillStyle = color(cmd.color);
+            const { x, y, width: w, height: h } = cmd.rect;
+            if (cmd.op === "fillEllipse") {
+              ctx.beginPath();
+              ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 2 * Math.PI);
+              ctx.fill();
+            }
+            if (cmd.op === "fillRect") ctx.fillRect(x, y, w, h);
+          }
+        }
+        if (type === "control") {
+          x.className = "ctl" + (n.isOn ? " on" : "");
+          x.textContent = (n.kind === "toggle" ? (n.isOn ? "● " : "○ ") : "") + n.title;
+        }
+        if (actionable)
+          x.onclick = (e) => {
+            e.stopPropagation();
+            if (!$("#actions").checked || busy) return;
+            if (n.actionId)
+              return run("widget", {}, { id: n.actionId, isOn: n.kind === "toggle" ? !n.isOn : undefined });
+            if (n.url) {
+              const url = new URL(n.url);
+              if (url.protocol === "scriptable:") return run("app", Object.fromEntries(url.searchParams));
+              return log("网页跳转请在 iOS 应用中体验。", "链接");
+            }
+            run("widget");
+          };
+      }
+    }
+    function resize() {
+      const box = $("#stage"),
+        w = $("#widget"),
+        [, width, height] = sizes[size];
+      w.style.width = width + "px";
+      w.style.height = height + "px";
+      w.style.transform =
+        "scale(" + Math.min(1.65, (box.clientWidth - 38) / width, (box.clientHeight - 38) / height) + ")";
+    }
+    function render() {
+      const w = $("#widget");
+      w.replaceChildren();
+      paint(w, model.widget, true);
+      w.style.color = dark ? "white" : "black";
+      resize();
+      output();
+    }
+    new ResizeObserver(resize).observe($("#stage"));
+    function ask(raw) {
+      if (!$("#forms").checked) {
+        log("脚本表单已关闭", "提示");
+        return '{"index":-1,"values":[]}';
+      }
+      const form = JSON.parse(raw),
+        dialog = $("dialog");
+      const demo = form.fields.some((field) => field.secure);
+      dialog.replaceChildren();
+      add(dialog, "h2", demo ? "体验模拟账户" : form.title);
+      add(dialog, "p", demo ? "本次使用本地测试响应，不会连接 GitHub 或读取个人资料。" : form.message);
+      const inputs = demo
+        ? []
+        : form.fields.map((f) => {
+            const input = add(dialog, "input");
+            input.value = f.value;
+            input.placeholder = f.placeholder;
+            return input;
+          });
+      return new Promise((resolve) => {
+        const answer = (i) => {
+          dialog.close();
+          resolve(JSON.stringify({ index: i, values: demo ? ["fixture-only"] : inputs.map((x) => x.value) }));
+        };
+        dialog.oncancel = (e) => {
+          e.preventDefault();
+          answer(-1);
+        };
+        form.actions.forEach(
+          (a, i) =>
+            (add(dialog, "button", demo ? "使用测试响应" : a.title, i === 0 ? "primary" : "soft").onclick =
+              () => answer(i)),
+        );
+        add(dialog, "button", form.cancel || "取消").onclick = () => answer(-1);
+        dialog.showModal();
+      });
+    }
+    async function request(raw, online, ticket) {
+      const { url } = JSON.parse(raw);
+      const address = new URL(url);
+      let result;
+      if (url === "https://api.github.com/user") {
+        result = {
+          statusCode: 200,
+          body: JSON.stringify({ login: "scrita-demo", followers: 8, public_repos: 12 }),
+        };
+      } else if (
+        online &&
+        address.protocol === "https:" &&
+        ["open.er-api.com", "github-contributions-api.jogruber.de"].includes(address.hostname)
+      ) {
+        try {
+          const response = await fetch(url, {
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(6000),
+          });
+          result = { statusCode: response.status, body: await response.text() };
+        } catch {
+          result = { error: "请求失败，使用离线数据" };
+        }
+      } else result = { error: "已离线拦截" };
+      if (ticket === revision) {
+        const summary =
+          address.hostname +
+          " · " +
+          (url === "https://api.github.com/user"
+            ? "模拟响应 200"
+            : result.error || "HTTP " + result.statusCode);
+        log(summary, "GET", requests);
+        log(summary, "网络");
+      }
+      return JSON.stringify(result);
+    }
+    async function run(mode = "auto", query = {}, action = null) {
+      const ticket = ++revision,
+        t = tpl(),
+        prior = states.get(current);
+      const app = mode === "app",
+        online = mode !== "auto" && $("#net").checked;
+      busy = true;
+      $("#mode").textContent = "运行中…";
+      const parameter = $("#parameter").value;
+      const scope = {
+        config: { runsInApp: app, runsInWidget: !app, widgetFamily: sizes[size][0] },
+        args: { widgetParameter: parameter, queryParameters: query, widgetAction: action },
+        __scritaInitialFiles: prior?.files,
+        __scritaInitialKV: prior?.kv,
+        __scritaIsDark: dark,
+        __scritaScriptName: t.name,
+        __scritaLog: (level, msg) => log(msg, level),
+        __scritaPresent: ask,
+        __scritaFetch: (raw) => request(raw, online, ticket),
+      };
+      try {
+        new Function(data.bridge).call(scope);
+        const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+        await new AsyncFunction(...Object.keys(scope), t.code)(...Object.values(scope));
+        if (revision !== ticket) return;
+        model = JSON.parse(scope.__scritaCollectResult());
+        states.set(current, { files: model.files, kv: model.kv, parameter });
+        render();
+        const modeName = app ? "应用运行" : mode === "auto" ? "自动预览" : "组件刷新";
+        $("#mode").textContent = modeName + " · " + (online ? "已联网" : "离线");
+        $("#timing").textContent = Object.keys(model.canvases).length + " 张画布";
+        log(t.name + " · " + sizes[size][0] + " · " + modeName + "完成", "完成");
+      } catch (error) {
+        if (ticket === revision) {
+          log(error.message, "错误");
+          $("#mode").textContent = "运行失败";
+        }
+      } finally {
+        if (revision === ticket) busy = false;
+      }
+    }
+    function segments(id, change) {
+      document.querySelectorAll(id + " button").forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            mark(id, i);
+            change(i);
+          }),
+      );
+    }
+    segments("#sizes", (i) => {
+      size = i;
+      run();
+    });
+    segments("#theme", (i) => {
+      dark = i === 1;
+      if (model) render();
+    });
+    segments("#tabs", (i) => {
+      tab = i;
+      output();
+    });
+    $("#actions").onchange = (e) => $("#widget").classList.toggle("static", !e.target.checked);
+    $("#reset").onclick = () => {
+      states.delete(current);
+      select(current);
+      log("已清除该模板的临时数据。", "重置");
+    };
+    $("#run").onclick = () => run("app");
+    $("#refresh").onclick = () => run("widget");
+    $("#apply").onclick = () => run();
+    $("#parameter").onkeydown = (e) => {
+      if (e.key === "Enter") run();
+    };
+    select(0);
+  </script>
+</html>

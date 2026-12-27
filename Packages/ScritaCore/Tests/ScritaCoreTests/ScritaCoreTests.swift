@@ -166,7 +166,7 @@ final class ScritaCoreTests: XCTestCase {
 
     func testFlatTemplatesAndSettings() {
         let templates = WidgetTemplates.allTemplates
-        XCTAssertEqual(templates.count, 8)
+        XCTAssertEqual(templates.count, 9)
         XCTAssertEqual(WidgetTemplates.starterProjects.count, 4)
         for tpl in templates {
             XCTAssertFalse(tpl.code.contains("LinearGradient"), "\(tpl.name) should be flat with no LinearGradient")

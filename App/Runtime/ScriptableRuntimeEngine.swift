@@ -6,14 +6,21 @@ import ScritaCore
 struct ExecutedWidgetOutput {
     let result: RuntimeExecutionResult
     let canvasImages: [String: UIImage]
+    var requests: [PreviewTrace] = []
 }
 
 final class ScriptableRuntimeEngine: @unchecked Sendable {
-    static let shared = ScriptableRuntimeEngine()
+    // Thumbnails and matrix renders never read or write the Studio sandbox.
+    static let shared = ScriptableRuntimeEngine(retainState: false)
     private let queue = DispatchQueue(label: "com.liueggy.scrita.jsc", qos: .userInitiated)
     private let stateLock = NSLock()
-    private var scriptFiles: [String: [String: String]] = [:]
-    private var scriptKV: [String: [String: String]] = [:]
+    private let retainState: Bool
+    private let http = PreviewHTTP()
+    private var files: [String: String] = [:]
+    private var kv: [String: String] = [:]
+    private var maskedFiles: [String: String] = [:]
+
+    init(retainState: Bool = true) { self.retainState = retainState }
 
     private static let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -21,19 +28,10 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         return df
     }()
 
-    func resetState(for scriptName: String) {
+    func inspectSandboxState() -> (files: [String: String], kv: [String: String]) {
         stateLock.lock()
-        scriptFiles.removeValue(forKey: scriptName)
-        scriptKV.removeValue(forKey: scriptName)
-        stateLock.unlock()
-    }
-
-    func inspectSandboxState(for scriptName: String) -> (files: [String: String], kv: [String: String]) {
-        stateLock.lock()
-        let files = scriptFiles[scriptName] ?? [:]
-        let kv = scriptKV[scriptName] ?? [:]
-        stateLock.unlock()
-        return (files, kv)
+        defer { stateLock.unlock() }
+        return (maskedFiles, kv.mapValues { _ in "••••••" })
     }
 
     func execute(
@@ -45,7 +43,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         widgetAction: [String: Any]? = nil,
         isDark: Bool,
         allowLiveNetwork: Bool,
-        timeoutSeconds: Int
+        timeoutSeconds: Int,
+        runsInApp: Bool = false,
+        run: PreviewRun = PreviewRun()
     ) async -> ExecutedWidgetOutput {
         let actionCopy = widgetAction.map { dict -> [String: String] in
             var out: [String: String] = [:]
@@ -70,7 +70,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                     widgetAction: resolvedAction,
                     isDark: isDark,
                     allowLiveNetwork: allowLiveNetwork,
-                    timeoutSeconds: timeoutSeconds
+                    timeoutSeconds: timeoutSeconds,
+                    runsInApp: runsInApp,
+                    run: run
                 )
                 continuation.resume(returning: output)
             }
@@ -86,27 +88,30 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         widgetAction: [String: Any]?,
         isDark: Bool,
         allowLiveNetwork: Bool,
-        timeoutSeconds: Int
+        timeoutSeconds: Int,
+        runsInApp: Bool,
+        run: PreviewRun
     ) -> ExecutedWidgetOutput {
+        guard !run.isCancelled else {
+            return ExecutedWidgetOutput(result: RuntimeExecutionResult(errorMessage: "已停止"), canvasImages: [:])
+        }
         let start = Date()
         var logs: [RuntimeLogEntry] = []
-        let logLock = NSLock()
+        var requests: [PreviewTrace] = []
+        var interactionDuration: TimeInterval = 0
+        var secrets = Set(kv.values.filter { !$0.isEmpty })
+        func redacted(_ text: String) -> String {
+            secrets.reduce(text) { $0.replacingOccurrences(of: $1, with: "••••••") }
+        }
         func appendLog(_ level: RuntimeLogLevel, _ message: String) {
-            logLock.lock()
-            logs.append(RuntimeLogEntry(level: level, timestamp: Self.timeFormatter.string(from: Date()), message: message))
-            logLock.unlock()
+            guard logs.count < 300 else { return }
+            let safe = String(redacted(message).prefix(2048))
+            logs.append(RuntimeLogEntry(level: level, timestamp: Self.timeFormatter.string(from: Date()), message: safe))
         }
 
-        appendLog(.log, "JSC ready · \(family.scriptableName)")
-        if !parameter.isEmpty {
-            appendLog(.log, "args.widgetParameter = \"\(parameter)\"")
-        }
-        if !queryParameters.isEmpty {
-            appendLog(.log, "args.queryParameters = \(queryParameters)")
-        }
-        if let widgetAction {
-            appendLog(.log, "args.widgetAction = \(widgetAction)")
-        }
+        appendLog(.log, "JSC · \(runsInApp ? "应用" : "组件") · \(family.scriptableName) · \(allowLiveNetwork ? "联网" : "离线")")
+        if !queryParameters.isEmpty { appendLog(.log, "收到 \(queryParameters.count) 个查询参数") }
+        if widgetAction != nil { appendLog(.log, "收到组件操作") }
 
         guard let context = JSContext() else {
             return ExecutedWidgetOutput(
@@ -121,7 +126,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             guard let exception else { return }
             capturedError = exception.toString() ?? "Unknown JS Error"
             if let lineVal = exception.objectForKeyedSubscript("line"), lineVal.isNumber {
-                capturedLine = Int(lineVal.toInt32())
+                capturedLine = max(1, Int(lineVal.toInt32()) - 1)
             }
             appendLog(.error, capturedError ?? "JS Error")
         }
@@ -135,72 +140,40 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         context.setObject(isDark, forKeyedSubscript: "__scritaIsDark" as NSString)
         context.setObject(scriptName, forKeyedSubscript: "__scritaScriptName" as NSString)
 
-        // Inject synchronous HTTP fetch bridge (running on worker queue)
-        let fetchBlock: @convention(block) (String) -> String = { jsonReq in
-            guard allowLiveNetwork else {
-                appendLog(.warn, "已禁用实时网络请求")
-                return #"{"statusCode":0,"error":"Live network disabled"}"#
+        // JS waits on the worker while SwiftUI presents a form on the main actor.
+        let present: @convention(block) (String) -> String = { json in
+            guard let prompt = PreviewPrompt.parse(json, allowWeb: allowLiveNetwork) else {
+                appendLog(.warn, "已阻止网页或无效表单，请检查实时网络和 HTTPS 地址")
+                return #"{"index":-1,"values":[]}"#
             }
-            guard let reqData = jsonReq.data(using: .utf8),
-                  let reqObj = try? JSONSerialization.jsonObject(with: reqData) as? [String: Any],
-                  let urlStr = reqObj["url"] as? String,
-                  let url = URL(string: urlStr) else {
-                return #"{"statusCode":0,"error":"Invalid URL"}"#
-            }
-
-            var req = URLRequest(url: url, timeoutInterval: TimeInterval(max(2, min(timeoutSeconds, 30))))
-            let method = (reqObj["method"] as? String) ?? "GET"
-            req.httpMethod = method
-            if let headers = reqObj["headers"] as? [String: String] {
-                for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-            }
-            if let body = reqObj["body"] as? String {
-                req.httpBody = body.data(using: .utf8)
-            }
-
-            let reqStart = Date()
-            let sema = DispatchSemaphore(value: 0)
-            var resultDict: [String: Any] = ["statusCode": 0, "body": ""]
-            URLSession.shared.dataTask(with: req) { data, response, error in
-                let ms = Int(Date().timeIntervalSince(reqStart) * 1000)
-                if let error {
-                    resultDict["error"] = error.localizedDescription
-                    appendLog(.error, "\(method) \(url.host ?? urlStr) · \(error.localizedDescription)")
-                } else {
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-                    let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                    resultDict["statusCode"] = status
-                    resultDict["body"] = body
-                    appendLog(.net, "\(method) \(url.host ?? urlStr) · \(status) (\(ms)ms)")
+            let began = Date()
+            let reply = run.ask(prompt)
+            interactionDuration += Date().timeIntervalSince(began)
+            if let obj = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+               let values = obj["values"] as? [String] {
+                for (field, value) in zip(prompt.fields, values) where field.secure && !value.isEmpty {
+                    secrets.insert(value)
                 }
-                sema.signal()
-            }.resume()
-            _ = sema.wait(timeout: .now() + .seconds(max(2, min(timeoutSeconds, 30))))
-            if let out = try? JSONSerialization.data(withJSONObject: resultDict),
-               let str = String(data: out, encoding: .utf8) {
-                return str
             }
-            return #"{"statusCode":0,"error":"Encode failed"}"#
+            return reply
+        }
+        context.setObject(present, forKeyedSubscript: "__scritaPresent" as NSString)
+
+        let fetchBlock: @convention(block) (String) -> String = { json in
+            let remaining = Double(timeoutSeconds) - Date().timeIntervalSince(start) + interactionDuration
+            guard remaining > 0, requests.count < 24, !run.isCancelled else {
+                return #"{"statusCode":0,"error":"已停止或超过本次运行的请求预算"}"#
+            }
+            return self.http.fetch(json, enabled: allowLiveNetwork, timeout: remaining, run: run) { trace in
+                requests.append(trace)
+                appendLog(.net, trace.summary)
+            }.json
         }
         context.setObject(fetchBlock, forKeyedSubscript: "__scritaFetch" as NSString)
 
-        let fetchImageBlock: @convention(block) (String) -> String? = { urlStr in
-            guard allowLiveNetwork, let url = URL(string: urlStr) else { return nil }
-            let sema = DispatchSemaphore(value: 0)
-            var base64: String?
-            URLSession.shared.dataTask(with: url) { data, _, _ in
-                if let data { base64 = data.base64EncodedString() }
-                sema.signal()
-            }.resume()
-            _ = sema.wait(timeout: .now() + .seconds(min(timeoutSeconds, 10)))
-            return base64
-        }
-        context.setObject(fetchImageBlock, forKeyedSubscript: "__scritaFetchImage" as NSString)
-
-        // Inject initial persistent state before bridge initialization
         stateLock.lock()
-        let initialFiles = scriptFiles[scriptName] ?? [:]
-        let initialKV = scriptKV[scriptName] ?? [:]
+        let initialFiles = files
+        let initialKV = kv
         stateLock.unlock()
         context.setObject(initialFiles, forKeyedSubscript: "__scritaInitialFiles" as NSString)
         context.setObject(initialKV, forKeyedSubscript: "__scritaInitialKV" as NSString)
@@ -210,8 +183,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
 
         // Inject config & args globals
         let configDict: [String: Any] = [
-            "runsInApp": false,
-            "runsInWidget": true,
+            "runsInApp": runsInApp,
+            "scritaNetworkEnabled": allowLiveNetwork,
+            "runsInWidget": !runsInApp,
             "runsInActionExtension": false,
             "runsWithSiri": false,
             "widgetFamily": family.scriptableName
@@ -230,7 +204,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
 
         // Async wrapper to support top-level await in Scriptable scripts
         let doneSema = DispatchSemaphore(value: 0)
-        let onDone: @convention(block) (JSValue?) -> Void = { value in
+        let onDone: @convention(block) (JSValue?, Int32) -> Void = { value, line in
+            if line > 0 { capturedLine = max(1, Int(line) - 1) }
             if let value, !value.isNull, !value.isUndefined {
                 let errMsg = value.toString()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !errMsg.isEmpty && errMsg != "null" && errMsg != "undefined" {
@@ -246,21 +221,25 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         (async () => {
         \(code)
         })().then(() => {
-          __scritaDone("");
+          __scritaDone("", 0);
         }).catch((err) => {
-          const lineInfo = (err && err.line) ? ` (Line ${err.line})` : "";
-          __scritaDone(String(err) + lineInfo);
+          __scritaDone(String(err), (err && err.line) || 0);
         });
         """
 
         context.evaluateScript(wrappedScript)
         if capturedError == nil {
-            let waitResult = doneSema.wait(timeout: .now() + .seconds(max(2, min(timeoutSeconds, 30))))
-            if waitResult == .timedOut {
-                capturedError = "脚本执行超时（\(timeoutSeconds)s）"
-                appendLog(.error, capturedError!)
+            let remaining = max(0, Double(timeoutSeconds) - Date().timeIntervalSince(start) + interactionDuration)
+            let deadline = Date().addingTimeInterval(remaining)
+            while !run.isCancelled && doneSema.wait(timeout: .now() + 0.05) == .timedOut {
+                if Date() >= deadline {
+                    capturedError = "脚本执行超时（\(timeoutSeconds)s）"
+                    appendLog(.error, capturedError!)
+                    break
+                }
             }
         }
+        if run.isCancelled { capturedError = "运行已停止或交互超时" }
 
         // Collect serialized widget tree, DrawContext canvases, and persisted state
         var renderedWidget: RenderedWidget?
@@ -276,36 +255,41 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                 let files: [String: String]?
                 let kv: [String: String]?
             }
-            if let decoded = try? JSONDecoder().decode(Payload.self, from: data) {
+            do {
+                let decoded = try JSONDecoder().decode(Payload.self, from: data)
                 renderedWidget = decoded.widget
                 canvases = decoded.canvases ?? [:]
-                for (id, canvas) in canvases {
-                    images[id] = DrawContextRenderer.render(canvas: canvas, isDark: isDark)
+                let area = canvases.values.reduce(0.0) { $0 + max(1, $1.width) * max(1, $1.height) }
+                if area <= 2_000_000 && canvases.values.allSatisfy({ $0.width <= 4096 && $0.height <= 4096 }) {
+                    for (id, canvas) in canvases {
+                        images[id] = DrawContextRenderer.render(canvas: canvas, isDark: isDark)
+                    }
+                } else {
+                    capturedError = "绘图尺寸过大，请缩小 DrawContext"
                 }
-                stateLock.lock()
-                if let files = decoded.files { scriptFiles[scriptName] = files }
-                if let kv = decoded.kv { scriptKV[scriptName] = kv }
-                stateLock.unlock()
+                if retainState && capturedError == nil && !run.isCancelled {
+                    let safeFiles = (decoded.files ?? [:]).mapValues { redacted(String($0.prefix(2048))) }
+                    stateLock.lock()
+                    maskedFiles = safeFiles
+                    files = decoded.files ?? [:]
+                    kv = decoded.kv ?? [:]
+                    stateLock.unlock()
+                }
+            } catch {
+                if capturedError == nil { capturedError = "组件结构无效，请检查节点属性与类型" }
             }
         }
 
-        let elapsedMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
-        if let err = capturedError {
-            AppLogger.log(
-                category: .runtime,
-                level: .error,
-                title: "脚本运行错误：\(scriptName)",
-                detail: capturedLine.map { "Line \($0) · \(err)" } ?? err
-            )
-        } else {
-            appendLog(.log, "Rendered in \(elapsedMs)ms · \(canvases.count) canvas")
-            for entry in logs where entry.level == .net || entry.level == .error {
-                AppLogger.log(
-                    category: .runtime,
-                    level: entry.level == .net ? .network : .error,
-                    title: "[\(scriptName)] \(entry.message)"
-                )
+        let elapsedMs = max(1, Int((Date().timeIntervalSince(start) - interactionDuration) * 1000))
+        if let failure = capturedError {
+            capturedError = redacted(failure)
+            if !run.isCancelled {
+                // Do not persist JS exception text, query parameters, form fields or response bodies.
+                AppLogger.log(category: .runtime, level: .error, title: "脚本运行错误：\(scriptName)",
+                              detail: capturedLine.map { "Line \($0)" })
             }
+        } else {
+            appendLog(.log, renderedWidget == nil ? "运行结束，未输出组件" : "渲染完成 · \(elapsedMs)ms · \(canvases.count) 张画布")
         }
 
         return ExecutedWidgetOutput(
@@ -317,7 +301,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                 errorLine: capturedLine,
                 durationMs: elapsedMs
             ),
-            canvasImages: images
+            canvasImages: images,
+            requests: requests
         )
     }
 }

@@ -11,17 +11,19 @@ struct StudioInspectorPane: View {
 
     enum InspectorTab: String, CaseIterable, Identifiable {
         case console = "控制台"
+        case network = "请求"
         case sandbox = "沙盒"
         case preflight = "预检"
         var id: String { rawValue }
     }
 
+    @State private var confirmReset = false
     @State private var inspectorTab: InspectorTab = .console
 
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(InspectorTab.allCases) { tab in
                         let active = inspectorTab == tab
                         Button {
@@ -30,6 +32,9 @@ struct StudioInspectorPane: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(tab.rawValue)
+                                if tab == .network, let count = vm.runtimeOutput?.requests.count, count > 0 {
+                                    Text("\(count)").font(.caption2.monospacedDigit())
+                                }
                                 if tab == .preflight && vm.diagnosticIssueCount > 0 {
                                     Text("\(vm.diagnosticIssueCount)")
                                         .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -40,26 +45,22 @@ struct StudioInspectorPane: View {
                             }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 8)
                             .frame(height: 28, alignment: .center)
                             .background(active ? accent.opacity(0.14) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                Spacer()
-                if let result = vm.runtimeOutput?.result {
-                    Text("\(result.durationMs)ms · \(result.widget?.nodeCount ?? 0) 节点")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
 
             switch inspectorTab {
             case .console:
                 consoleView
+            case .network:
+                RequestHistoryView(requests: vm.runtimeOutput?.requests ?? [])
             case .sandbox:
                 sandboxView
             case .preflight:
@@ -103,16 +104,13 @@ struct StudioInspectorPane: View {
                 .accessibilityLabel("复制日志")
 
                 Button {
-                    Task { await vm.simulateError() }
+                    vm.showRunSettings = true
                 } label: {
-                    Text("模拟报错")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28, alignment: .center)
-                        .background(Color.red.opacity(0.12), in: Capsule())
+                    Image(systemName: "slider.horizontal.3")
+                        .scritaIconCircle(size: 28, active: vm.preview.networkEnabled, accent: accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("运行设置")
             }
             .padding(.horizontal, 12)
 
@@ -157,7 +155,11 @@ struct StudioInspectorPane: View {
                 Spacer()
                 Button("刷新") { vm.refreshSandboxState() }
                     .font(.caption.weight(.semibold))
-                Button("重置沙盒") { vm.resetSandbox() }
+                Button("重置沙盒") { confirmReset = true }
+                    .confirmationDialog("清除当前登录会话、文件和开关状态？", isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button("清除并离线预览", role: .destructive) { vm.resetSandbox() }
+                        Button("取消", role: .cancel) {}
+                    }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.red)
             }

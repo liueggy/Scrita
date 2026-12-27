@@ -9,8 +9,8 @@ public enum ScriptableBridgeJS {
   let __canvasSeq = 0;
   let __widgetOutput = null;
   let __completed = false;
-  const __kv = Object.assign({}, global.__scritaInitialKV || {});
-  const __files = Object.assign({}, global.__scritaInitialFiles || {});
+  const __kv = Object.assign(Object.create(null), global.__scritaInitialKV || {});
+  const __files = Object.assign(Object.create(null), global.__scritaInitialFiles || {});
 
   function __normColor(c) {
     if (!c) return { lightHex: "#FFFFFF", darkHex: "#FFFFFF", alpha: 1 };
@@ -342,6 +342,7 @@ public enum ScriptableBridgeJS {
       return {
         type: "text",
         payload: {
+          url: this.url ? String(this.url) : null,
           text: this.text,
           font: __normFont(this.font),
           textColor: this.textColor ? __normColor(this.textColor) : null,
@@ -378,6 +379,7 @@ public enum ScriptableBridgeJS {
       return {
         type: "date",
         payload: {
+          url: this.url ? String(this.url) : null,
           timestampMs: this.date.getTime(),
           style: this._style,
           font: __normFont(this.font),
@@ -410,6 +412,7 @@ public enum ScriptableBridgeJS {
       return {
         type: "image",
         payload: {
+          url: this.url ? String(this.url) : null,
           canvasId: ref.canvasId || null,
           sfSymbolName: ref.sfSymbolName || null,
           sfSymbolSize: ref.sfSymbolSize || null,
@@ -635,38 +638,29 @@ public enum ScriptableBridgeJS {
       this.timeoutInterval = 10;
       this.response = null;
     }
-    _perform() {
-      return new Promise((resolve, reject) => {
-        try {
-          const raw = global.__scritaFetch(JSON.stringify({
-            url: String(this.url),
-            method: String(this.method || "GET"),
-            headers: this.headers || {},
-            body: this.body ? String(this.body) : null,
-            timeout: Number(this.timeoutInterval || 10)
-          }));
-          const res = JSON.parse(raw);
-          this.response = { statusCode: res.statusCode || 0, url: this.url, headers: res.headers || {} };
-          if (res.error) reject(new Error(res.error));
-          else resolve(res.body || "");
-        } catch (err) {
-          reject(err);
-        }
-      });
+    async _perform(image = false) {
+      const raw = await global.__scritaFetch(JSON.stringify({
+        url: String(this.url),
+        method: String(this.method || "GET").toUpperCase(),
+        headers: Object.fromEntries(Object.entries(this.headers || {}).map(([k,v]) => [k,String(v)])),
+        body: this.body == null ? null : String(this.body),
+        timeout: Number(this.timeoutInterval || 10), image
+      }));
+      const res = JSON.parse(raw);
+      this.response = { statusCode: res.statusCode || 0, url: res.url || this.url, headers: res.headers || {} };
+      if (res.error) throw new Error(res.error);
+      return res.body || "";
     }
-    async loadString() { return await this._perform(); }
+    async loadString() { return this._perform(); }
     async loadJSON() {
       const s = await this._perform();
-      return JSON.parse(s);
+      try { return JSON.parse(s); }
+      catch (_) { throw new Error("HTTP " + this.response.statusCode + " · 响应不是有效 JSON"); }
     }
     async loadImage() {
-      try {
-        const raw = global.__scritaFetchImage(String(this.url));
-        if (!raw) throw new Error("Empty image");
-        return new ImageRef({ remoteDataBase64: raw });
-      } catch (err) {
-        throw err;
-      }
+      const raw = await this._perform(true);
+      if (!raw || this.response.statusCode >= 400) throw new Error("HTTP " + this.response.statusCode + " · 图片加载失败");
+      return new ImageRef({ remoteDataBase64: raw });
     }
   }
 
@@ -799,15 +793,29 @@ public enum ScriptableBridgeJS {
       this._actions = [];
       this._textFields = [];
     }
-    addAction(t) { this._actions.push(String(t)); }
-    addDestructiveAction(t) { this._actions.push(String(t)); }
-    addCancelAction(t) { this._actions.push(String(t)); }
-    addTextField(placeholder, text) { this._textFields.push(String(text ?? "")); }
-    addSecureTextField(placeholder, text) { this._textFields.push(String(text ?? "")); }
-    textFieldValue(idx) { return this._textFields[idx] ?? ""; }
-    present() { return Promise.resolve(-1); }
-    presentAlert() { return Promise.resolve(-1); }
-    presentSheet() { return Promise.resolve(-1); }
+    addAction(t) { this._actions.push({title: String(t), destructive: false}); }
+    addDestructiveAction(t) { this._actions.push({title: String(t), destructive: true}); }
+    addCancelAction(t) { this._cancel = String(t); }
+    addTextField(placeholder, text) {
+      this._textFields.push({placeholder: String(placeholder ?? ""), value: String(text ?? ""), secure: false});
+    }
+    addSecureTextField(placeholder, text) {
+      this._textFields.push({placeholder: String(placeholder ?? ""), value: String(text ?? ""), secure: true});
+    }
+    textFieldValue(idx) { return this._textFields[idx]?.value ?? ""; }
+    async present() {
+      if (!global.__scritaPresent) return -1;
+      const reply = JSON.parse(await global.__scritaPresent(JSON.stringify({
+        title: String(this.title ?? ""), message: String(this.message ?? ""),
+        actions: this._actions, fields: this._textFields, cancel: this._cancel
+      })));
+      if (reply.index >= 0) {
+        this._textFields.forEach((field, i) => { field.value = reply.values[i] ?? field.value; });
+      }
+      return reply.index;
+    }
+    presentAlert() { return this.present(); }
+    presentSheet() { return this.present(); }
   }
 
   class UITableCell {
@@ -836,10 +844,22 @@ public enum ScriptableBridgeJS {
     paste: () => "",
     pasteString: () => ""
   };
+  function openPage(url) {
+    if (!global.__scritaPresent) return false;
+    const reply = JSON.parse(global.__scritaPresent(JSON.stringify({
+      title: "", message: "", actions: [], fields: [], url: String(url)
+    })));
+    return reply.index === 0;
+  }
   const Safari = {
-    open: () => {},
-    openInApp: () => Promise.resolve()
+    open: openPage,
+    openInApp: async (url) => openPage(url)
   };
+  class WebView {
+    async loadURL(url) { this._url = String(url); }
+    async present() { return openPage(this._url); }
+    static async loadURL(url) { return openPage(url); }
+  }
   class Notification {
     constructor() { this.title = ""; this.body = ""; }
     schedule() { return Promise.resolve(); }
@@ -894,6 +914,7 @@ public enum ScriptableBridgeJS {
   global.UITableCell = UITableCell;
   global.Pasteboard = Pasteboard;
   global.Safari = Safari;
+  global.WebView = WebView;
   global.Notification = Notification;
   global.Timer = Timer;
   global.Location = Location;

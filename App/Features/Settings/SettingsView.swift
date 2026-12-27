@@ -347,7 +347,7 @@ struct EditorPreviewSettingsView: View {
                     get: { store.settings.allowLiveNetwork },
                     set: { store.settings.allowLiveNetwork = $0; store.persist() }
                 )) {
-                    Label("实时网络", systemImage: "globe")
+                    Label("允许手动预览联网", systemImage: "globe")
                 }
 
                 Picker(selection: Binding(
@@ -372,7 +372,7 @@ struct EditorPreviewSettingsView: View {
                     get: { store.settings.autoPreviewOnEdit },
                     set: { store.settings.autoPreviewOnEdit = $0; store.persist() }
                 )) {
-                    Label("编辑实时预览", systemImage: "bolt.circle")
+                    Label("编辑时自动离线预览", systemImage: "bolt.circle")
                 }
 
                 Toggle(isOn: Binding(

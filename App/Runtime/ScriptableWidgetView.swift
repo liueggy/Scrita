@@ -8,6 +8,7 @@ struct ScriptableStageView: View {
     let wallpaper: WidgetWallpaper
     let finish: WidgetFinish
     let isRunning: Bool
+    var expanded = false
     var onTapURL: ((String) -> Void)? = nil
     var onWidgetAction: ((String, Bool?) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
@@ -19,16 +20,36 @@ struct ScriptableStageView: View {
             Self.wallpaperView(for: wallpaper)
             Group {
                 if let widget = output?.result.widget {
-                    RenderedWidgetCard(
-                        widget: widget,
-                        canvasImages: output?.canvasImages ?? [:],
-                        family: family,
-                        finish: finish,
-                        isDark: isDark,
-                        onTapURL: onTapURL,
-                        onWidgetAction: onWidgetAction
-                    )
-                    .scaleEffect(scaleFactor(for: family))
+                    GeometryReader { proxy in
+                        let size = family.previewSize
+                        let fit = min((proxy.size.width - 20) / CGFloat(size.width), (proxy.size.height - 20) / CGFloat(size.height))
+                        let scale = min(max(0.1, fit), expanded ? 2 : scaleFactor(for: family))
+                        RenderedWidgetCard(
+                            widget: widget,
+                            canvasImages: output?.canvasImages ?? [:],
+                            family: family,
+                            finish: finish,
+                            isDark: isDark,
+                            onTapURL: onTapURL,
+                            onWidgetAction: onWidgetAction
+                        )
+                        .scaleEffect(scale)
+                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                    }
+                } else if let result = output?.result, !isRunning {
+                    VStack(spacing: 8) {
+                        Image(systemName: result.errorMessage == nil ? "checkmark.circle" : "exclamationmark.triangle")
+                            .font(.title2)
+                        Text(result.errorMessage == nil ? "已运行，未输出组件" : "运行失败")
+                            .font(.subheadline.weight(.semibold))
+                        Text(result.errorMessage ?? "请使用 Script.setWidget 或 presentMedium 等方法")
+                            .font(.caption.monospaced()).lineLimit(2).multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 16)
+                    .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color.black : Color.white)
+                } else if !isRunning {
+                    Label("等待运行", systemImage: "play.circle")
+                        .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color.black : Color.white)
                 } else {
                     ProgressView()
                         .tint(Self.isLightBackdrop(wallpaper) ? .secondary : .white)
@@ -47,6 +68,7 @@ struct ScriptableStageView: View {
     }
 
     private var stageHeight: CGFloat {
+        if expanded { return family.isLockScreen ? 204 : (family == .large ? 390 : 298) }
         switch family {
         case .large: return 226
         case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 138
@@ -157,7 +179,7 @@ struct RenderedWidgetCard: View {
         .shadow(color: .black.opacity(family.isLockScreen ? 0.08 : 0.14), radius: 10, y: 4)
         .saturation(finish == .tinted ? 0.42 : 1.0)
 
-        if let url = widget.url, url.contains("?"), let onTapURL {
+        if let url = widget.url, !url.isEmpty, let onTapURL {
             card.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .onTapGesture { onTapURL(url) }
         } else {
@@ -217,6 +239,11 @@ struct RenderedWidgetCard: View {
         }
     }
 
+    private func linked<V: View>(_ view: V, to url: String?) -> AnyView {
+        guard let url, !url.isEmpty, let onTapURL else { return AnyView(view) }
+        return AnyView(Button { onTapURL(url) } label: { view }.buttonStyle(.plain))
+    }
+
     private func renderElement(_ element: WidgetElement, inHorizontalStack: Bool = false) -> AnyView {
         switch element {
         case .spacer(let spacer):
@@ -251,9 +278,9 @@ struct RenderedWidgetCard: View {
                     y: CGFloat(node.shadowOffset.y)
                 )
             if inHorizontalStack {
-                return AnyView(baseText)
+                return linked(baseText, to: node.url)
             }
-            return AnyView(baseText.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)))
+            return linked(baseText.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)), to: node.url)
 
         case .date(let node):
             let date = Date(timeIntervalSince1970: node.timestampMs / 1000.0)
@@ -262,12 +289,12 @@ struct RenderedWidgetCard: View {
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
             if inHorizontalStack {
-                return AnyView(baseDate)
+                return linked(baseDate, to: node.url)
             }
-            return AnyView(baseDate.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)))
+            return linked(baseDate.frame(maxWidth: .infinity, alignment: frameAlignment(node.alignment)), to: node.url)
 
         case .image(let node):
-            return AnyView(renderImage(node))
+            return linked(renderImage(node), to: node.url)
 
         case .stack(let stack):
             return AnyView(renderStack(stack))
@@ -316,9 +343,12 @@ struct RenderedWidgetCard: View {
             Button {
                 onWidgetAction(actionId, isToggle ? !isOn : nil)
             } label: {
-                pill
+                pill.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(ctrl.title)
+            .accessibilityValue(isToggle ? (isOn ? "开" : "关") : "")
+            .accessibilityIdentifier("widget.action." + actionId)
         } else {
             pill
         }

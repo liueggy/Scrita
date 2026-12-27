@@ -21,8 +21,11 @@ final class StudioViewModel {
     var finish: WidgetFinish = .standard
     var showParameterBar = false
     var isStageCollapsed = false
-    var isRunning = false
-    var runtimeOutput: ExecutedWidgetOutput?
+    var focusPreview = false
+    let preview = PreviewSession()
+    var isRunning: Bool { preview.isRunning }
+    var runtimeOutput: ExecutedWidgetOutput? { preview.output }
+    var showRunSettings = false
 
     var promptText = ""
     var isGenerating = false
@@ -87,9 +90,12 @@ final class StudioViewModel {
 
     func updateColorScheme(isDark: Bool) {
         self.isDark = isDark
+        if !isRunning { Task { await runPreview() } }
     }
 
     func cleanup() {
+        preview.reset()
+        hasBound = false
         generationTask?.cancel()
         generationTask = nil
         autoPreviewTask?.cancel()
@@ -98,6 +104,9 @@ final class StudioViewModel {
 
     func updateCode(_ newValue: String) {
         guard var current = project, current.code != newValue else { return }
+        preview.invalidateSource()
+        sandboxFiles.removeAll()
+        sandboxKV.removeAll()
         current.code = newValue
         project = current
         diagnostics = ScriptableLinter.analyze(code: newValue)
@@ -107,44 +116,28 @@ final class StudioViewModel {
             autoPreviewTask?.cancel()
             autoPreviewTask = Task {
                 try? await Task.sleep(for: .milliseconds(650))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, store?.settings.autoPreviewOnEdit == true else { return }
                 await runPreview()
             }
         }
     }
 
     func handleWidgetAction(id: String, isOn: Bool?) async {
+        guard preview.actionsEnabled, !isRunning else { return }
         ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
-        if id == "__refresh__" {
-            await runPreview()
-            return
-        }
         var action: [String: Any] = ["id": id]
         if let isOn { action["isOn"] = isOn }
-        AppLogger.shared.record(
-            category: .runtime,
-            level: .info,
-            title: "原生交互触发：\(project?.name ?? "Widget")",
-            detail: "\(action)"
-        )
-        await runPreview(widgetAction: action)
+        await runPreview(mode: .widget, widgetAction: id == "__refresh__" ? nil : action)
     }
 
-    func runPreview(queryParameters: [String: String] = [:], widgetAction: [String: Any]? = nil) async {
-        guard let liveProject = project, let store else { return }
-        isRunning = true
-        let output = await ScriptableRuntimeEngine.shared.execute(
-            code: liveProject.code,
-            scriptName: liveProject.name,
-            family: family,
-            parameter: liveProject.widgetParameter,
-            queryParameters: queryParameters,
-            widgetAction: widgetAction,
-            isDark: isDark,
-            allowLiveNetwork: store.settings.allowLiveNetwork,
-            timeoutSeconds: store.settings.scriptTimeoutSeconds
-        )
-        runtimeOutput = output
+    func runPreview(mode: PreviewSession.Mode = .automatic, queryParameters: [String: String] = [:],
+                    widgetAction: [String: Any]? = nil) async {
+        guard let liveProject = project, let store, hasBound else { return }
+        if mode != .automatic { autoPreviewTask?.cancel() }
+        guard let output = await preview.render(
+            project: liveProject, family: family, isDark: isDark, settings: store.settings,
+            mode: mode, query: queryParameters, action: widgetAction
+        ) else { return }
         diagnostics = ScriptableLinter.analyze(code: liveProject.code)
         refreshSandboxState()
 
@@ -155,7 +148,6 @@ final class StudioViewModel {
                 store.projects[idx].lastRenderMs = output.result.durationMs
             }
         }
-        isRunning = false
     }
 
     func renderMultiSizeMatrix() async {
@@ -180,32 +172,19 @@ final class StudioViewModel {
     }
 
     func handleWidgetTapURL(_ urlStr: String) async {
-        guard let comps = URLComponents(string: urlStr) else { return }
-        var params: [String: String] = [:]
-        for item in comps.queryItems ?? [] {
-            if let val = item.value { params[item.name] = val }
-        }
-        guard !params.isEmpty else { return }
-        ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
-        AppLogger.shared.record(
-            category: .runtime,
-            level: .info,
-            title: "预览交互触发：\(project?.name ?? "Widget")",
-            detail: "\(params)"
-        )
-        await runPreview(queryParameters: params)
+        guard let store, let params = preview.handleLink(urlStr, allowNetwork: store.settings.allowLiveNetwork) else { return }
+        ScritaHaptics.light(enabled: store.settings.enableHaptics)
+        await runPreview(mode: .app, queryParameters: params)
     }
 
     func refreshSandboxState() {
-        guard let name = project?.name else { return }
-        let state = ScriptableRuntimeEngine.shared.inspectSandboxState(for: name)
+        let state = preview.sandbox
         sandboxFiles = state.files
         sandboxKV = state.kv
     }
 
     func resetSandbox() {
-        guard let name = project?.name else { return }
-        ScriptableRuntimeEngine.shared.resetState(for: name)
+        preview.reset()
         refreshSandboxState()
         ScritaHaptics.warning(enabled: store?.settings.enableHaptics ?? true)
         Task { await runPreview() }
@@ -285,14 +264,6 @@ final class StudioViewModel {
             posterShareURL = url
             ScritaHaptics.success(enabled: store?.settings.enableHaptics ?? true)
         }
-    }
-
-    func simulateError() async {
-        guard var current = project else { return }
-        current.code += "\nconst _broken = undefined.cpu;\n"
-        project = current
-        diagnostics = ScriptableLinter.analyze(code: current.code)
-        await runPreview()
     }
 
     func attachImageData(_ data: Data) {

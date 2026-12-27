@@ -17,7 +17,33 @@ struct StudioView: View {
     var body: some View {
         Group {
             if vm.project != nil {
-                contentBody
+                if vm.focusPreview {
+                    ScrollView {
+                        stage
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(vm.family.displayName).font(.headline)
+                                Spacer()
+                                Text(vm.preview.mode == .app ? "应用运行" : "组件预览")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let result = vm.runtimeOutput?.result {
+                                ForEach(result.logs.suffix(8)) { item in
+                                    Text(verbatim: item.message)
+                                        .font(.caption.monospaced()).textSelection(.enabled)
+                                        .foregroundStyle(item.level == .error ? Color.red : Color.secondary)
+                                }
+                            }
+                            Button("返回编辑") { vm.focusPreview = false }
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(16)
+                        .scritaCardSurface(cornerRadius: 18)
+                        .padding(.horizontal, 12)
+                    }
+                } else {
+                    contentBody
+                }
             } else {
                 ProgressView()
             }
@@ -89,6 +115,10 @@ struct StudioView: View {
                 vm.isStageCollapsed = focused
             }
         }
+        .previewInteractions(vm.preview)
+        .sheet(isPresented: $vm.showRunSettings) {
+            RunSettingsSheet(vm: vm)
+        }
         .sheet(isPresented: $vm.showModelPicker) {
             ModelPickerSheet {
                 store.selectedTab = 3
@@ -143,16 +173,20 @@ struct StudioView: View {
         }
     }
 
+    private var stage: some View {
+        StudioStageCard(vm: vm, accent: accent) {
+            withAnimation(.spring(duration: 0.28)) {
+                vm.isStageCollapsed = false
+                isPromptFocused = false
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
     private var contentBody: some View {
         VStack(spacing: 8) {
-            StudioStageCard(vm: vm, accent: accent) {
-                withAnimation(.spring(duration: 0.28)) {
-                    vm.isStageCollapsed = false
-                    isPromptFocused = false
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
+            stage
 
             if let err = vm.runtimeOutput?.result.errorMessage {
                 HStack(spacing: 10) {

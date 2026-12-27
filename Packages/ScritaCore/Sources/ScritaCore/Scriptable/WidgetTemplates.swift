@@ -170,8 +170,8 @@ const nodes = {
 const keys = Object.keys(nodes);
 const st = load("scrita_monitor.json", { node: "tokyo" });
 const param = (args.widgetParameter || "").replace("node=", "").trim();
-if (nodes[qp.node]) st.node = qp.node;
-else if (nodes[param]) st.node = param;
+if (st.param !== param) { if (Object.prototype.hasOwnProperty.call(nodes, param)) st.node = param; st.param = param; }
+if (Object.prototype.hasOwnProperty.call(nodes, qp.node)) st.node = qp.node;
 if (!config.runsInWidget && !qp.node) {
   const i = await menu("服务器监控", "当前节点 " + nodes[st.node].n, keys.map(k => "切换到 " + nodes[k].n));
   if (i >= 0 && i < keys.length) st.node = keys[i];
@@ -199,7 +199,7 @@ await show(w);
 // 倒数日 · 参数 YYYY-MM-DD · 应用内可修改
 const st = load("scrita_countdown.json", { date: "2027-01-01", title: "COUNTDOWN" });
 const p = (args.widgetParameter || "").trim();
-if (/^\d{4}-\d{2}-\d{2}$/.test(p)) st.date = p;
+if (st.param !== p) { if (/^\d{4}-\d{2}-\d{2}$/.test(p)) st.date = p; st.param = p; }
 if (/^\d{4}-\d{2}-\d{2}$/.test(qp.date || "")) st.date = qp.date;
 if (!config.runsInWidget && !qp.date) {
   const a = new Alert();
@@ -283,7 +283,7 @@ const pairs = ["CNY/JPY", "USD/CNY", "EUR/CNY", "GBP/CNY"];
 const fallback = { "CNY/JPY": 20.84, "USD/CNY": 7.21, "EUR/CNY": 7.83, "GBP/CNY": 9.12 };
 const st = load("scrita_fx.json", { pair: "CNY/JPY" });
 const p = (args.widgetParameter || "").trim().toUpperCase();
-if (pairs.includes(p)) st.pair = p;
+if (st.param !== p) { if (pairs.includes(p)) st.pair = p; st.param = p; }
 if (pairs.includes(qp.pair)) st.pair = qp.pair;
 if (!config.runsInWidget && !qp.pair) {
   const i = await menu("汇率", "当前 " + st.pair, pairs);
@@ -416,7 +416,7 @@ await show(w);
 // GitHub 热力 · 参数 用户名 · 离线伪数据
 const st = load("scrita_github.json", { user: "liueggy" });
 const p = (args.widgetParameter || "").trim();
-if (p) st.user = p;
+if (st.param !== p) { if (p) st.user = p; st.param = p; }
 if (qp.user) st.user = qp.user;
 if (!config.runsInWidget && !qp.user) {
   const a = new Alert();
@@ -491,6 +491,85 @@ if (isLock) {
 await show(w);
 """#
 
+    public static let accountCode = kit + #"""
+// GitHub · 仅将令牌发送至 GitHub 官方 API。不要在代码或组件参数中填写密钥。
+const key = "scrita.github." + Script.name();
+const st = load("account.json", { visible: true });
+const act = args.widgetAction || {};
+const id = act.id || qp.action;
+let status = "GUEST";
+if (id === "visibility") {
+  st.visible = typeof act.isOn === "boolean" ? act.isOn : !st.visible;
+}
+if (id === "logout") {
+  Keychain.remove(key);
+  delete st.user;
+}
+let token = Keychain.contains(key) ? Keychain.get(key) : "";
+const wantsLogin = id === "login" || (!id && !token && config.runsInApp);
+if (wantsLogin && config.scritaNetworkEnabled === false) {
+  status = "OFFLINE";
+  await menu("需要实时网络", "请开启实时网络后再登录。离线时可以体验资料开关。", ["知道了"]);
+} else if (wantsLogin) {
+  const form = new Alert();
+  form.title = "连接 GitHub";
+  form.message = "先开启实时网络。仅向 api.github.com/user 发送令牌，使用最小只读权限。不要输入账号密码。";
+  form.addSecureTextField("GitHub Token");
+  form.addAction("验证并登录");
+  form.addCancelAction("取消");
+  if (await form.presentAlert() === 0) {
+    token = form.textFieldValue(0).trim();
+    if (!token) status = "EMPTY TOKEN";
+  }
+}
+if (token && id !== "visibility") {
+  const r = new Request("https://api.github.com/user");
+  r.headers = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" };
+  r.timeoutInterval = 8;
+  try {
+    const raw = await r.loadString();
+    const code = r.response.statusCode;
+    const user = code === 200 ? JSON.parse(raw) : null;
+    if (code === 200 && user && typeof user.login === "string" && user.login) {
+      Keychain.set(key, token);
+      st.user = { login: user.login, repos: Number(user.public_repos) || 0, followers: Number(user.followers) || 0 };
+      status = "LIVE";
+    } else if (code === 401) {
+      Keychain.remove(key);
+      delete st.user;
+      status = "HTTP 401";
+    } else status = "HTTP " + code;
+  } catch (_) {
+    status = st.user ? "CACHED" : "OFFLINE";
+  }
+} else if (st.user) status = "CACHED";
+save("account.json", st);
+const w = newWidget();
+header(w, "GITHUB", status, null);
+w.addSpacer();
+const name = st.user ? (st.visible ? "@" + st.user.login : "••••••") : "未登录";
+const title = label(w, name, isSmall ? 14 : 20, T.fg);
+if (st.user && st.visible) title.url = "https://github.com/" + encodeURIComponent(st.user.login);
+if (!isLock) {
+  if (st.user && st.visible) label(w, st.user.repos + " REPOS  /  " + st.user.followers + " FOLLOWERS", 10, T.dim);
+  else label(w, st.user ? "资料已隐藏" : "开启联网后验证令牌", 10, T.dim);
+  w.addSpacer();
+  const controls = w.addStack();
+  controls.spacing = 6;
+  const action = st.user ? "logout" : "login";
+  const caption = st.user ? "退出" : "登录";
+  if (typeof controls.addButton === "function" && typeof controls.addToggle === "function") {
+    controls.addButton(caption, { id: action });
+    controls.addToggle("资料", st.visible, { id: "visibility" });
+    if (!isSmall && typeof controls.addRefreshButton === "function") controls.addRefreshButton("刷新");
+  } else {
+    label(controls, caption, 12, T.red).url = run + "?action=" + action;
+    label(controls, "资料", 12, T.fg).url = run + "?action=visibility";
+  }
+}
+await show(w);
+"""#
+
     public static var allTemplates: [WidgetProject] {
         func make(
             _ name: String, _ category: String, _ code: String, _ param: String,
@@ -511,6 +590,7 @@ await show(w);
             make("倒数日", "桌面", countdownCode, "2027-01-01", .medium, [.small, .medium, .accessoryRectangular], "点阵天数与可改日期"),
             make("专注计数", "锁屏", focusRingCode, "", .medium, [.small, .medium, .accessoryCircular], "点阵环与 +1 打卡"),
             make("汇率", "数据", fxWeatherCode, "CNY/JPY", .medium, [.small, .medium], "实时汇率与离线回退"),
+            make("GitHub 账户", "工具", accountCode, "", .medium, [.small, .medium, .large], "令牌登录、资料开关和刷新"),
             make("习惯打卡", "桌面", habitTrackerCode, "", .medium, [.small, .medium], "七日点阵与点击打卡"),
             make("年度进度", "数据", auroraCalendarCode, "", .medium, [.small, .medium, .large], "年 / 月点阵进度"),
             make("GitHub 热力", "图表", githubHeatmapCode, "liueggy", .medium, [.small, .medium, .large], "贡献点阵热力图"),

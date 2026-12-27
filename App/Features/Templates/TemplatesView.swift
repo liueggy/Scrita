@@ -9,12 +9,13 @@ struct TemplatesView: View {
     @State private var navigationPath: [UUID] = []
     @State private var previewTemplate: WidgetProject?
 
+    @State private var templates = WidgetTemplates.allTemplates
     private let categories = ["全部", "图表", "桌面", "锁屏", "数据", "工具"]
     private var isDark: Bool { colorScheme == .dark }
     private var accent: Color { store.accentColor(isDark: isDark) }
 
     private var filteredTemplates: [WidgetProject] {
-        let all = WidgetTemplates.allTemplates
+        let all = templates
         if selectedCategory == "全部" { return all }
         return all.filter { $0.category == selectedCategory }
     }
@@ -34,6 +35,7 @@ struct TemplatesView: View {
                                         .scritaChipSurface(active: selectedCategory == category, height: 30)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("templates.category." + category)
                             }
                         }
                         .padding(.horizontal, 16)
@@ -80,6 +82,7 @@ struct TemplatesView: View {
                                                 .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityIdentifier("template.preview." + template.name)
 
                                         Button {
                                             let cloned = store.cloneTemplate(template)
@@ -133,97 +136,129 @@ private struct TemplatePreviewSheet: View {
 
     @State private var family: WidgetFamily = .medium
     @State private var wallpaper: WidgetWallpaper = .minimal
-    @State private var output: ExecutedWidgetOutput?
-    @State private var isRunning = false
+    @State private var session = PreviewSession()
 
     private var isDark: Bool { colorScheme == .dark }
     private var accent: Color { store.accentColor(isDark: isDark) }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                ScriptableStageView(
-                    output: output,
-                    family: family,
-                    wallpaper: wallpaper,
-                    finish: .standard,
-                    isRunning: isRunning,
-                    onTapURL: { urlStr in
-                        Task { await handleTap(urlStr) }
-                    },
-                    onWidgetAction: { actionId, isOn in
-                        Task { await handleWidgetAction(id: actionId, isOn: isOn) }
-                    }
-                )
-                .padding(.horizontal, 16)
+            ScrollView {
+                VStack(spacing: 14) {
+                    ScriptableStageView(
+                        output: session.output,
+                        family: family,
+                        wallpaper: wallpaper,
+                        finish: .standard,
+                        isRunning: session.isRunning,
+                        expanded: family == .large,
+                        onTapURL: { urlStr in
+                            Task { await handleTap(urlStr) }
+                        },
+                        onWidgetAction: { actionId, isOn in
+                            Task { await handleWidgetAction(id: actionId, isOn: isOn) }
+                        }
+                    )
+                    .allowsHitTesting(!session.isRunning)
+                    .padding(.horizontal, 16)
 
-                HStack(spacing: 8) {
-                    HStack(spacing: 2) {
-                        ForEach(WidgetFamily.primaryStageChoices) { f in
-                            Button {
-                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                family = f
-                                Task { await render() }
-                            } label: {
-                                Text(f == .accessoryRectangular ? "锁屏" : f.shortLabel)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(family == f ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                                    .padding(.horizontal, 11)
-                                    .frame(height: 28, alignment: .center)
-                                    .background(family == f ? accent.opacity(0.14) : Color.clear, in: Capsule())
+                    HStack(spacing: 8) {
+                        HStack(spacing: 2) {
+                            ForEach(WidgetFamily.primaryStageChoices) { f in
+                                Button {
+                                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                    family = f
+                                    Task { await render() }
+                                } label: {
+                                    Text(f == .accessoryRectangular ? "锁屏" : f.shortLabel)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(family == f ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                        .padding(.horizontal, 11)
+                                        .frame(height: 28, alignment: .center)
+                                        .background(family == f ? accent.opacity(0.14) : Color.clear, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        }
+                        .padding(2)
+                        .scritaControlCapsule(interactive: true)
+
+                        Spacer()
+
+                        Button {
+                            ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                            wallpaper = wallpaper.next
+                        } label: {
+                            Text(wallpaper.label)
+                                .scritaChipSurface(active: false, height: 32)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 16)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(template.name)
+                                .font(.headline)
+                            Spacer()
+                            Text(template.category)
+                                .font(.caption.monospaced().weight(.semibold))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(accent.opacity(0.12), in: Capsule())
+                        }
+                        Text("点按组件内的控件体验交互，或用应用运行打开脚本菜单。试用状态不会复制到新组件。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Toggle("实时网络", isOn: $session.networkEnabled)
+                                .fixedSize()
+                                .accessibilityIdentifier("template.network")
+                                .disabled(session.isRunning || !store.settings.allowLiveNetwork)
+                            Spacer()
+                            Button {
+                                if session.isRunning { session.stop() }
+                                else { Task { await render(mode: .app) } }
+                            } label: {
+                                Label(session.isRunning ? "停止" : "应用运行", systemImage: session.isRunning ? "stop.fill" : "play.fill")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("template.run")
+                        }
+                        if !store.settings.allowLiveNetwork {
+                            Text("全局设置已关闭实时网络。").foregroundStyle(.secondary)
+                        }
+                        if let error = session.output?.result.errorMessage {
+                            Text(error).foregroundStyle(.red)
+                        }
+                        if let last = session.output?.requests.last {
+                            Text(last.summary).font(.caption.monospaced()).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(2)
-                    .scritaControlCapsule(interactive: true)
-
-                    Spacer()
+                    .font(.subheadline)
+                    .padding(14)
+                    .scritaCardSurface(cornerRadius: 16)
+                    .padding(.horizontal, 16)
 
                     Button {
-                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                        wallpaper = wallpaper.next
+                        onUse()
                     } label: {
-                        Text(wallpaper.label)
-                            .scritaChipSurface(active: false, height: 32)
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus.square.fill")
+                            Text("使用此模板创建组件")
+                                .fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
-                    .buttonStyle(.plain)
+                    .scritaPrimaryButton(tint: accent)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(template.name)
-                            .font(.headline)
-                        Spacer()
-                        Text(template.category)
-                            .font(.caption.monospaced().weight(.semibold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(accent.opacity(0.12), in: Capsule())
-                    }
-                    Text("点击预览组件内的按钮可直接体验原生交互与 URL 状态切换。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 16)
-
-                Spacer()
-
-                Button {
-                    onUse()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.square.fill")
-                        Text("使用此模板创建组件")
-                            .fontWeight(.semibold)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
-                }
-                .scritaPrimaryButton(tint: accent)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
             }
             .padding(.top, 12)
             .background(ScritaTheme.canvasBackground(isDark: isDark))
@@ -234,49 +269,33 @@ private struct TemplatePreviewSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
+            .previewInteractions(session)
+            .onDisappear { session.reset() }
             .onAppear {
                 family = template.preferredFamily
                 Task { await render() }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
-    private func render(queryParameters: [String: String] = [:], widgetAction: [String: Any]? = nil) async {
-        isRunning = true
-        output = await ScriptableRuntimeEngine.shared.execute(
-            code: template.code,
-            scriptName: "tpl_preview_\(template.name)",
-            family: family,
-            parameter: template.widgetParameter,
-            queryParameters: queryParameters,
-            widgetAction: widgetAction,
-            isDark: isDark,
-            allowLiveNetwork: false,
-            timeoutSeconds: 5
-        )
-        isRunning = false
+    private func render(mode: PreviewSession.Mode = .automatic, query: [String: String] = [:],
+                        action: [String: Any]? = nil) async {
+        await session.render(project: template, family: family, isDark: isDark, settings: store.settings,
+                             mode: mode, query: query, action: action)
     }
 
     private func handleTap(_ urlStr: String) async {
-        guard let comps = URLComponents(string: urlStr) else { return }
-        var params: [String: String] = [:]
-        for item in comps.queryItems ?? [] {
-            if let v = item.value { params[item.name] = v }
-        }
-        guard !params.isEmpty else { return }
+        guard let params = session.handleLink(urlStr, allowNetwork: store.settings.allowLiveNetwork) else { return }
         ScritaHaptics.light(enabled: store.settings.enableHaptics)
-        await render(queryParameters: params)
+        await render(mode: .app, query: params)
     }
 
     private func handleWidgetAction(id: String, isOn: Bool?) async {
+        guard !session.isRunning else { return }
         ScritaHaptics.light(enabled: store.settings.enableHaptics)
-        if id == "__refresh__" {
-            await render()
-            return
-        }
         var action: [String: Any] = ["id": id]
         if let isOn { action["isOn"] = isOn }
-        await render(widgetAction: action)
+        await render(mode: .widget, action: id == "__refresh__" ? nil : action)
     }
 }

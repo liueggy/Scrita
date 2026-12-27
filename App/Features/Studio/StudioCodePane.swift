@@ -267,12 +267,13 @@ struct StudioCodePane: View {
 
                     Button {
                         if let live = vm.project { store.updateProject(live) }
-                        Task { await vm.runPreview() }
+                        vm.isStageCollapsed = false
+                        Task { await vm.runPreview(mode: .app) }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill")
                                 .font(.caption2)
-                            Text("运行")
+                            Text("应用运行")
                                 .font(.caption.weight(.semibold))
                         }
                         .foregroundStyle(.white)

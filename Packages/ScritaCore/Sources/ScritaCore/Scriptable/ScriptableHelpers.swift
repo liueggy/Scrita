@@ -203,6 +203,9 @@ public enum ScriptablePromptBuilder {
         let q = userPrompt.lowercased()
         var hints: [String] = []
 
+        if ["登录", "账户", "令牌", "token", "login", "auth"].contains(where: q.contains) {
+            hints.append("Login: in config.runsInApp use Alert.addSecureTextField and await presentAlert() (cancel=-1). Verify HTTPS Request.response.statusCode before Keychain.set. Never log credentials or put them in code, parameters or URLs. WebView and Request cookies are separate.")
+        }
         if q.contains("日历") || q.contains("日程") || q.contains("提醒") || q.contains("待办") || q.contains("calendar") || q.contains("reminder") {
             hints.append("Calendar/Reminder: await CalendarEvent.today() -> [{title,startDate,endDate,isAllDay,calendar:{title,color}}]; await Reminder.allIncomplete() -> [{title,isCompleted,dueDate}].")
         }

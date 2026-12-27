@@ -108,6 +108,7 @@ public struct WidgetBorderValue: Codable, Equatable, Sendable {
 }
 
 public struct WidgetTextNode: Codable, Equatable, Sendable {
+    public var url: String?
     public var text: String
     public var font: WidgetFontValue
     public var textColor: WidgetColorValue?
@@ -145,6 +146,7 @@ public struct WidgetTextNode: Codable, Equatable, Sendable {
 }
 
 public struct WidgetDateNode: Codable, Equatable, Sendable {
+    public var url: String?
     public var timestampMs: Double
     public var style: String
     public var font: WidgetFontValue
@@ -170,6 +172,7 @@ public struct WidgetDateNode: Codable, Equatable, Sendable {
 }
 
 public struct WidgetImageNode: Codable, Equatable, Sendable {
+    public var url: String?
     public var canvasId: String?
     public var sfSymbolName: String?
     public var sfSymbolSize: Double?
