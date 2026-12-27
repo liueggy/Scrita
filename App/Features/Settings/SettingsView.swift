@@ -215,7 +215,7 @@ struct GenerationSettingsView: View {
 
     var body: some View {
         Form {
-            Section("参数") {
+            Section {
                 Toggle(isOn: Binding(
                     get: { store.settings.tokenSaverMode },
                     set: { store.settings.tokenSaverMode = $0; store.persist() }
@@ -268,6 +268,8 @@ struct GenerationSettingsView: View {
                 )) {
                     Label("修复附带日志", systemImage: "exclamationmark.triangle")
                 }
+            } header: {
+                Text("参数")
             } footer: {
                 Text("开启省 Token 模式后会压缩共享 kit、裁剪旧对话历史并优先使用补丁更新代码。")
             }
