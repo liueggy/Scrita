@@ -16,8 +16,8 @@ final class ScritaSnapshotUITests: XCTestCase {
         saveScreenshot(name: "01_Widgets")
 
         // Open first widget project into Studio
-        let firstCard = app.buttons["服务器监控环"].firstMatch
-        let fallbackCard = app.buttons.matching(NSPredicate(format: "label CONTAINS '服务器监控环'")).firstMatch
+        let firstCard = app.buttons["服务器监控"].firstMatch
+        let fallbackCard = app.buttons.matching(NSPredicate(format: "label CONTAINS '服务器监控'")).firstMatch
         let cardToTap = firstCard.exists ? firstCard : fallbackCard
         if cardToTap.waitForExistence(timeout: 5) {
             cardToTap.tap()

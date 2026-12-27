@@ -22,7 +22,7 @@ struct StudioView: View {
                 ProgressView()
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -33,14 +33,14 @@ struct StudioView: View {
                     HStack(spacing: 6) {
                         Text(vm.project?.name ?? "Scrita")
                             .font(.headline)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                             .lineLimit(1)
                         Text("v\(vm.project?.currentVersion ?? 1)")
-                            .font(.caption.monospaced())
+                            .font(.caption2.monospaced().weight(.semibold))
                             .foregroundStyle(accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(accent.opacity(0.14), in: Capsule())
+                            .background(accent.opacity(0.12), in: Capsule())
                     }
                 }
                 .buttonStyle(.plain)
@@ -64,9 +64,13 @@ struct StudioView: View {
                 Button {
                     vm.showExportSheet = true
                 } label: {
-                    Label("导出", systemImage: "arrow.up.right")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 4) {
+                        Text("导出")
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .padding(.horizontal, 4)
                 }
                 .scritaPrimaryButton(tint: accent)
             }
@@ -161,16 +165,22 @@ struct StudioView: View {
                     Button {
                         vm.triggerAIFix(errorMessage: err, line: vm.runtimeOutput?.result.errorLine)
                     } label: {
-                        Label("修复", systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                            Text("修复")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.red.opacity(0.32), lineWidth: 0.75))
+                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.red.opacity(0.28), lineWidth: 0.75))
                 .padding(.horizontal, 12)
             }
 

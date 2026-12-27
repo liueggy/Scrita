@@ -67,14 +67,17 @@ final class WidgetThumbnailCache {
                 HStack(spacing: 6) {
                     Text(projectName)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(ScriptableStageView.isLightBackdrop(wallpaper) ? Color.white : Color.white.opacity(0.94))
                     Text("· \(family.displayName)")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(Color.white.opacity(0.70))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(.black.opacity(0.28), in: Capsule())
+                .background(
+                    ScriptableStageView.isLightBackdrop(wallpaper) ? Color(hex: "#181817").opacity(0.86) : Color.white.opacity(0.14),
+                    in: Capsule()
+                )
             }
             .padding(32)
         }

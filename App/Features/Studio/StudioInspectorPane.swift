@@ -3,8 +3,11 @@ import UIKit
 import ScritaCore
 
 struct StudioInspectorPane: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     let accent: Color
+
+    private var isDark: Bool { colorScheme == .dark }
 
     enum InspectorTab: String, CaseIterable, Identifiable {
         case console = "控制台"
@@ -18,7 +21,7 @@ struct StudioInspectorPane: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     ForEach(InspectorTab.allCases) { tab in
                         let active = inspectorTab == tab
                         Button {
@@ -36,10 +39,10 @@ struct StudioInspectorPane: View {
                                 }
                             }
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .foregroundStyle(active ? accent : .secondary)
-                            .background(active ? accent.opacity(0.14) : Color(.tertiarySystemFill), in: Capsule())
+                            .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                            .padding(.horizontal, 11)
+                            .frame(height: 28, alignment: .center)
+                            .background(active ? accent.opacity(0.14) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -83,10 +86,9 @@ struct StudioInspectorPane: View {
                 } label: {
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .scritaIconCircle(size: 28, active: false, accent: accent)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("全局日志")
 
                 Button {
@@ -95,20 +97,22 @@ struct StudioInspectorPane: View {
                 } label: {
                     Image(systemName: "doc.on.doc")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .scritaIconCircle(size: 28, active: false, accent: accent)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("复制日志")
 
-                Button("模拟报错") {
+                Button {
                     Task { await vm.simulateError() }
+                } label: {
+                    Text("模拟报错")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.red)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28, alignment: .center)
+                        .background(Color.red.opacity(0.12), in: Capsule())
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.red)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.red.opacity(0.12), in: Capsule())
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 12)
 
@@ -140,9 +144,16 @@ struct StudioInspectorPane: View {
     private var sandboxView: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("虚拟 FileManager 与 Keychain")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("虚拟 FileManager 与 Keychain")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let ms = vm.runtimeOutput?.result.widget?.refreshAfterTimestampMs {
+                        Text("refreshAfter: \(Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(accent)
+                    }
+                }
                 Spacer()
                 Button("刷新") { vm.refreshSandboxState() }
                     .font(.caption.weight(.semibold))
@@ -195,18 +206,19 @@ struct StudioInspectorPane: View {
     }
 
     private var preflightView: some View {
-        List {
-            if vm.diagnostics.contains(where: { $0.id == "no-inapp-preview" }) {
+        let canFix = vm.diagnostics.contains(where: { $0.id == "no-inapp-preview" || $0.id == "drawctx-blurry" || $0.id == "complete-missing" })
+        return List {
+            if canFix {
                 Section {
                     Button {
                         vm.applyPreflightAutoFix()
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "wand.and.stars")
-                            Text("一键补全 Scriptable 应用内预览分支")
+                            Text("一键修复全部建议 · 0 Token")
                                 .fontWeight(.semibold)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
                     .scritaPrimaryButton(tint: accent)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
@@ -230,7 +242,7 @@ struct StudioInspectorPane: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Color(.tertiarySystemFill), in: Capsule())
+                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                                 }
                             }
                             Text(diag.suggestion)
@@ -246,12 +258,17 @@ struct StudioInspectorPane: View {
 
     private func filterChip(title: String, level: RuntimeLogLevel?) -> some View {
         let active = vm.logFilter == level
-        return Button(title) { vm.logFilter = level }
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .foregroundStyle(active ? .white : .secondary)
-            .background(active ? AnyShapeStyle(accent) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
+        return Button {
+            vm.logFilter = level
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
+                .padding(.horizontal, 11)
+                .frame(height: 28, alignment: .center)
+                .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func logColor(_ level: RuntimeLogLevel) -> Color {

@@ -29,7 +29,8 @@ struct WidgetsListView: View {
     @State private var deleteTarget: WidgetProject?
 
     private let filters = ["全部", "置顶", "桌面", "图表", "锁屏", "数据", "工具"]
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
 
     private var filteredProjects: [WidgetProject] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -62,7 +63,6 @@ struct WidgetsListView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
-                // Filter bar
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(filters, id: \.self) { chip in
@@ -77,15 +77,8 @@ struct WidgetsListView: View {
                                             .font(.system(size: 9))
                                     }
                                     Text(chip)
-                                        .font(.caption.weight(.medium))
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .foregroundStyle(active ? .white : .primary)
-                                .background(
-                                    active ? AnyShapeStyle(accent) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                    in: Capsule()
-                                )
+                                .scritaChipSurface(active: active, height: 30)
                             }
                             .buttonStyle(.plain)
                         }
@@ -174,7 +167,7 @@ struct WidgetsListView: View {
                     .listStyle(.plain)
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("组件")
             .searchable(text: $searchText, prompt: "搜索组件")
             .toolbar {
@@ -331,10 +324,10 @@ private struct WidgetRowCard: View {
             WidgetLiveThumbnailView(
                 project: project,
                 family: project.preferredFamily == .large ? .medium : project.preferredFamily,
-                wallpaper: wallpaper(for: project.category)
+                wallpaper: .minimal
             )
-            .frame(height: 112)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(height: 128)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 5) {
                     if project.isPinned {
@@ -342,22 +335,22 @@ private struct WidgetRowCard: View {
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(5)
-                            .background(.black.opacity(0.35), in: Circle())
+                            .background(Color(hex: "#181817").opacity(0.75), in: Circle())
                     }
                     if let ms = project.lastRenderMs {
                         Text("\(ms)ms")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.92))
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(.black.opacity(0.35), in: Capsule())
+                            .background(Color(hex: "#181817").opacity(0.72), in: Capsule())
                     }
                 }
                 .padding(8)
             }
 
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(project.name)
                             .font(.subheadline.weight(.semibold))
@@ -368,7 +361,7 @@ private struct WidgetRowCard: View {
                             .foregroundStyle(accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(accent.opacity(0.14), in: Capsule())
+                            .background(accent.opacity(0.12), in: Capsule())
                     }
                     Text("\(project.category) · \(project.supportedFamilies.map(\.shortLabel).joined(separator: " ")) · \(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))")
                         .font(.caption2)
@@ -384,15 +377,5 @@ private struct WidgetRowCard: View {
         }
         .padding(10)
         .scritaCardSurface(cornerRadius: 20)
-    }
-
-    private func wallpaper(for category: String) -> WidgetWallpaper {
-        switch category {
-        case "图表": return .indigo
-        case "锁屏": return .aurora
-        case "数据": return .ocean
-        case "工具": return .obsidian
-        default: return .sunset
-        }
     }
 }

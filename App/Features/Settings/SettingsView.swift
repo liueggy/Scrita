@@ -23,7 +23,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Scrita")
                                 .font(.headline)
-                            Text("2.0.0")
+                            Text("2.1.0")
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                         }
@@ -119,6 +119,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("设置")
         }
         .tint(accent)
@@ -188,6 +190,8 @@ struct AppearanceSettingsView: View {
                 .pickerStyle(.segmented)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationTitle("外观与主题")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -206,10 +210,19 @@ struct AppearanceSettingsView: View {
 
 struct GenerationSettingsView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         Form {
             Section("参数") {
+                Toggle(isOn: Binding(
+                    get: { store.settings.tokenSaverMode },
+                    set: { store.settings.tokenSaverMode = $0; store.persist() }
+                )) {
+                    Label("省 Token 模式", systemImage: "leaf")
+                }
+
                 Picker(selection: Binding(
                     get: { store.settings.reasoningEffort },
                     set: { store.settings.reasoningEffort = $0; store.persist() }
@@ -255,16 +268,29 @@ struct GenerationSettingsView: View {
                 )) {
                     Label("修复附带日志", systemImage: "exclamationmark.triangle")
                 }
+            } footer: {
+                Text("开启省 Token 模式后会压缩共享 kit、裁剪旧对话历史并优先使用补丁更新代码。")
             }
 
-            Section("附加系统提示词") {
+            Section {
                 TextEditor(text: Binding(
                     get: { store.settings.systemPromptExtra },
                     set: { store.settings.systemPromptExtra = $0; store.persist() }
                 ))
                 .frame(minHeight: 140)
+
+                if store.settings.systemPromptExtra != AppSettings().systemPromptExtra {
+                    Button("恢复默认提示词") {
+                        store.settings.systemPromptExtra = AppSettings().systemPromptExtra
+                        store.persist()
+                    }
+                }
+            } header: {
+                Text("附加系统提示词")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationTitle("生成与提示词")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -272,6 +298,7 @@ struct GenerationSettingsView: View {
 
 struct EditorPreviewSettingsView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -354,6 +381,8 @@ struct EditorPreviewSettingsView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("编辑器与预览")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -361,6 +390,7 @@ struct EditorPreviewSettingsView: View {
 
 struct ScriptableSettingsView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -390,6 +420,8 @@ struct ScriptableSettingsView: View {
                 Text("导出时会自动复制脚本并打开 Scriptable，或通过系统分享将 .js 文件直接导入 Scriptable。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("Scriptable 导出")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -397,6 +429,7 @@ struct ScriptableSettingsView: View {
 
 struct StorageSettingsView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var shareBackupURL: URL?
     @State private var showBackupImporter = false
     @State private var statusNotice: String?
@@ -459,6 +492,8 @@ struct StorageSettingsView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("备份与缓存")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: Binding(

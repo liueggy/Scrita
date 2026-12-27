@@ -46,17 +46,16 @@ struct StudioCodePane: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            // Compact code toolbar
+            // Compact code toolbar (uniform 30pt height)
             HStack(spacing: 6) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { showSearchBar.toggle() }
                 } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(showSearchBar ? accent : .primary)
-                        .frame(width: 28, height: 28)
-                        .background(showSearchBar ? accent.opacity(0.14) : Color(.tertiarySystemFill), in: Circle())
+                        .scritaIconCircle(size: 30, active: showSearchBar, accent: accent)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("查找替换")
 
                 Menu {
@@ -75,28 +74,30 @@ struct StudioCodePane: View {
                         Text("片段")
                             .font(.caption.weight(.medium))
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(.primary)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
+                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                    .padding(.horizontal, 10)
+                    .frame(height: 30, alignment: .center)
+                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     store.settings.autoPreviewOnEdit.toggle()
                     store.persist()
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Circle()
                             .fill(store.settings.autoPreviewOnEdit ? Color.green : Color.secondary.opacity(0.5))
                             .frame(width: 6, height: 6)
                         Text("实时")
                             .font(.caption.weight(.medium))
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(store.settings.autoPreviewOnEdit ? .primary : .secondary)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
+                    .foregroundStyle(store.settings.autoPreviewOnEdit ? ScritaTheme.inkPrimary(isDark: isDark) : .secondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30, alignment: .center)
+                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     snapshotNote = ""
@@ -104,9 +105,9 @@ struct StudioCodePane: View {
                 } label: {
                     Image(systemName: "bookmark.fill")
                         .font(.caption)
-                        .frame(width: 28, height: 28)
-                        .background(Color(.tertiarySystemFill), in: Circle())
+                        .scritaIconCircle(size: 30, active: false, accent: accent)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("保存快照")
 
                 Spacer()
@@ -122,10 +123,11 @@ struct StudioCodePane: View {
                                 .font(.caption2.monospaced().weight(.bold))
                         }
                         .foregroundStyle(vm.hasDiagnosticError ? Color.red : Color.orange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .frame(height: 30, alignment: .center)
                         .background((vm.hasDiagnosticError ? Color.red : Color.orange).opacity(0.14), in: Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 12)
@@ -222,21 +224,43 @@ struct StudioCodePane: View {
             ScritaGlassContainer(spacing: 6) {
                 HStack(spacing: 6) {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 4) {
                             Button { vm.undoTrigger += 1 } label: {
-                                Image(systemName: "arrow.uturn.backward").font(.caption.weight(.semibold))
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                    .frame(width: 28, height: 30)
                             }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("撤销")
+
                             Button { vm.redoTrigger += 1 } label: {
-                                Image(systemName: "arrow.uturn.forward").font(.caption.weight(.semibold))
+                                Image(systemName: "arrow.uturn.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                    .frame(width: 28, height: 30)
                             }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("重做")
-                            Divider().frame(height: 14)
-                            Button("⇥") { vm.pendingCodeInsert = "  " }
-                                .font(.caption.monospaced().weight(.medium))
-                            ForEach(["{}", "()", "[]", "=>", ";", "\"", "'", "`", "."], id: \.self) { sym in
-                                Button(sym) { vm.pendingCodeInsert = sym }
+
+                            Divider().frame(height: 14).padding(.horizontal, 2)
+
+                            Button { vm.pendingCodeInsert = "  " } label: {
+                                Text("⇥")
                                     .font(.caption.monospaced().weight(.medium))
+                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                    .frame(minWidth: 26, minHeight: 30)
+                            }
+                            .buttonStyle(.plain)
+
+                            ForEach(["{}", "()", "[]", "=>", ";", "\"", "'", "`", "."], id: \.self) { sym in
+                                Button { vm.pendingCodeInsert = sym } label: {
+                                    Text(sym)
+                                        .font(.caption.monospaced().weight(.medium))
+                                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                        .frame(minWidth: 24, minHeight: 30)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -245,14 +269,21 @@ struct StudioCodePane: View {
                         if let live = vm.project { store.updateProject(live) }
                         Task { await vm.runPreview() }
                     } label: {
-                        Label("运行", systemImage: "play.fill")
-                            .font(.caption.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill")
+                                .font(.caption2)
+                            Text("运行")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30, alignment: .center)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
                 .scritaControlCapsule(interactive: true)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)

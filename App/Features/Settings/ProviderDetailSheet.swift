@@ -71,7 +71,7 @@ struct ProviderDetailView: View {
                             Text(isTesting ? "测速中…" : "测试连通")
                                 .font(.subheadline.weight(.medium))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
                     .scritaSecondaryButton()
                     .disabled(isTesting || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -86,7 +86,7 @@ struct ProviderDetailView: View {
                             Text(isFetching ? "拉取中…" : "拉取模型")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
                     .scritaPrimaryButton(tint: accent)
                     .disabled(isFetching || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -178,6 +178,8 @@ struct ProviderDetailView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle(draftProvider.name.isEmpty ? "服务商" : draftProvider.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

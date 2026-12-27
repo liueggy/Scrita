@@ -142,6 +142,7 @@ public enum ScriptableBridgeJS {
     applyUltraLightWeight() {} applyThinWeight() {} applyLightWeight() {}
     applyRegularWeight() {} applyMediumWeight() {} applySemiboldWeight() {}
     applyBoldWeight() {} applyHeavyWeight() {} applyBlackWeight() {}
+    applyHierarchicalColor() {} applyMonochromeColor() {} applyPaletteColor() {}
   }
 
   class Path {
@@ -430,6 +431,66 @@ public enum ScriptableBridgeJS {
     _serialize() { return { type: "spacer", payload: { length: this.length } }; }
   }
 
+  class WidgetControl {
+    constructor(kind, title, actionId = null, isOn = null) {
+      this.kind = kind;
+      this.title = String(title ?? "");
+      this.actionId = actionId ? String(actionId) : null;
+      this.isOn = typeof isOn === "boolean" ? isOn : null;
+    }
+    _serialize() {
+      return {
+        type: "control",
+        payload: {
+          kind: this.kind,
+          title: this.title,
+          actionId: this.actionId,
+          isOn: this.isOn
+        }
+      };
+    }
+  }
+
+  class WidgetProgress {
+    constructor(value, options) {
+      const opts = options || {};
+      this.value = Math.max(0, Math.min(100, Number(value) || 0));
+      this.style = opts.style === "linear" ? "linear" : "circular";
+      this.progressColor = opts.progressColor || null;
+      this.trackColor = opts.trackColor || null;
+      this.thickness = typeof opts.thickness === "number" ? opts.thickness : null;
+      this.size = this.style === "linear" ? new Size(120, this.thickness || 6) : new Size(40, 40);
+      this._layout = "vertical";
+      this._alignment = "center";
+      this.spacing = 0;
+      this._children = [];
+    }
+    layoutHorizontally() { this._layout = "horizontal"; }
+    layoutVertically() { this._layout = "vertical"; }
+    topAlignContent() { this._alignment = "top"; }
+    centerAlignContent() { this._alignment = "center"; }
+    bottomAlignContent() { this._alignment = "bottom"; }
+    addText(t) { const n = new WidgetText(t); this._children.push(n); return n; }
+    addDate(d) { const n = new WidgetDate(d); this._children.push(n); return n; }
+    addImage(i) { const n = new WidgetImage(i); this._children.push(n); return n; }
+    addSpacer(len) { const n = new WidgetSpacer(len); this._children.push(n); return n; }
+    addStack() { const n = new WidgetStack(); this._children.push(n); return n; }
+    _serialize() {
+      return {
+        type: "progress",
+        payload: {
+          value: this.value,
+          style: this.style,
+          progressColor: this.progressColor ? __normColor(this.progressColor) : null,
+          trackColor: this.trackColor ? __normColor(this.trackColor) : null,
+          thickness: this.thickness,
+          size: this.size ? { width: this.size.width, height: this.size.height } : null,
+          children: this._children.map(c => c._serialize())
+        }
+      };
+    }
+  }
+
   class WidgetStack {
     constructor() {
       this._layout = "horizontal";
@@ -444,6 +505,8 @@ public enum ScriptableBridgeJS {
       this.borderColor = null;
       this.borderWidth = 0;
       this.url = null;
+      this._actionId = null;
+      this._actionTitle = null;
       this._children = [];
     }
     layoutHorizontally() { this._layout = "horizontal"; }
@@ -453,11 +516,20 @@ public enum ScriptableBridgeJS {
     bottomAlignContent() { this._alignment = "bottom"; }
     setPadding(t, l, b, r) { this._padding = { top: t, leading: l, bottom: b, trailing: r }; }
     useDefaultPadding() { this._padding = { top: 8, leading: 8, bottom: 8, trailing: 8 }; }
+    setAction(title, options) {
+      if (title === null && !options) { this._actionTitle = null; this._actionId = null; return; }
+      this._actionTitle = title ? String(title) : null;
+      this._actionId = options && options.id ? String(options.id) : null;
+    }
     addText(t) { const n = new WidgetText(t); this._children.push(n); return n; }
     addDate(d) { const n = new WidgetDate(d); this._children.push(n); return n; }
     addImage(i) { const n = new WidgetImage(i); this._children.push(n); return n; }
     addSpacer(len) { const n = new WidgetSpacer(len); this._children.push(n); return n; }
     addStack() { const n = new WidgetStack(); this._children.push(n); return n; }
+    addProgress(value, options) { const n = new WidgetProgress(value, options); this._children.push(n); return n; }
+    addButton(title, options) { const n = new WidgetControl("button", title, options && options.id, null); this._children.push(n); return n; }
+    addRefreshButton(title) { const n = new WidgetControl("refresh", title, null, null); this._children.push(n); return n; }
+    addToggle(title, isOn, options) { const n = new WidgetControl("toggle", title, options && options.id, !!isOn); this._children.push(n); return n; }
     _serialize() {
       return {
         type: "stack",
@@ -487,6 +559,8 @@ public enum ScriptableBridgeJS {
           } : null,
           border: this.borderColor && this.borderWidth > 0 ? { color: __normColor(this.borderColor), width: this.borderWidth } : null,
           url: this.url ? String(this.url) : null,
+          actionId: this._actionId,
+          actionTitle: this._actionTitle,
           children: this._children.map(c => c._serialize())
         }
       };
@@ -498,6 +572,9 @@ public enum ScriptableBridgeJS {
       this.backgroundColor = null;
       this.backgroundGradient = null;
       this.backgroundImage = null;
+      this.backgroundStyle = "default";
+      this.refreshAfterDate = null;
+      this.addAccessoryWidgetBackground = false;
       this.spacing = 0;
       this.url = null;
       this._padding = { top: 14, leading: 14, bottom: 14, trailing: 14 };
@@ -510,6 +587,10 @@ public enum ScriptableBridgeJS {
     addImage(i) { const n = new WidgetImage(i); this._children.push(n); return n; }
     addSpacer(len) { const n = new WidgetSpacer(len); this._children.push(n); return n; }
     addStack() { const n = new WidgetStack(); this._children.push(n); return n; }
+    addProgress(value, options) { const n = new WidgetProgress(value, options); this._children.push(n); return n; }
+    addButton(title, options) { const n = new WidgetControl("button", title, options && options.id, null); this._children.push(n); return n; }
+    addRefreshButton(title) { const n = new WidgetControl("refresh", title, null, null); this._children.push(n); return n; }
+    addToggle(title, isOn, options) { const n = new WidgetControl("toggle", title, options && options.id, !!isOn); this._children.push(n); return n; }
     presentSmall() { __widgetOutput = this; return Promise.resolve(); }
     presentMedium() { __widgetOutput = this; return Promise.resolve(); }
     presentLarge() { __widgetOutput = this; return Promise.resolve(); }
@@ -538,6 +619,8 @@ public enum ScriptableBridgeJS {
         padding: this._padding,
         spacing: this.spacing,
         url: this.url ? String(this.url) : null,
+        refreshAfterTimestampMs: this.refreshAfterDate instanceof Date ? this.refreshAfterDate.getTime() : null,
+        addAccessoryWidgetBackground: !!this.addAccessoryWidgetBackground,
         children: this._children.map(c => c._serialize())
       };
     }
@@ -604,11 +687,59 @@ public enum ScriptableBridgeJS {
       readString: (p) => __files[p] ?? "",
       writeString: (p, s) => { __files[p] = String(s); },
       remove: (p) => { delete __files[p]; },
+      listContents: (dir) => {
+        const prefix = String(dir || "").replace(/\/$/, "") + "/";
+        return Object.keys(__files)
+          .filter(k => k.startsWith(prefix))
+          .map(k => k.slice(prefix.length).split("/")[0])
+          .filter((v, i, a) => v && a.indexOf(v) === i);
+      },
+      fileModificationDate: (p) => Object.prototype.hasOwnProperty.call(__files, p) ? new Date() : null,
+      createDirectory: () => {},
+      readImage: () => new ImageRef({ sfSymbolName: "photo", sfSymbolSize: 24 }),
+      writeImage: () => {},
       isFileStoredIniCloud: () => false,
       downloadFileFromiCloud: () => Promise.resolve()
     }),
     iCloud: () => FileManager.local()
   };
+
+  class CalendarEvent {
+    static _mockList() {
+      const now = Date.now();
+      return [
+        {
+          title: "设计评审",
+          startDate: new Date(now + 3600000),
+          endDate: new Date(now + 7200000),
+          isAllDay: false,
+          calendar: { title: "工作", color: new Color("#D71921") }
+        },
+        {
+          title: "晚间跑步",
+          startDate: new Date(now + 18000000),
+          endDate: new Date(now + 21600000),
+          isAllDay: false,
+          calendar: { title: "生活", color: new Color("#15803D") }
+        }
+      ];
+    }
+    static today() { return Promise.resolve(CalendarEvent._mockList()); }
+    static tomorrow() { return Promise.resolve(CalendarEvent._mockList().slice(0, 1)); }
+    static between() { return Promise.resolve(CalendarEvent._mockList()); }
+  }
+
+  class Reminder {
+    static _mockList() {
+      const now = Date.now();
+      return [
+        { title: "提交周报", isCompleted: false, dueDate: new Date(now + 7200000) },
+        { title: "整理组件模板", isCompleted: false, dueDate: new Date(now + 14400000) }
+      ];
+    }
+    static allIncomplete() { return Promise.resolve(Reminder._mockList()); }
+    static allDueToday() { return Promise.resolve(Reminder._mockList().slice(0, 1)); }
+  }
 
   const Device = {
     name: () => "iPhone",
@@ -751,6 +882,8 @@ public enum ScriptableBridgeJS {
   global.Request = Request;
   global.Keychain = Keychain;
   global.FileManager = FileManager;
+  global.CalendarEvent = CalendarEvent;
+  global.Reminder = Reminder;
   global.Device = Device;
   global.DateFormatter = DateFormatter;
   global.RelativeDateTimeFormatter = RelativeDateTimeFormatter;

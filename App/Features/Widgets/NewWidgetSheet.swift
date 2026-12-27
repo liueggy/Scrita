@@ -11,48 +11,85 @@ struct NewWidgetSheet: View {
     @State private var name = "新组件"
     @State private var category = "桌面"
     @State private var family: WidgetFamily = .medium
-    @State private var selectedPresetId = GradientPreset.all[0].id
+    @State private var selectedPresetId = ThemePreset.system.id
     @State private var initialPrompt = ""
 
     private let categories = ["桌面", "图表", "锁屏", "数据", "工具"]
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
-    private var selectedPreset: GradientPreset {
-        GradientPreset.all.first(where: { $0.id == selectedPresetId }) ?? GradientPreset.all[0]
+    private let quickPrompts: [(label: String, prompt: String)] = [
+        ("服务器延迟", "做一个 Nothing 点阵风服务器延迟监控，显示节点、延迟和 CPU/内存点阵条，支持点击切换节点。"),
+        ("极简倒数日", "做一个极简暖纸风倒数日，大号等宽数字显示剩余天数，底部带点阵进度条。"),
+        ("今日日程", "读取 CalendarEvent.today() 和 Reminder.allIncomplete() 展示接下来的 2 条日程和待办。"),
+        ("习惯打卡", "做一个支持 iOS 17 原生点击 +1 打卡的每日习惯卡片，持久化本地状态。")
+    ]
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
+    private var selectedPreset: ThemePreset {
+        ThemePreset.all.first(where: { $0.id == selectedPresetId }) ?? ThemePreset.system
     }
+
+    private var previewBg: Color {
+        selectedPreset.isSystem
+            ? Color(hex: isDark ? "#0B0B0B" : "#F4F1EA")
+            : Color(hex: selectedPreset.background)
+    }
+
+    private var previewFg: Color {
+        selectedPreset.isSystem
+            ? Color(hex: isDark ? "#F5F5F2" : "#141414")
+            : Color(hex: selectedPreset.foreground)
+    }
+
+    private var previewMuted: Color {
+        selectedPreset.isSystem
+            ? Color(hex: isDark ? "#6E6E6A" : "#9A958A")
+            : Color(hex: selectedPreset.muted)
+    }
+
+    private var previewAccent: Color { Color(hex: selectedPreset.accent) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    ZStack(alignment: .bottomLeading) {
-                        LinearGradient(
-                            colors: selectedPreset.hexColors.map { Color(hex: $0) },
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name)
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(family.displayName)
-                                    .font(.caption2.monospaced())
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(.white.opacity(0.22), in: Capsule())
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name)
+                                .font(.caption.monospaced().weight(.semibold))
+                                .foregroundStyle(previewMuted)
+                            Spacer()
+                            Text(family.displayName)
+                                .font(.caption2.monospaced().weight(.semibold))
+                                .foregroundStyle(previewAccent)
+                        }
+                        Spacer()
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("01")
+                                .font(.system(size: 40, weight: .bold, design: .monospaced))
+                                .foregroundStyle(previewFg)
+                            Circle()
+                                .fill(previewAccent)
+                                .frame(width: 8, height: 8)
+                        }
+                        HStack(spacing: 4) {
+                            ForEach(0..<14, id: \.self) { idx in
+                                Circle()
+                                    .fill(idx < 9 ? previewFg : previewMuted.opacity(0.32))
+                                    .frame(width: 6, height: 6)
                             }
                             Spacer()
-                            Text("01")
-                                .font(.system(size: 36, weight: .bold, design: .rounded))
-                            Text("\(selectedPreset.name) · 交互预览")
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.8))
+                            Text(selectedPreset.name)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(previewMuted)
                         }
-                        .foregroundStyle(.white)
-                        .padding(16)
                     }
-                    .frame(height: 136)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(16)
+                    .frame(height: 138)
+                    .background(previewBg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(previewMuted.opacity(0.28), lineWidth: 0.75)
+                    )
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                 }
@@ -71,31 +108,36 @@ struct NewWidgetSheet: View {
                     }
                 }
 
-                Section("渐变配色") {
+                Section("风格主题") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(GradientPreset.all) { preset in
+                            ForEach(ThemePreset.all) { preset in
                                 let active = selectedPresetId == preset.id
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                     selectedPresetId = preset.id
                                 } label: {
-                                    VStack(spacing: 4) {
-                                        LinearGradient(
-                                            colors: preset.hexColors.map { Color(hex: $0) },
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                        .frame(width: 62, height: 38)
-                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                        .overlay {
-                                            if active {
-                                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                    .strokeBorder(accent, lineWidth: 2.2)
+                                    VStack(spacing: 5) {
+                                        ZStack(alignment: .bottomLeading) {
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .fill(Color(hex: preset.background))
+                                            HStack(spacing: 4) {
+                                                RoundedRectangle(cornerRadius: 2)
+                                                    .fill(Color(hex: preset.foreground))
+                                                    .frame(width: 24, height: 4)
+                                                Circle()
+                                                    .fill(Color(hex: preset.accent))
+                                                    .frame(width: 7, height: 7)
                                             }
+                                            .padding(8)
                                         }
+                                        .frame(width: 64, height: 40)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 2 : 0.75)
+                                        )
                                         Text(preset.name)
-                                            .font(.caption2)
+                                            .font(.caption2.weight(active ? .semibold : .regular))
                                             .foregroundStyle(active ? accent : .secondary)
                                     }
                                 }
@@ -107,8 +149,22 @@ struct NewWidgetSheet: View {
                 }
 
                 Section("AI 初始指令（可选）") {
-                    TextField("例如：做一个带今日步数圆环的极光渐变卡片", text: $initialPrompt, axis: .vertical)
+                    TextField("描述想要的组件功能或布局", text: $initialPrompt, axis: .vertical)
                         .lineLimit(2...4)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(quickPrompts, id: \.label) { item in
+                                Button(item.label) {
+                                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                    initialPrompt = item.prompt
+                                }
+                                .scritaChipSurface(active: false, height: 28)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
 
                 Section {
@@ -120,12 +176,14 @@ struct NewWidgetSheet: View {
                             Text("创建并进入工作台")
                                 .fontWeight(.semibold)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
                     .scritaPrimaryButton(tint: accent)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("新建组件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -142,7 +200,7 @@ struct NewWidgetSheet: View {
 
     private func createAndOpen() {
         let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let code = GradientPreset.makeStarterWidgetCode(name: finalName, preset: selectedPreset)
+        let code = ThemePreset.makeStarterWidgetCode(name: finalName, preset: selectedPreset)
         let prompt = initialPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let created = store.createProject(
             name: finalName,

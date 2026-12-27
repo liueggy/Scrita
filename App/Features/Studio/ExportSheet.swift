@@ -76,16 +76,16 @@ struct ExportSheet: View {
 
                         if canAutoWrapPreview {
                             Button {
-                                let fixed = ScriptableLinter.ensureInAppPreviewWrapper(code: project.code)
+                                let fixed = ScriptableLinter.applyAllSafeFixes(code: project.code)
                                 onApplyFix?(fixed)
-                                toastMessage = "已自动补全应用内预览分支"
+                                toastMessage = "已自动补全预览分支、Retina 与 Script.complete()"
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "wand.and.stars")
-                                    Text("一键补全 Scriptable 预览分支")
+                                    Text("一键修复兼容建议 · 0 Token")
                                         .fontWeight(.semibold)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 20, alignment: .center)
+                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .center)
                             }
                             .scritaSecondaryButton()
                         }

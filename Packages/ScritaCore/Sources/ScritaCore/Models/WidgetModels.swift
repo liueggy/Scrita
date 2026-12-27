@@ -101,24 +101,24 @@ public enum WidgetWallpaper: String, CaseIterable, Codable, Sendable, Identifiab
 
     public var label: String {
         switch self {
-        case .sunset: return "落日"
-        case .aurora: return "极光"
-        case .indigo: return "星夜"
-        case .ocean: return "深海"
-        case .obsidian: return "曜石"
-        case .minimal: return "雾白"
+        case .sunset: return "米石"
+        case .aurora: return "深苔"
+        case .indigo: return "石墨"
+        case .ocean: return "纯白"
+        case .obsidian: return "暗黑"
+        case .minimal: return "暖纸"
         }
     }
 
     public var next: WidgetWallpaper {
         let all = Self.allCases
-        guard let idx = all.firstIndex(of: self) else { return .sunset }
+        guard let idx = all.firstIndex(of: self) else { return .minimal }
         return all[(idx + 1) % all.count]
     }
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
-        self = WidgetWallpaper(rawValue: raw) ?? .sunset
+        self = WidgetWallpaper(rawValue: raw) ?? .minimal
     }
 }
 
@@ -167,6 +167,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var snapshotVersion: Int?
     public var baseSnapshotVersion: Int?
     public var diffSummary: String?
+    public var tokenSummary: String?
     public var reasoningText: String?
     public var reasoningDurationSeconds: Int?
     public var createdAt: Date
@@ -179,6 +180,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         snapshotVersion: Int? = nil,
         baseSnapshotVersion: Int? = nil,
         diffSummary: String? = nil,
+        tokenSummary: String? = nil,
         reasoningText: String? = nil,
         reasoningDurationSeconds: Int? = nil,
         createdAt: Date = Date()
@@ -190,9 +192,29 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         self.snapshotVersion = snapshotVersion
         self.baseSnapshotVersion = baseSnapshotVersion
         self.diffSummary = diffSummary
+        self.tokenSummary = tokenSummary
         self.reasoningText = reasoningText
         self.reasoningDurationSeconds = reasoningDurationSeconds
         self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, role, text, imageDataBase64, snapshotVersion, baseSnapshotVersion, diffSummary, tokenSummary, reasoningText, reasoningDurationSeconds, createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.role = try c.decode(ChatRole.self, forKey: .role)
+        self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        self.imageDataBase64 = try c.decodeIfPresent(String.self, forKey: .imageDataBase64)
+        self.snapshotVersion = try c.decodeIfPresent(Int.self, forKey: .snapshotVersion)
+        self.baseSnapshotVersion = try c.decodeIfPresent(Int.self, forKey: .baseSnapshotVersion)
+        self.diffSummary = try c.decodeIfPresent(String.self, forKey: .diffSummary)
+        self.tokenSummary = try c.decodeIfPresent(String.self, forKey: .tokenSummary)
+        self.reasoningText = try c.decodeIfPresent(String.self, forKey: .reasoningText)
+        self.reasoningDurationSeconds = try c.decodeIfPresent(Int.self, forKey: .reasoningDurationSeconds)
+        self.createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 }
 

@@ -40,11 +40,13 @@ public struct AIChatResult: Equatable, Sendable {
     public let content: String
     public let reasoningText: String?
     public let reasoningDurationSeconds: Int?
+    public let usage: AIChatUsage?
 
-    public init(content: String, reasoningText: String? = nil, reasoningDurationSeconds: Int? = nil) {
+    public init(content: String, reasoningText: String? = nil, reasoningDurationSeconds: Int? = nil, usage: AIChatUsage? = nil) {
         self.content = content
         self.reasoningText = reasoningText
         self.reasoningDurationSeconds = reasoningDurationSeconds
+        self.usage = usage
     }
 }
 
@@ -197,7 +199,7 @@ public enum OpenAICompatibleClient {
         return result.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
     }
 
-    /// Sanitizes chat history and injects provider-aware reasoning parameters (`reasoning_effort` / `thinking` / `reasoning`).
+    /// Sanitizes chat history, trims older turns for token savings, and injects provider-aware reasoning parameters.
     public static func buildChatBody(
         baseURL: String = "",
         model: String,
@@ -205,17 +207,19 @@ public enum OpenAICompatibleClient {
         messages: [ChatMessage],
         temperature: Double,
         reasoningEffort: ReasoningEffort = .auto,
-        stream: Bool
+        stream: Bool,
+        maxHistoryMessages: Int = 6
     ) throws -> Data {
         var payloadMessages: [[String: Any]] = [
             ["role": "system", "content": systemPrompt]
         ]
 
+        let trimmedInput = maxHistoryMessages > 0 ? Array(messages.suffix(maxHistoryMessages)) : messages
         var normalizedRole: [String] = []
         var normalizedTexts: [String] = []
         var normalizedImages: [String?] = []
 
-        for msg in messages {
+        for msg in trimmedInput {
             let trimmed = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if msg.role == .assistant {
                 if trimmed.isEmpty ||
@@ -247,10 +251,11 @@ public enum OpenAICompatibleClient {
             }
         }
 
+        let lastUserIdx = normalizedRole.lastIndex(of: ChatRole.user.rawValue)
         for i in 0..<normalizedRole.count {
             let role = normalizedRole[i]
             let text = normalizedTexts[i]
-            if let b64 = normalizedImages[i], role == ChatRole.user.rawValue, !b64.isEmpty {
+            if i == lastUserIdx, let b64 = normalizedImages[i], role == ChatRole.user.rawValue, !b64.isEmpty {
                 let parts: [[String: Any]] = [
                     ["type": "text", "text": text],
                     ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(b64)"]]
@@ -346,7 +351,7 @@ public enum OpenAICompatibleClient {
         let cleanKey = AIKeySanitizer.cleanKey(apiKey)
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.httpMethod = "GET"
-        req.setValue("Scrita/1.1.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("Scrita/2.1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         if !cleanKey.isEmpty {
@@ -430,6 +435,7 @@ public enum OpenAICompatibleClient {
         temperature: Double,
         reasoningEffort: ReasoningEffort = .auto,
         stream: Bool,
+        maxHistoryMessages: Int = 6,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)? = nil,
         onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
     ) async throws -> AIChatResult {
@@ -439,7 +445,7 @@ public enum OpenAICompatibleClient {
         onLog?(
             .network,
             "POST \(url.absoluteString) · \(model)",
-            "stream=\(stream) · effort=\(reasoningEffort.rawValue) · msgs=\(messages.count) · key=\(AIKeySanitizer.maskKey(cleanKey))"
+            "stream=\(stream) · effort=\(reasoningEffort.rawValue) · msgs=\(messages.count) · maxHist=\(maxHistoryMessages) · key=\(AIKeySanitizer.maskKey(cleanKey))"
         )
 
         do {
@@ -453,15 +459,17 @@ public enum OpenAICompatibleClient {
                 temperature: temperature,
                 reasoningEffort: reasoningEffort,
                 stream: stream,
+                maxHistoryMessages: maxHistoryMessages,
                 forceCloseConnection: false,
                 onLog: onLog,
                 onStream: onStream
             )
             let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            let usageDesc = result.usage.map { " · tok=\($0.promptTokens)/\($0.completionTokens)" } ?? ""
             onLog?(
                 .network,
                 "POST /chat/completions HTTP 200 (\(ms)ms)",
-                "model=\(model) · chars=\(result.content.count) · reasoning=\(result.reasoningText?.count ?? 0)"
+                "model=\(model) · chars=\(result.content.count) · reasoning=\(result.reasoningText?.count ?? 0)\(usageDesc)"
             )
             return result
         } catch {
@@ -486,6 +494,7 @@ public enum OpenAICompatibleClient {
                     temperature: temperature,
                     reasoningEffort: .auto,
                     stream: stream,
+                    maxHistoryMessages: maxHistoryMessages,
                     forceCloseConnection: false,
                     onLog: onLog,
                     onStream: onStream
@@ -517,6 +526,7 @@ public enum OpenAICompatibleClient {
                     temperature: temperature,
                     reasoningEffort: reasoningEffort,
                     stream: false,
+                    maxHistoryMessages: maxHistoryMessages,
                     forceCloseConnection: true,
                     onLog: onLog,
                     onStream: onStream
@@ -543,6 +553,7 @@ public enum OpenAICompatibleClient {
         temperature: Double,
         reasoningEffort: ReasoningEffort,
         stream: Bool,
+        maxHistoryMessages: Int,
         forceCloseConnection: Bool,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)?,
         onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
@@ -552,7 +563,7 @@ public enum OpenAICompatibleClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(stream ? "text/event-stream" : "application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        req.setValue("Scrita/1.1.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("Scrita/2.1.0", forHTTPHeaderField: "User-Agent")
         if forceCloseConnection {
             req.setValue("close", forHTTPHeaderField: "Connection")
         }
@@ -566,7 +577,8 @@ public enum OpenAICompatibleClient {
             messages: messages,
             temperature: temperature,
             reasoningEffort: reasoningEffort,
-            stream: stream
+            stream: stream,
+            maxHistoryMessages: maxHistoryMessages
         )
 
         let session = makeEphemeralSession(requestTimeout: 180)
@@ -588,6 +600,7 @@ public enum OpenAICompatibleClient {
 
             var accumulatedContent = ""
             var accumulatedReasoning = ""
+            var capturedUsage: AIChatUsage?
             var reasoningStart: Date?
             var reasoningEnd: Date?
             var lastEmit = Date.distantPast
@@ -604,6 +617,9 @@ public enum OpenAICompatibleClient {
                 guard let event = SSEParser.parseLine(line) else { continue }
                 if let errMsg = event.errorMessage {
                     throw OpenAIClientError.httpError(200, errMsg)
+                }
+                if let usage = event.usage {
+                    capturedUsage = usage
                 }
                 if let reasoning = event.reasoningDelta {
                     if reasoningStart == nil { reasoningStart = Date() }
@@ -653,14 +669,16 @@ public enum OpenAICompatibleClient {
                 return AIChatResult(
                     content: accumulatedReasoning,
                     reasoningText: nil,
-                    reasoningDurationSeconds: rSeconds
+                    reasoningDurationSeconds: rSeconds,
+                    usage: capturedUsage
                 )
             }
             guard !accumulatedContent.isEmpty else { throw OpenAIClientError.emptyResponse }
             return AIChatResult(
                 content: accumulatedContent,
                 reasoningText: accumulatedReasoning.isEmpty ? nil : accumulatedReasoning,
-                reasoningDurationSeconds: rSeconds
+                reasoningDurationSeconds: rSeconds,
+                usage: capturedUsage
             )
         }
         #endif
@@ -677,6 +695,12 @@ public enum OpenAICompatibleClient {
               let message = choices.first?["message"] as? [String: Any] else {
             throw OpenAIClientError.emptyResponse
         }
+        var parsedUsage: AIChatUsage?
+        if let usageDict = json["usage"] as? [String: Any],
+           let pt = usageDict["prompt_tokens"] as? Int,
+           let ct = usageDict["completion_tokens"] as? Int {
+            parsedUsage = AIChatUsage(promptTokens: pt, completionTokens: ct)
+        }
         let rawContent = message["content"] as? String ?? ""
         let rawReasoning = (message["reasoning_content"] as? String) ?? (message["reasoning"] as? String) ?? ""
         let finalContent = rawContent.isEmpty ? rawReasoning : rawContent
@@ -685,7 +709,8 @@ public enum OpenAICompatibleClient {
         return AIChatResult(
             content: finalContent,
             reasoningText: rawContent.isEmpty || rawReasoning.isEmpty ? nil : rawReasoning,
-            reasoningDurationSeconds: nil
+            reasoningDurationSeconds: nil,
+            usage: parsedUsage
         )
     }
 }

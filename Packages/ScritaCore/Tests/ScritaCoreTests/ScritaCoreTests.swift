@@ -164,27 +164,34 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertTrue(report.contains("HTTP 401"))
     }
 
-    func testInteractiveGradientTemplatesAndSettings() {
+    func testFlatTemplatesAndSettings() {
         let templates = WidgetTemplates.allTemplates
         XCTAssertEqual(templates.count, 8)
         XCTAssertEqual(WidgetTemplates.starterProjects.count, 4)
         for tpl in templates {
-            XCTAssertTrue(tpl.code.contains("LinearGradient"), "\(tpl.name) should use LinearGradient")
+            XCTAssertFalse(tpl.code.contains("LinearGradient"), "\(tpl.name) should be flat with no LinearGradient")
             XCTAssertTrue(tpl.code.contains("config.runsInWidget"), "\(tpl.name) should check config.runsInWidget")
             XCTAssertTrue(tpl.code.contains("presentMedium"), "\(tpl.name) should support in-app preview")
             XCTAssertTrue(tpl.code.contains("Alert"), "\(tpl.name) should include interactive Alert menu")
             XCTAssertTrue(tpl.code.contains("Script.setWidget"), "\(tpl.name) should call Script.setWidget")
             XCTAssertTrue(tpl.code.contains("Script.complete()"), "\(tpl.name) should call Script.complete()")
             XCTAssertTrue(tpl.code.contains("queryParameters"), "\(tpl.name) should handle interactive queryParameters")
+            XCTAssertTrue(tpl.code.contains("refreshAfterDate"), "\(tpl.name) should configure refreshAfterDate")
         }
         let settings = AppSettings()
-        XCTAssertEqual(settings.accentPresetId, "coral")
+        XCTAssertEqual(settings.accentPresetId, "nothing-red")
+        XCTAssertEqual(settings.tokenSaverMode, true)
         XCTAssertEqual(settings.jumpMode, .add)
         XCTAssertEqual(settings.reasoningEffort, .auto)
         XCTAssertEqual(settings.autoExpandReasoning, false)
         XCTAssertEqual(settings.autoPreviewOnEdit, true)
         XCTAssertEqual(settings.enableHaptics, true)
-        XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF7452")
+        XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF3B30")
+        XCTAssertFalse(settings.systemPromptExtra.contains("渐变背景"))
+        // Legacy coral remains readable for existing users
+        var legacy = AppSettings()
+        legacy.accentPresetId = "coral"
+        XCTAssertEqual(legacy.resolvedAccentHex(isDark: true), "#FF7452")
     }
 
     func testReasoningEffortPayloadMapping() throws {
@@ -270,6 +277,7 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(decoded.accentPresetId, "indigo")
         XCTAssertEqual(decoded.temperature, 0.8)
         XCTAssertEqual(decoded.streamSSE, false)
+        XCTAssertEqual(decoded.tokenSaverMode, true)
         XCTAssertEqual(decoded.reasoningEffort, .auto)
         XCTAssertEqual(decoded.autoExpandReasoning, false)
         XCTAssertEqual(decoded.autoPreviewOnEdit, true)
@@ -281,8 +289,8 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(proseOnly.proseText, "正在准备组件代码。")
         XCTAssertNil(proseOnly.codeLineCount)
 
-        let partial = OpenAICompatibleClient.summarizeStreamingContent("给你做一个渐变时钟：\n```javascript\nconst w = new ListWidget();\nw.addText('hi');")
-        XCTAssertEqual(partial.proseText, "给你做一个渐变时钟：")
+        let partial = OpenAICompatibleClient.summarizeStreamingContent("给你做一个点阵时钟：\n```javascript\nconst w = new ListWidget();\nw.addText('hi');")
+        XCTAssertEqual(partial.proseText, "给你做一个点阵时钟：")
         XCTAssertEqual(partial.codeLineCount, 2)
         XCTAssertFalse(partial.isCodeFenceClosed)
 
@@ -298,6 +306,7 @@ final class ScritaCoreTests: XCTestCase {
         const el = document.getElementById("x");
         const w = new ListWidget();
         const ctx = new DrawContext();
+        ctx.size = new Size(900, 900);
         const data = await new Request("https://api.example.com").loadJSON();
         Script.setWidget(w);
         """
@@ -305,12 +314,15 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertTrue(diags.contains(where: { $0.severity == .error && $0.line == 1 }))
         XCTAssertTrue(diags.contains(where: { $0.id == "no-inapp-preview" }))
         XCTAssertTrue(diags.contains(where: { $0.id == "drawctx-blurry" }))
+        XCTAssertTrue(diags.contains(where: { $0.id.hasPrefix("drawctx-oversize") }))
         XCTAssertTrue(diags.contains(where: { $0.id == "complete-missing" }))
         XCTAssertTrue(diags.contains(where: { $0.id == "net-unwrapped" }))
 
-        let wrapped = ScriptableLinter.ensureInAppPreviewWrapper(code: "const w = new ListWidget();\nScript.setWidget(w);\nScript.complete();")
-        XCTAssertTrue(wrapped.contains("config.runsInWidget"))
-        XCTAssertTrue(wrapped.contains("w.presentMedium()"))
+        let fixed = ScriptableLinter.applyAllSafeFixes(code: "const ctx = new DrawContext();\nconst w = new ListWidget();\nScript.setWidget(w);")
+        XCTAssertTrue(fixed.contains("config.runsInWidget"))
+        XCTAssertTrue(fixed.contains("w.presentMedium()"))
+        XCTAssertTrue(fixed.contains("ctx.respectScreenScale = true;"))
+        XCTAssertTrue(fixed.contains("Script.complete()"))
     }
 
     func testCodeDiffEngine() {
@@ -321,11 +333,117 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertTrue(diff.contains(where: { $0.kind == .unchanged && $0.text == "a" }))
     }
 
+    func testTokenSaverPromptCompressionAndPatchApplier() throws {
+        let raw = WidgetTemplates.serverMonitorCode
+        let (compressed, kitBlock) = ScriptableCodeExtractor.compressKit(in: raw)
+        XCTAssertNotNil(kitBlock)
+        XCTAssertTrue(compressed.contains("// [SCRITA_KIT]"))
+        XCTAssertLessThan(compressed.count, raw.count / 2)
+
+        // Surgical patch hunk
+        let patchReply = """
+        已修改节点名。
+        ```patch
+        <<<
+        tokyo: { n: "TOKYO", cpu: 42, mem: 68, ping: 18 },
+        ===
+        tokyo: { n: "TYO", cpu: 42, mem: 68, ping: 12 },
+        >>>
+        ```
+        """
+        let patched = try XCTUnwrap(ScriptableCodeExtractor.applyAIResponse(patchReply, to: raw))
+        XCTAssertEqual(patched.mode, "patch")
+        XCTAssertTrue(patched.code.contains("TYO"))
+        XCTAssertTrue(patched.code.contains("Scrita kit"))
+
+        // Rehydrate kit marker preserving custom theme block
+        let darkThemed = WidgetTemplates.replaceThemeBlock(in: raw, with: ThemePreset.all[1])
+        let rewriteReply = """
+        ```javascript
+        // [SCRITA_KIT]
+        const w = newWidget();
+        header(w, "NEW", "OK", null);
+        await show(w);
+        ```
+        """
+        let hydrated = try XCTUnwrap(ScriptableCodeExtractor.applyAIResponse(rewriteReply, to: darkThemed))
+        XCTAssertEqual(hydrated.mode, "full")
+        XCTAssertTrue(hydrated.code.contains("#000000"), "Should preserve custom Nothing Dark theme from current code")
+        XCTAssertTrue(hydrated.code.contains("header(w, \"NEW\""))
+
+        // Smart reference hints routing
+        let calHint = ScriptablePromptBuilder.smartReferenceHints(for: "展示今日日程和提醒")
+        XCTAssertTrue(calHint.contains("CalendarEvent.today()"))
+        let btnHint = ScriptablePromptBuilder.smartReferenceHints(for: "加一个原生按钮打卡")
+        XCTAssertTrue(btnHint.contains("addButton"))
+
+        // History trimming + drop old images
+        let msgs = [
+            ChatMessage(role: .user, text: "m1", imageDataBase64: "OLD_IMG"),
+            ChatMessage(role: .assistant, text: "a1"),
+            ChatMessage(role: .user, text: "m2"),
+            ChatMessage(role: .assistant, text: "a2"),
+            ChatMessage(role: .user, text: "m3"),
+            ChatMessage(role: .assistant, text: "a3"),
+            ChatMessage(role: .user, text: "m4", imageDataBase64: "NEW_IMG")
+        ]
+        let bodyData = try OpenAICompatibleClient.buildChatBody(
+            model: "gpt-5",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.4,
+            stream: true,
+            maxHistoryMessages: 4
+        )
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
+        let payloadMsgs = try XCTUnwrap(json["messages"] as? [[String: Any]])
+        XCTAssertEqual(payloadMsgs.count, 5) // system + 4 latest
+        let encodedStr = String(data: bodyData, encoding: .utf8) ?? ""
+        XCTAssertFalse(encodedStr.contains("OLD_IMG"))
+        XCTAssertTrue(encodedStr.contains("NEW_IMG"))
+
+        // SSE opportunistic usage parsing
+        let usageEvt = SSEParser.parseLine(#"data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":45}}"#)
+        XCTAssertEqual(usageEvt?.usage?.promptTokens, 120)
+        XCTAssertEqual(usageEvt?.usage?.completionTokens, 45)
+    }
+
+    func testNativeInteractiveWidgetTreeAndOpenSourceCatalog() throws {
+        let widget = RenderedWidget(
+            backgroundColor: WidgetColorValue(lightHex: "#F4F1EA", darkHex: "#0B0B0B"),
+            refreshAfterTimestampMs: 1_800_000_000_000,
+            children: [
+                .progress(WidgetProgressNode(value: 72, style: "linear")),
+                .control(WidgetControlNode(kind: "button", title: "+1", actionId: "inc")),
+                .control(WidgetControlNode(kind: "toggle", title: "静音", actionId: "mute", isOn: true)),
+                .stack(WidgetStackNode(actionId: "next", actionTitle: "切换", children: [
+                    .text(WidgetTextNode(text: "OK"))
+                ]))
+            ]
+        )
+        let data = try JSONEncoder().encode(widget)
+        let decoded = try JSONDecoder().decode(RenderedWidget.self, from: data)
+        XCTAssertEqual(decoded, widget)
+        XCTAssertEqual(decoded.nodeCount, 5)
+
+        let schema = RequestCodeGenerator.compactSchemaSummary(from: #"{"rate":20.8,"items":[{"id":1,"name":"Tokyo"}],"ok":true}"#)
+        XCTAssertTrue(schema.contains("rate: Number"))
+        XCTAssertTrue(schema.contains("ok: Bool"))
+        XCTAssertTrue(schema.contains("name: String"))
+
+        let swapped = WidgetTemplates.replaceThemeBlock(in: WidgetTemplates.serverMonitorCode, with: ThemePreset.all[1])
+        XCTAssertTrue(swapped.contains("#000000"))
+        let restored = WidgetTemplates.replaceThemeBlock(in: swapped, with: ThemePreset.system)
+        XCTAssertTrue(restored.contains("Color.dynamic"))
+    }
+
     func testToolkitModelsAndProviderPresets() throws {
-        XCTAssertEqual(GradientPreset.all.count, 10)
-        XCTAssertGreaterThanOrEqual(SFSymbolCatalog.allSymbols.count, 90)
-        XCTAssertEqual(CodeSnippet.all.count, 8)
-        XCTAssertEqual(ScriptableAPIDocItem.all.count, 10)
+        XCTAssertEqual(ThemePreset.all.count, 8)
+        XCTAssertGreaterThanOrEqual(SFSymbolCatalog.allSymbols.count, 100)
+        XCTAssertGreaterThanOrEqual(VectorIconCatalog.all.count, 20)
+        XCTAssertGreaterThanOrEqual(OpenSourceReference.all.count, 8)
+        XCTAssertEqual(CodeSnippet.all.count, 11)
+        XCTAssertGreaterThanOrEqual(ScriptableAPIDocItem.all.count, 10)
         XCTAssertEqual(AIProviderPreset.catalog.count, 10)
 
         let reqJS = RequestCodeGenerator.generateScriptableRequestJS(url: "https://api.example.com/v1", method: "POST", headers: ["X-Test": "1"])

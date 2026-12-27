@@ -92,7 +92,7 @@ struct AddProviderSheet: View {
                             Text(isFetching ? "拉取中…" : "拉取模型列表")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                     }
                     .scritaPrimaryButton(tint: accent)
                     .disabled(isFetching || baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -159,6 +159,8 @@ struct AddProviderSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
             .navigationTitle("添加服务商")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

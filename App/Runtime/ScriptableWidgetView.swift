@@ -9,6 +9,7 @@ struct ScriptableStageView: View {
     let finish: WidgetFinish
     let isRunning: Bool
     var onTapURL: ((String) -> Void)? = nil
+    var onWidgetAction: ((String, Bool?) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     private var isDark: Bool { colorScheme == .dark }
@@ -24,12 +25,13 @@ struct ScriptableStageView: View {
                         family: family,
                         finish: finish,
                         isDark: isDark,
-                        onTapURL: onTapURL
+                        onTapURL: onTapURL,
+                        onWidgetAction: onWidgetAction
                     )
                     .scaleEffect(scaleFactor(for: family))
                 } else {
                     ProgressView()
-                        .tint(wallpaper == .minimal ? .secondary : .white)
+                        .tint(Self.isLightBackdrop(wallpaper) ? .secondary : .white)
                 }
             }
             .opacity(isRunning ? 0.65 : 1.0)
@@ -37,10 +39,10 @@ struct ScriptableStageView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: stageHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(wallpaper == .minimal ? .black.opacity(0.08) : .white.opacity(0.16), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Self.isLightBackdrop(wallpaper) ? Color.black.opacity(0.08) : Color.white.opacity(0.10), lineWidth: 0.75)
         )
     }
 
@@ -54,44 +56,59 @@ struct ScriptableStageView: View {
 
     private func scaleFactor(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .small: return 0.94
-        case .medium: return 0.92
+        case .small: return 0.96
+        case .medium: return 0.94
         case .large: return 0.57
         case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 1.15
         }
     }
 
-    static func wallpaperView(for wallpaper: WidgetWallpaper) -> some View {
-        let colors: [Color]
-        let glowColor: Color
+    static func isLightBackdrop(_ wallpaper: WidgetWallpaper) -> Bool {
         switch wallpaper {
-        case .sunset:
-            colors = [Color(hex: "#581C87"), Color(hex: "#9A3412"), Color(hex: "#1E1B4B")]
-            glowColor = Color(hex: "#FB923C").opacity(0.28)
-        case .aurora:
-            colors = [Color(hex: "#020617"), Color(hex: "#0F172A"), Color(hex: "#064E3B")]
-            glowColor = Color(hex: "#34D399").opacity(0.24)
-        case .indigo:
-            colors = [Color(hex: "#1E1B4B"), Color(hex: "#312E81"), Color(hex: "#0F172A")]
-            glowColor = Color(hex: "#818CF8").opacity(0.30)
-        case .ocean:
-            colors = [Color(hex: "#0C4A6E"), Color(hex: "#0369A1"), Color(hex: "#082F49")]
-            glowColor = Color(hex: "#38BDF8").opacity(0.28)
-        case .obsidian:
-            colors = [Color(hex: "#090D16"), Color(hex: "#18181B"), Color(hex: "#27272A")]
-            glowColor = Color(hex: "#A1A1AA").opacity(0.18)
+        case .minimal, .sunset, .ocean: return true
+        case .obsidian, .indigo, .aurora: return false
+        }
+    }
+
+    /// Flat matte studio backdrop with subtle Nothing-inspired dot-matrix grid (zero gradients).
+    static func wallpaperView(for wallpaper: WidgetWallpaper) -> some View {
+        let base: Color
+        let dot: Color
+        switch wallpaper {
         case .minimal:
-            colors = [Color(hex: "#E2E8F0"), Color(hex: "#F1F5F9"), Color(hex: "#CBD5E1")]
-            glowColor = Color.white.opacity(0.45)
+            base = Color(hex: "#ECE8DF")
+            dot = Color(hex: "#181817").opacity(0.09)
+        case .sunset:
+            base = Color(hex: "#E1DCD1")
+            dot = Color(hex: "#181817").opacity(0.10)
+        case .ocean:
+            base = Color(hex: "#F6F6F4")
+            dot = Color(hex: "#181817").opacity(0.08)
+        case .obsidian:
+            base = Color(hex: "#111110")
+            dot = Color.white.opacity(0.10)
+        case .indigo:
+            base = Color(hex: "#1D1E20")
+            dot = Color.white.opacity(0.10)
+        case .aurora:
+            base = Color(hex: "#101915")
+            dot = Color.white.opacity(0.10)
         }
         return ZStack {
-            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(
-                colors: [glowColor, .clear],
-                center: .topTrailing,
-                startRadius: 12,
-                endRadius: 240
-            )
+            base
+            Canvas { context, size in
+                let pitch: CGFloat = 14
+                let r: CGFloat = 1.0
+                var y: CGFloat = pitch * 0.5
+                while y < size.height {
+                    var x: CGFloat = pitch * 0.5
+                    while x < size.width {
+                        context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(dot))
+                        x += pitch
+                    }
+                    y += pitch
+                }
+            }
         }
     }
 }
@@ -103,6 +120,7 @@ struct RenderedWidgetCard: View {
     let finish: WidgetFinish
     let isDark: Bool
     var onTapURL: ((String) -> Void)? = nil
+    var onWidgetAction: ((String, Bool?) -> Void)? = nil
 
     private var targetSize: CGSize {
         let s = family.previewSize
@@ -134,9 +152,9 @@ struct RenderedWidgetCard: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(.white.opacity(finish == .clear ? 0.42 : 0.16), lineWidth: 0.75)
+                .strokeBorder(Color.black.opacity(isDark ? 0.35 : 0.08), lineWidth: 0.75)
         )
-        .shadow(color: .black.opacity(family.isLockScreen ? 0.12 : 0.28), radius: 14, y: 6)
+        .shadow(color: .black.opacity(family.isLockScreen ? 0.08 : 0.14), radius: 10, y: 4)
         .saturation(finish == .tinted ? 0.42 : 1.0)
 
         if let url = widget.url, url.contains("?"), let onTapURL {
@@ -253,6 +271,93 @@ struct RenderedWidgetCard: View {
 
         case .stack(let stack):
             return AnyView(renderStack(stack))
+
+        case .control(let ctrl):
+            return AnyView(renderControl(ctrl))
+
+        case .progress(let prog):
+            return AnyView(renderProgress(prog))
+        }
+    }
+
+    @ViewBuilder
+    private func renderControl(_ ctrl: WidgetControlNode) -> some View {
+        let isToggle = ctrl.kind == "toggle"
+        let isRefresh = ctrl.kind == "refresh"
+        let isOn = ctrl.isOn ?? false
+        let actionId = isRefresh ? "__refresh__" : (ctrl.actionId ?? "")
+        let bgColor: Color = {
+            if isToggle && isOn { return Color(hex: "#D71921") }
+            return Color.primary.opacity(isDark ? 0.16 : 0.08)
+        }()
+        let fgColor: Color = (isToggle && isOn) ? .white : (isDark ? .white : Color(hex: "#181817"))
+
+        let pill = HStack(spacing: 5) {
+            if isRefresh {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 10, weight: .bold))
+            } else if isToggle {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            Text(ctrl.title)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
+        }
+        .foregroundStyle(fgColor)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(bgColor, in: Capsule())
+        .overlay(
+            Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+        )
+
+        if let onWidgetAction, !actionId.isEmpty {
+            Button {
+                onWidgetAction(actionId, isToggle ? !isOn : nil)
+            } label: {
+                pill
+            }
+            .buttonStyle(.plain)
+        } else {
+            pill
+        }
+    }
+
+    @ViewBuilder
+    private func renderProgress(_ prog: WidgetProgressNode) -> some View {
+        let frac = max(0, min(1, prog.value / 100.0))
+        let pColor = prog.progressColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color(hex: "#D71921")
+        let tColor = prog.trackColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? Color.primary.opacity(0.16)
+        if prog.style == "linear" {
+            let h = CGFloat(prog.thickness ?? 6)
+            let w = CGFloat(prog.size?.width ?? 120)
+            ZStack(alignment: .leading) {
+                Capsule().fill(tColor)
+                Capsule().fill(pColor)
+                    .frame(width: max(h, w * CGFloat(frac)))
+            }
+            .frame(width: w, height: h)
+        } else {
+            let w = CGFloat(prog.size?.width ?? 40)
+            let h = CGFloat(prog.size?.height ?? 40)
+            let lw = CGFloat(prog.thickness ?? 4)
+            ZStack {
+                Circle()
+                    .stroke(tColor, lineWidth: lw)
+                Circle()
+                    .trim(from: 0, to: CGFloat(frac))
+                    .stroke(pColor, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                if !prog.children.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(prog.children.enumerated()), id: \.offset) { _, child in
+                            renderElement(child, inHorizontalStack: false)
+                        }
+                    }
+                }
+            }
+            .frame(width: w, height: h)
         }
     }
 
@@ -342,7 +447,14 @@ struct RenderedWidgetCard: View {
                 }
             }
 
-        if let url = stack.url, !url.isEmpty, let onTapURL {
+        if let actionId = stack.actionId, !actionId.isEmpty, let onWidgetAction {
+            Button {
+                onWidgetAction(actionId, nil)
+            } label: {
+                styled
+            }
+            .buttonStyle(.plain)
+        } else if let url = stack.url, !url.isEmpty, let onTapURL {
             Button {
                 onTapURL(url)
             } label: {
@@ -415,7 +527,7 @@ struct RenderedWidgetCard: View {
 struct WidgetLiveThumbnailView: View {
     let project: WidgetProject
     var family: WidgetFamily = .medium
-    var wallpaper: WidgetWallpaper = .indigo
+    var wallpaper: WidgetWallpaper = .minimal
     @Environment(\.colorScheme) private var colorScheme
     private let cache = WidgetThumbnailCache.shared
 
@@ -439,10 +551,10 @@ struct WidgetLiveThumbnailView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "square.grid.2x2")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(ScriptableStageView.isLightBackdrop(wallpaper) ? Color.black.opacity(0.45) : Color.white.opacity(0.6))
                     Text(family.shortLabel)
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(ScriptableStageView.isLightBackdrop(wallpaper) ? Color.black.opacity(0.35) : Color.white.opacity(0.45))
                 }
             }
         }
@@ -454,10 +566,10 @@ struct WidgetLiveThumbnailView: View {
 
     private func thumbnailScale(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .small: return 0.44
-        case .medium: return 0.34
-        case .large: return 0.24
-        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 0.56
+        case .small: return 0.56
+        case .medium: return 0.44
+        case .large: return 0.28
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 0.68
         }
     }
 }

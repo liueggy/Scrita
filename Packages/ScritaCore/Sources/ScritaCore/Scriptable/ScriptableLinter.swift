@@ -124,7 +124,46 @@ public enum ScriptableLinter {
             ))
         }
 
-        // 7. Multi-family adaptation
+        // 7. DrawContext memory safety check (~30MB iOS widget limit)
+        if code.contains("new DrawContext()") {
+            let sizePattern = #"new\s+Size\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\)"#
+            if let regex = try? NSRegularExpression(pattern: sizePattern) {
+                let ns = code as NSString
+                let matches = regex.matches(in: code, range: NSRange(location: 0, length: ns.length))
+                for m in matches where m.numberOfRanges >= 3 {
+                    let w = Double(ns.substring(with: m.range(at: 1))) ?? 0
+                    let h = Double(ns.substring(with: m.range(at: 2))) ?? 0
+                    if w > 600 || h > 600 {
+                        let lineNum = code[..<code.index(code.startIndex, offsetBy: m.range.location)].filter { $0 == "\n" }.count + 1
+                        results.append(ScriptableDiagnostic(
+                            id: "drawctx-oversize-\(lineNum)",
+                            severity: .warning,
+                            title: "DrawContext 画布过大 (\(Int(w))×\(Int(h)))",
+                            suggestion: "iOS 小组件内存上限约 30MB，建议将画布尺寸控制在 600pt 以内。",
+                            line: lineNum
+                        ))
+                        break
+                    }
+                }
+            }
+        }
+
+        // 8. iOS 17+ native interactive controls detection
+        let hasIOS17Interactive = code.contains(".addButton(") ||
+            code.contains(".addToggle(") ||
+            code.contains(".addRefreshButton(") ||
+            code.contains(".setAction(") ||
+            code.contains(".addProgress(")
+        if hasIOS17Interactive {
+            results.append(ScriptableDiagnostic(
+                id: "ios17-interactive",
+                severity: .pass,
+                title: "已启用 iOS 17+ 原生交互/进度控件",
+                suggestion: "兼容 Scriptable 新版原生按钮、开关、刷新与进度指示器。"
+            ))
+        }
+
+        // 9. Multi-family adaptation
         if code.contains("config.widgetFamily") {
             results.append(ScriptableDiagnostic(
                 id: "family-ok",
@@ -159,6 +198,36 @@ public enum ScriptableLinter {
         }
         """
         return ns.replacingCharacters(in: match.range, with: replacement)
+    }
+
+    /// Applies deterministic 0-token safety fixes: in-app preview branch, Retina DrawContext, and Script.complete().
+    public static func applyAllSafeFixes(code: String) -> String {
+        var result = ensureInAppPreviewWrapper(code: code)
+
+        if result.contains("new DrawContext()") && !result.contains("respectScreenScale") {
+            let pattern = #"^([ \t]*)(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*new\s+DrawContext\(\)\s*;?.*$"#
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) {
+                let ns = result as NSString
+                let matches = regex.matches(in: result, range: NSRange(location: 0, length: ns.length)).reversed()
+                var mutable = result
+                for m in matches where m.numberOfRanges >= 3 {
+                    let indent = ns.substring(with: m.range(at: 1))
+                    let varName = ns.substring(with: m.range(at: 2))
+                    let fullLine = ns.substring(with: m.range)
+                    let injected = "\(fullLine)\n\(indent)\(varName).respectScreenScale = true;"
+                    if let range = Range(m.range, in: mutable) {
+                        mutable.replaceSubrange(range, with: injected)
+                    }
+                }
+                result = mutable
+            }
+        }
+
+        if !result.contains("Script.complete") {
+            if !result.hasSuffix("\n") { result += "\n" }
+            result += "Script.complete();\n"
+        }
+        return result
     }
 }
 

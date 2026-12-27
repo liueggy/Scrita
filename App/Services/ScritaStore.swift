@@ -34,27 +34,32 @@ final class ScritaStore {
             }
         }
 
-        // Migration 2: Upgrade untouched v1 non-interactive starter templates to interactive gradient templates
+        // Migration 2 & 3: Upgrade untouched legacy starter templates (v1 non-interactive or v2 gradient) to flat Nothing × Paper templates
         for idx in savedProjects.indices {
             let p = savedProjects[idx]
             let isLikelyUntouched = p.versions.count <= 2 &&
                 !p.versions.contains(where: { $0.source == .manualEdit || $0.source == .aiFix }) &&
-                !p.code.contains("config.runsInWidget")
+                (!p.code.contains("config.runsInWidget") || p.code.contains("LinearGradient"))
             if isLikelyUntouched, let upgraded = WidgetTemplates.upgradedCode(forLegacyProjectNamed: p.name) {
                 savedProjects[idx].code = upgraded
-                if p.name == "考研倒数日" { savedProjects[idx].name = "流光倒数日" }
+                if p.name == "服务器监控环" { savedProjects[idx].name = "服务器监控" }
+                if p.name == "考研倒数日" || p.name == "流光倒数日" { savedProjects[idx].name = "倒数日" }
+                if p.name == "专注进度环" { savedProjects[idx].name = "专注计数" }
+                if p.name == "汇率与天气" { savedProjects[idx].name = "汇率" }
                 let nextV = savedProjects[idx].currentVersion + 1
                 savedProjects[idx].versions.insert(
-                    WidgetSnapshot(version: nextV, source: .template, note: "升级为渐变交互模板", code: upgraded),
+                    WidgetSnapshot(version: nextV, source: .template, note: "升级为纯色点阵模板", code: upgraded),
                     at: 0
                 )
                 didMutate = true
             }
         }
 
-        // Normalize legacy default prompt if empty
-        if savedSettings.systemPromptExtra.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        // Normalize legacy default prompt if empty or unchanged v2 gradient prompt
+        let trimmedPrompt = savedSettings.systemPromptExtra.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedPrompt.isEmpty || trimmedPrompt.hasPrefix("偏好多色对角渐变背景") {
             savedSettings.systemPromptExtra = AppSettings().systemPromptExtra
+            didMutate = true
         }
 
         self.settings = savedSettings

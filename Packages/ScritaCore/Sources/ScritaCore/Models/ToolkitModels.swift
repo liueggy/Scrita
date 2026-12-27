@@ -1,151 +1,91 @@
 import Foundation
 
-public struct GradientPreset: Identifiable, Equatable, Sendable {
+public struct ThemePreset: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
-    public let hexColors: [String]
-    public let locations: [Double]
-    public let startPoint: WidgetPointValue
-    public let endPoint: WidgetPointValue
-
-    public var jsSnippet: String {
-        Self.generateScriptableJS(hexColors: hexColors, locations: locations, start: startPoint, end: endPoint)
-    }
+    public let background: String
+    public let foreground: String
+    public let muted: String
+    public let line: String
+    public let accent: String
+    /// `true` for the system-adaptive default that keeps the kit's dynamic colors untouched.
+    public let isSystem: Bool
 
     public init(
-        id: String,
-        name: String,
-        hexColors: [String],
-        locations: [Double] = [0, 0.5, 1],
-        startPoint: WidgetPointValue = WidgetPointValue(x: 0, y: 0),
-        endPoint: WidgetPointValue = WidgetPointValue(x: 1, y: 1)
+        id: String, name: String, background: String, foreground: String,
+        muted: String, line: String, accent: String, isSystem: Bool = false
     ) {
         self.id = id
         self.name = name
-        self.hexColors = hexColors
-        self.locations = locations
-        self.startPoint = startPoint
-        self.endPoint = endPoint
+        self.background = background
+        self.foreground = foreground
+        self.muted = muted
+        self.line = line
+        self.accent = accent
+        self.isSystem = isSystem
     }
 
-    public static func generateScriptableJS(
-        hexColors: [String],
-        locations: [Double] = [],
-        start: WidgetPointValue = WidgetPointValue(x: 0, y: 0),
-        end: WidgetPointValue = WidgetPointValue(x: 1, y: 1),
-        targetVar: String = "w"
-    ) -> String {
-        let colorsExpr = hexColors.map { "new Color(\"\($0)\")" }.joined(separator: ", ")
-        let locs: [Double]
-        if locations.count == hexColors.count {
-            locs = locations
-        } else if hexColors.count <= 1 {
-            locs = [0]
-        } else {
-            locs = hexColors.indices.map { Double($0) / Double(hexColors.count - 1) }
-        }
-        let locExpr = locs.map { String(format: "%.2f", $0) }.joined(separator: ", ")
-        return """
-        const bg = new LinearGradient();
-        bg.colors = [\(colorsExpr)];
-        bg.locations = [\(locExpr)];
-        bg.startPoint = new Point(\(formatNum(start.x)), \(formatNum(start.y)));
-        bg.endPoint = new Point(\(formatNum(end.x)), \(formatNum(end.y)));
-        \(targetVar).backgroundGradient = bg;
+    /// JS block declaring the `T` theme tokens used by the Scrita kit.
+    public var jsSnippet: String {
+        Self.themeBlock(background: background, foreground: foreground, muted: muted, line: line, accent: accent)
+    }
+
+    public static func themeBlock(background: String, foreground: String, muted: String, line: String, accent: String) -> String {
+        """
+        const T = {
+          bg: new Color("\(background)"),
+          fg: new Color("\(foreground)"),
+          dim: new Color("\(muted)"),
+          line: new Color("\(line)"),
+          red: new Color("\(accent)")
+        };
         """
     }
 
-    public static func makeStarterWidgetCode(name: String, preset: GradientPreset) -> String {
-        let gradJS = preset.jsSnippet
-        return """
-        // Scrita · \(name)
-        const family = config.widgetFamily || "medium";
-        const isLock = family.startsWith("accessory");
-        const isSmall = family === "small";
-        const fm = FileManager.local();
-        const statePath = fm.joinPath(fm.documentsDirectory(), "scrita_custom_state.json");
-        let count = 1;
-        try {
-          if (fm.fileExists(statePath)) count = JSON.parse(fm.readString(statePath)).count || 1;
-        } catch (e) {}
-        const qp = args.queryParameters || {};
-        if (qp.action === "inc") {
-          count += 1;
-          try { fm.writeString(statePath, JSON.stringify({ count })); } catch (e) {}
-        }
-        if (!config.runsInWidget && !qp.action) {
-          const alert = new Alert();
-          alert.title = "\(name)";
-          alert.message = "当前计数：" + count;
-          alert.addAction("+1");
-          alert.addCancelAction("仅预览");
-          if ((await alert.presentSheet()) === 0) {
-            count += 1;
-            try { fm.writeString(statePath, JSON.stringify({ count })); } catch (e) {}
-          }
-        }
+    public static let system = ThemePreset(
+        id: "system", name: "跟随系统", background: "#F4F1EA", foreground: "#141414",
+        muted: "#9A958A", line: "#DDD8CC", accent: "#D71921", isSystem: true
+    )
 
-        const w = new ListWidget();
-        w.setPadding(isLock ? 6 : 16, isLock ? 8 : 16, isLock ? 6 : 16, isLock ? 8 : 16);
-        w.spacing = isLock ? 3 : 8;
-        if (!isLock) {
-        \(gradJS.split(separator: "\n").map { "  " + $0 }.joined(separator: "\n"))
-        }
-
-        const top = w.addStack();
-        top.centerAlignContent();
-        const t = top.addText("\(name)");
-        t.font = Font.semiboldSystemFont(isLock ? 11 : 13);
-        t.textColor = Color.white();
-        top.addSpacer();
-        if (!isLock) {
-          const badge = top.addStack();
-          badge.url = "scriptable:///run/" + encodeURIComponent(Script.name()) + "?action=inc";
-          badge.setPadding(3, 9, 3, 9);
-          badge.cornerRadius = 9;
-          badge.backgroundColor = new Color("#FFFFFF", 0.24);
-          const bt = badge.addText("+1");
-          bt.font = Font.semiboldMonospacedSystemFont(10);
-          bt.textColor = Color.white();
-        }
-
-        const num = w.addText(String(count));
-        num.font = Font.boldRoundedSystemFont(isLock ? 24 : (isSmall ? 34 : 42));
-        num.textColor = Color.white();
-
-        if (!isLock) {
-          const sub = w.addText("\(preset.name)渐变 · 点击右上角交互");
-          sub.font = Font.mediumSystemFont(11);
-          sub.textColor = new Color("#FFFFFF", 0.78);
-        }
-
-        if (config.runsInWidget) {
-          Script.setWidget(w);
-        } else {
-          if (isSmall) await w.presentSmall();
-          else if (family === "large") await w.presentLarge();
-          else await w.presentMedium();
-        }
-        Script.complete();
-        """
-    }
-
-    private static func formatNum(_ v: Double) -> String {
-        v == floor(v) ? String(Int(v)) : String(format: "%.1f", v)
-    }
-
-    public static let all: [GradientPreset] = [
-        GradientPreset(id: "aurora-indigo", name: "极光紫蓝", hexColors: ["#4C1D95", "#312E81", "#0F172A"]),
-        GradientPreset(id: "sunset-coral", name: "落日珊瑚", hexColors: ["#F97316", "#E11D48", "#581C87"]),
-        GradientPreset(id: "emerald-deep", name: "翡翠深海", hexColors: ["#059669", "#0D9488", "#0F172A"]),
-        GradientPreset(id: "neon-violet", name: "霓虹粉紫", hexColors: ["#EC4899", "#8B5CF6", "#1E3A8A"]),
-        GradientPreset(id: "sky-royal", name: "晴空暮蓝", hexColors: ["#0284C7", "#4F46E5", "#312E81"]),
-        GradientPreset(id: "amber-plum", name: "琥珀流金", hexColors: ["#F59E0B", "#EA580C", "#581C87"]),
-        GradientPreset(id: "rose-dusk", name: "玫瑰暮紫", hexColors: ["#F43F5E", "#A855F7", "#1E1B4B"]),
-        GradientPreset(id: "mint-cyan", name: "薄荷青柠", hexColors: ["#10B981", "#06B6D4", "#0C4A6E"]),
-        GradientPreset(id: "titanium", name: "钛金暗夜", hexColors: ["#334155", "#1E293B", "#090D16"]),
-        GradientPreset(id: "glacier", name: "极简冰川", hexColors: ["#E0F2FE", "#BAE6FD", "#6366F1"])
+    public static let all: [ThemePreset] = [
+        system,
+        ThemePreset(id: "nothing-dark", name: "Nothing 黑", background: "#000000", foreground: "#FFFFFF", muted: "#6E6E6A", line: "#2A2A2A", accent: "#D71921"),
+        ThemePreset(id: "nothing-light", name: "Nothing 白", background: "#F2F2F0", foreground: "#111111", muted: "#8C8C88", line: "#D9D9D5", accent: "#D71921"),
+        ThemePreset(id: "paper", name: "纸张", background: "#F7F4ED", foreground: "#1C1C1C", muted: "#9A958A", line: "#E2DDD0", accent: "#C2410C"),
+        ThemePreset(id: "charcoal", name: "炭灰", background: "#1C1C1C", foreground: "#F7F4ED", muted: "#8A867C", line: "#333333", accent: "#E8A33D"),
+        ThemePreset(id: "signal", name: "信号绿", background: "#0B0F0C", foreground: "#EAF2EA", muted: "#6B7A6E", line: "#1E2A21", accent: "#4ADE80"),
+        ThemePreset(id: "ink", name: "墨蓝", background: "#0A0F1E", foreground: "#E8ECF8", muted: "#6B7490", line: "#1B2338", accent: "#5B8CFF"),
+        ThemePreset(id: "sand", name: "沙色", background: "#E9E2D0", foreground: "#2B2A24", muted: "#8F8870", line: "#D6CDB4", accent: "#B45309")
     ]
+
+    public static func makeStarterWidgetCode(name: String, preset: ThemePreset) -> String {
+        let safe = name
+            .replacingOccurrences(of: "\\", with: "")
+            .replacingOccurrences(of: "\"", with: "'")
+            .replacingOccurrences(of: "\n", with: " ")
+        return WidgetTemplates.themedKit(preset) + """
+        // \(safe)
+        const st = load("scrita_custom.json", { n: 0 });
+        if (qp.action === "inc") st.n += 1;
+        if (!config.runsInWidget && !qp.action) {
+          const i = await menu("\(safe)", "当前 " + st.n, ["+1"]);
+          if (i === 0) st.n += 1;
+        }
+        save("scrita_custom.json", st);
+        const w = newWidget();
+        if (isLock) {
+          label(w, "\(safe)", 10, T.dim);
+          label(w, String(st.n), 16, T.fg);
+        } else {
+          header(w, "\(safe)", "+1", run + "?action=inc");
+          w.addSpacer();
+          big(w, st.n, isSmall ? 5 : 8, T.fg);
+          w.addSpacer();
+          label(w, "TAP HEADER TO ADD", 9, T.dim);
+        }
+        await show(w);
+        """
+    }
 }
 
 public struct SFSymbolCategory: Identifiable, Equatable, Sendable {
@@ -193,6 +133,12 @@ public enum SFSymbolCatalog {
             "info.circle.fill", "arrow.up.right", "arrow.down.right", "arrow.clockwise",
             "play.fill", "pause.fill", "stop.fill", "plus.circle.fill", "chevron.right",
             "chevron.up", "chevron.down", "ellipsis.circle.fill"
+        ]),
+        SFSymbolCategory(id: "dev", title: "开发与媒体", symbols: [
+            "terminal.fill", "chevron.left.forwardslash.chevron.right", "externaldrive.fill", "globe",
+            "link", "paperplane.fill", "qrcode", "waveform",
+            "curlybraces", "wrench.and.screwdriver.fill", "doc.text.fill", "folder.fill",
+            "magnifyingglass", "slider.vertical.3", "photo.fill", "antenna.radiowaves.left.and.right"
         ])
     ]
 
@@ -224,50 +170,70 @@ public struct CodeSnippet: Identifiable, Equatable, Sendable {
 
     public static let all: [CodeSnippet] = [
         CodeSnippet(
-            id: "gradient",
-            title: "三色对角渐变背景",
-            symbolName: "paintpalette",
-            code: GradientPreset.all[0].jsSnippet
+            id: "kit",
+            title: "Scrita kit（主题 + 点阵 + 工具函数）",
+            symbolName: "shippingbox",
+            code: WidgetTemplates.kit
         ),
         CodeSnippet(
-            id: "glass-card",
-            title: "半透明子卡片",
-            symbolName: "rectangle.roundedtop",
+            id: "dot-text",
+            title: "点阵大数字",
+            symbolName: "circle.grid.3x3.fill",
             code: """
-            const card = w.addStack();
-            card.layoutVertically();
-            card.spacing = 4;
-            card.setPadding(10, 12, 10, 12);
-            card.cornerRadius = 12;
-            card.backgroundColor = new Color("#FFFFFF", 0.14);
-            const cardTitle = card.addText("卡片标题");
-            cardTitle.font = Font.semiboldSystemFont(12);
-            cardTitle.textColor = Color.white();
+            // 需要 kit
+            big(w, "42%", 6, T.fg);
             """
         ),
         CodeSnippet(
-            id: "ring-gauge",
-            title: "DrawContext 高清圆环",
-            symbolName: "circle.dashed",
+            id: "dot-bar",
+            title: "点阵进度条行",
+            symbolName: "ellipsis",
             code: """
-            const size = 84, lw = 8, r = (size - lw) / 2 - 2, cx = size / 2, cy = size / 2;
-            const ctx = new DrawContext();
-            ctx.size = new Size(size, size);
-            ctx.opaque = false;
-            ctx.respectScreenScale = true;
-            ctx.setStrokeColor(new Color("#FFFFFF", 0.2));
-            ctx.setLineWidth(lw);
-            const bgPath = new Path();
-            bgPath.addEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
-            ctx.addPath(bgPath);
-            ctx.strokePath();
-            ctx.setStrokeColor(new Color("#38BDF8"));
-            const fgPath = new Path();
-            fgPath.addArc(new Point(cx, cy), r, -Math.PI / 2, Math.PI * 0.9, false);
-            ctx.addPath(fgPath);
-            ctx.strokePath();
-            const ringImg = w.addImage(ctx.getImage());
-            ringImg.imageSize = new Size(size, size);
+            // 需要 kit
+            meter(w, "CPU", 0.42, 18, 9);
+            """
+        ),
+        CodeSnippet(
+            id: "header",
+            title: "标题行（点击跳转）",
+            symbolName: "rectangle.topthird.inset.filled",
+            code: """
+            // 需要 kit
+            header(w, "TITLE", "LIVE", run + "?action=next");
+            """
+        ),
+        CodeSnippet(
+            id: "dot-ring",
+            title: "点阵环形进度",
+            symbolName: "circle.dotted",
+            code: """
+            function ring(v, size, n, d) {
+              const c = canvas(size, size);
+              const k = Math.round(Math.min(1, v) * n), r = size / 2 - d;
+              for (let i = 0; i < n; i++) {
+                const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+                c.setFillColor(i < k ? T.red : T.line);
+                c.fillEllipse(new Rect(size / 2 + Math.cos(a) * r - d / 2, size / 2 + Math.sin(a) * r - d / 2, d, d));
+              }
+              return c.getImage();
+            }
+            """
+        ),
+        CodeSnippet(
+            id: "sparkline",
+            title: "迷你柱状趋势",
+            symbolName: "chart.bar.fill",
+            code: """
+            function spark(values, W, H) {
+              const c = canvas(W, H);
+              const lo = Math.min(...values), hi = Math.max(...values), bw = W / values.length;
+              values.forEach((v, i) => {
+                const h = 6 + ((v - lo) / (hi - lo || 1)) * (H - 6);
+                c.setFillColor(i === values.length - 1 ? T.red : T.line);
+                c.fillRect(new Rect(i * bw + 2, H - h, bw - 4, h));
+              });
+              return c.getImage();
+            }
             """
         ),
         CodeSnippet(
@@ -276,13 +242,13 @@ public struct CodeSnippet: Identifiable, Equatable, Sendable {
             symbolName: "hand.tap",
             code: """
             const btn = w.addStack();
-            btn.url = "scriptable:///run/" + encodeURIComponent(Script.name()) + "?action=toggle";
-            btn.setPadding(5, 11, 5, 11);
-            btn.cornerRadius = 10;
-            btn.backgroundColor = new Color("#FFFFFF", 0.22);
-            const label = btn.addText("切换状态 ›");
-            label.font = Font.semiboldSystemFont(11);
-            label.textColor = Color.white();
+            btn.url = run + "?action=toggle";
+            btn.setPadding(4, 10, 4, 10);
+            btn.cornerRadius = 8;
+            btn.backgroundColor = T.red;
+            const bt = btn.addText("TOGGLE");
+            bt.font = Font.boldMonospacedSystemFont(10);
+            bt.textColor = Color.white();
             """
         ),
         CodeSnippet(
@@ -290,12 +256,13 @@ public struct CodeSnippet: Identifiable, Equatable, Sendable {
             title: "JSON 请求 + 离线回退",
             symbolName: "network",
             code: """
-            let value = "离线示例";
+            let value = "offline", live = false;
             try {
               const req = new Request("https://api.example.com/status");
               req.timeoutInterval = 5;
               const data = await req.loadJSON();
               value = String(data.status ?? value);
+              live = true;
             } catch (e) {
               console.warn("fallback: " + e.message);
             }
@@ -303,54 +270,194 @@ public struct CodeSnippet: Identifiable, Equatable, Sendable {
         ),
         CodeSnippet(
             id: "persist-state",
-            title: "FileManager 状态持久化",
+            title: "状态持久化",
             symbolName: "internaldrive",
             code: """
-            const fm = FileManager.local();
-            const statePath = fm.joinPath(fm.documentsDirectory(), "scrita_state.json");
-            let state = { count: 0 };
-            try {
-              if (fm.fileExists(statePath)) state = JSON.parse(fm.readString(statePath));
-            } catch (e) {}
-            function saveState(next) {
-              try { fm.writeString(statePath, JSON.stringify(next)); } catch (e) {}
-            }
+            // 需要 kit
+            const st = load("scrita_state.json", { count: 0 });
+            if (qp.action === "inc") st.count += 1;
+            save("scrita_state.json", st);
             """
         ),
         CodeSnippet(
             id: "alert-menu",
-            title: "Scriptable 应用内菜单",
+            title: "应用内菜单",
             symbolName: "list.bullet.rectangle",
             code: """
+            // 需要 kit
             if (!config.runsInWidget) {
-              const alert = new Alert();
-              alert.title = Script.name();
-              alert.message = "请选择操作";
-              alert.addAction("刷新数据");
-              alert.addCancelAction("仅预览组件");
-              const idx = await alert.presentSheet();
-              if (idx === 0) console.log("刷新触发");
+              const i = await menu(Script.name(), "请选择操作", ["刷新数据"]);
+              if (i === 0) console.log("refresh");
             }
             """
         ),
         CodeSnippet(
             id: "family-branch",
-            title: "多尺寸自适应分支",
+            title: "多尺寸自适应",
             symbolName: "rectangle.3.group",
             code: """
-            const family = config.widgetFamily || "medium";
-            const isSmall = family === "small";
-            const isLarge = family === "large";
-            const isLock = family.startsWith("accessory");
-            if (config.runsInWidget) {
-              Script.setWidget(w);
+            // kit 已提供 fam / isSmall / isLock / show(w)
+            if (isLock) {
+              label(w, "TITLE", 10, T.dim);
+            } else if (isSmall) {
+              big(w, "42", 5, T.fg);
             } else {
-              if (isSmall) await w.presentSmall();
-              else if (isLarge) await w.presentLarge();
-              else await w.presentMedium();
+              big(w, "42", 8, T.fg);
             }
-            Script.complete();
+            await show(w);
             """
+        )
+    ]
+}
+
+public struct VectorIconItem: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let category: String
+    public let commands: String
+
+    public init(id: String, name: String, category: String, commands: String) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.commands = commands
+    }
+}
+
+/// 20 geometric 24×24 icons (Lucide / MIT inspired) rendered offline via Scriptable DrawContext + Path.
+public enum VectorIconCatalog {
+    public static let all: [VectorIconItem] = [
+        VectorIconItem(id: "zap", name: "zap", category: "系统", commands: "p.addLines([pt(13,2),pt(4,14),pt(11,14),pt(10,22),pt(20,10),pt(13,10)]);p.closeSubpath();"),
+        VectorIconItem(id: "sun", name: "sun", category: "天气", commands: "p.addEllipse(rc(8,8,8,8));[[12,2,12,5],[12,19,12,22],[2,12,5,12],[19,12,22,12],[5,5,7,7],[17,17,19,19],[5,19,7,17],[17,7,19,5]].forEach(l=>{p.move(pt(l[0],l[1]));p.addLine(pt(l[2],l[3]));});"),
+        VectorIconItem(id: "moon", name: "moon", category: "天气", commands: "p.addArc(pt(12,12),8,0.4,5.4,false);p.addQuadCurve(pt(19.3,15.1),pt(11,11));"),
+        VectorIconItem(id: "clock", name: "clock", category: "时间", commands: "p.addEllipse(rc(3,3,18,18));p.move(pt(12,7));p.addLine(pt(12,12));p.addLine(pt(16,14));"),
+        VectorIconItem(id: "check-circle", name: "check-circle", category: "状态", commands: "p.addEllipse(rc(3,3,18,18));p.move(pt(8,12.5));p.addLine(pt(11,15.5));p.addLine(pt(16.5,9.5));"),
+        VectorIconItem(id: "plus", name: "plus", category: "操作", commands: "p.move(pt(12,5));p.addLine(pt(12,19));p.move(pt(5,12));p.addLine(pt(19,12));"),
+        VectorIconItem(id: "minus", name: "minus", category: "操作", commands: "p.move(pt(5,12));p.addLine(pt(19,12));"),
+        VectorIconItem(id: "arrow-up-right", name: "arrow-up-right", category: "箭头", commands: "p.move(pt(7,17));p.addLine(pt(17,7));p.move(pt(8,7));p.addLine(pt(17,7));p.addLine(pt(17,16));"),
+        VectorIconItem(id: "refresh", name: "refresh", category: "操作", commands: "p.addArc(pt(12,12),8,-0.8,4.6,false);p.move(pt(18,4));p.addLine(pt(18,9));p.addLine(pt(13,9));"),
+        VectorIconItem(id: "calendar", name: "calendar", category: "时间", commands: "p.addRoundedRect(rc(3,5,18,16),2,2);p.move(pt(3,10));p.addLine(pt(21,10));p.move(pt(8,3));p.addLine(pt(8,7));p.move(pt(16,3));p.addLine(pt(16,7));"),
+        VectorIconItem(id: "activity", name: "activity", category: "图表", commands: "p.addLines([pt(2,12),pt(6,12),pt(9,4),pt(14,20),pt(17,12),pt(22,12)]);"),
+        VectorIconItem(id: "bar-chart", name: "bar-chart", category: "图表", commands: "p.move(pt(6,20));p.addLine(pt(6,14));p.move(pt(12,20));p.addLine(pt(12,6));p.move(pt(18,20));p.addLine(pt(18,10));"),
+        VectorIconItem(id: "battery", name: "battery", category: "系统", commands: "p.addRoundedRect(rc(2,7,17,10),2,2);p.move(pt(21,10));p.addLine(pt(21,14));p.addRect(rc(5,10,9,4));"),
+        VectorIconItem(id: "terminal", name: "terminal", category: "开发", commands: "p.move(pt(4,17));p.addLine(pt(10,11));p.addLine(pt(4,5));p.move(pt(12,19));p.addLine(pt(20,19));"),
+        VectorIconItem(id: "code", name: "code", category: "开发", commands: "p.move(pt(16,18));p.addLine(pt(22,12));p.addLine(pt(16,6));p.move(pt(8,6));p.addLine(pt(2,12));p.addLine(pt(8,18));"),
+        VectorIconItem(id: "layers", name: "layers", category: "界面", commands: "p.addLines([pt(12,3),pt(21,8),pt(12,13),pt(3,8)]);p.closeSubpath();p.move(pt(3,13));p.addLine(pt(12,18));p.addLine(pt(21,13));p.move(pt(3,17));p.addLine(pt(12,22));p.addLine(pt(21,17));"),
+        VectorIconItem(id: "bell", name: "bell", category: "状态", commands: "p.move(pt(6,17));p.addLine(pt(18,17));p.addLine(pt(16,10));p.addQuadCurve(pt(8,10),pt(12,3));p.addLine(pt(6,17));p.move(pt(10,20));p.addLine(pt(14,20));"),
+        VectorIconItem(id: "bookmark", name: "bookmark", category: "界面", commands: "p.addLines([pt(6,3),pt(18,3),pt(18,21),pt(12,16),pt(6,21)]);p.closeSubpath();"),
+        VectorIconItem(id: "target", name: "target", category: "状态", commands: "p.addEllipse(rc(3,3,18,18));p.addEllipse(rc(8,8,8,8));p.move(pt(12,11.5));p.addLine(pt(12,12.5));"),
+        VectorIconItem(id: "flame", name: "flame", category: "天气", commands: "p.move(pt(12,3));p.addQuadCurve(pt(18,13),pt(18,7));p.addQuadCurve(pt(12,21),pt(18,19));p.addQuadCurve(pt(6,13),pt(6,19));p.addQuadCurve(pt(12,3),pt(6,7));")
+    ]
+
+    public static func jsSnippet(for icon: VectorIconItem, size: Int = 24, strokeWidth: Double = 2.0, hexColor: String = "#141414") -> String {
+        """
+        function icon_\(icon.id.replacingOccurrences(of: "-", with: "_"))(sz = \(size), color = new Color("\(hexColor)")) {
+          const s = sz / 24;
+          const pt = (x, y) => new Point(x * s, y * s);
+          const rc = (x, y, w, h) => new Rect(x * s, y * s, w * s, h * s);
+          const c = new DrawContext();
+          c.size = new Size(sz, sz); c.opaque = false; c.respectScreenScale = true;
+          c.setStrokeColor(color); c.setLineWidth(\(String(format: "%.1f", strokeWidth)) * s);
+          const p = new Path();
+          \(icon.commands)
+          c.addPath(p); c.strokePath();
+          return c.getImage();
+        }
+        """
+    }
+}
+
+public struct OpenSourceReference: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let license: String
+    public let category: String
+    public let summary: String
+    public let url: String
+    public let scriptableNote: String
+
+    public init(id: String, name: String, license: String, category: String, summary: String, url: String, scriptableNote: String) {
+        self.id = id
+        self.name = name
+        self.license = license
+        self.category = category
+        self.summary = summary
+        self.url = url
+        self.scriptableNote = scriptableNote
+    }
+
+    public static let all: [OpenSourceReference] = [
+        OpenSourceReference(
+            id: "sf-symbols",
+            name: "SF Symbols",
+            license: "Apple Native",
+            category: "图标",
+            summary: "iOS 原生 6000+ 矢量符号，支持字重与染色。",
+            url: "https://developer.apple.com/sf-symbols/",
+            scriptableNote: "离线直用：SFSymbol.named(\"name\").image"
+        ),
+        OpenSourceReference(
+            id: "lucide",
+            name: "Lucide Icons",
+            license: "ISC",
+            category: "图标",
+            summary: "1500+ 极简 24×24 几何线条图标，适合 Nothing / Lovable 风。",
+            url: "https://lucide.dev/",
+            scriptableNote: "工具箱「图标 → 矢量」已内置 20 个离线 Path 图标"
+        ),
+        OpenSourceReference(
+            id: "phosphor",
+            name: "Phosphor Icons",
+            license: "MIT",
+            category: "图标",
+            summary: "1200+ 灵活图标家族，提供 Thin / Regular / Bold / Fill / Duotone。",
+            url: "https://phosphoricons.com/",
+            scriptableNote: "可转 DrawContext Path 或通过 Request 缓存 SVG/PNG"
+        ),
+        OpenSourceReference(
+            id: "tabler",
+            name: "Tabler Icons",
+            license: "MIT",
+            category: "图标",
+            summary: "5500+ 可调描边宽度的开源 SVG 图标库。",
+            url: "https://tabler.io/icons",
+            scriptableNote: "与 Lucide 同网格，适合补充仪表盘图标"
+        ),
+        OpenSourceReference(
+            id: "simple-icons",
+            name: "Simple Icons",
+            license: "CC0",
+            category: "品牌",
+            summary: "3200+ 常见服务与开发工具官方单色 Brand Logo。",
+            url: "https://simpleicons.org/",
+            scriptableNote: "适合 GitHub / Notion / Spotify 等组件徽标"
+        ),
+        OpenSourceReference(
+            id: "scriptable-docs",
+            name: "Scriptable Official Docs",
+            license: "Official",
+            category: "文档",
+            summary: "官方 API 参考，含 iOS 17+ addButton / addToggle / addProgress。",
+            url: "https://scriptable.app/docs/reference/listwidget/",
+            scriptableNote: "Scrita 已同步支持原生按钮、开关、进度与 stack.setAction"
+        ),
+        OpenSourceReference(
+            id: "awesome-scriptable",
+            name: "awesome-scriptable",
+            license: "MIT",
+            category: "参考",
+            summary: "GitHub 精选 Scriptable 小组件与自动化脚本合集。",
+            url: "https://github.com/dersvenhesse/awesome-scriptable",
+            scriptableNote: "覆盖日历、天气、财务、开发、效率等分类"
+        ),
+        OpenSourceReference(
+            id: "scriptable-ios-widgets",
+            name: "Scriptable-IOSWidgets",
+            license: "MIT",
+            category: "参考",
+            summary: "单主题色、深浅自适应、锁屏适配与 Keychain 安全存储范式。",
+            url: "https://github.com/rushhiii/Scriptable-IOSWidgets",
+            scriptableNote: "离线优先：断网时展示上次成功缓存"
         )
     ]
 }
@@ -375,70 +482,77 @@ public struct ScriptableAPIDocItem: Identifiable, Equatable, Sendable {
             id: "listwidget",
             name: "ListWidget",
             signature: "new ListWidget()",
-            summary: "小组件根容器，支持 backgroundGradient、backgroundColor、backgroundImage、setPadding、spacing、url 与 presentSmall/Medium/Large()。",
-            example: "const w = new ListWidget();\nw.setPadding(14, 14, 14, 14);\nw.addText(\"Hello\");"
+            summary: "小组件根容器，支持 backgroundColor、refreshAfterDate、setPadding、spacing、url 与 present*。",
+            example: "const w = new ListWidget();\nw.backgroundColor = Color.dynamic(new Color(\"#F4F1EA\"), new Color(\"#0B0B0B\"));\nw.refreshAfterDate = new Date(Date.now() + 900000);"
+        ),
+        ScriptableAPIDocItem(
+            id: "interactive-controls",
+            name: "iOS 17+ 交互控件",
+            signature: "addButton / addToggle / addProgress / setAction",
+            summary: "Scriptable 新版原生交互按钮、开关、刷新按钮、进度条/环；通过 args.widgetAction 读取触发。",
+            example: "w.addProgress(72, { style: \"linear\", progressColor: new Color(\"#D71921\") });\nw.addButton(\"+1\", { id: \"inc\" });\nw.addRefreshButton(\"刷新\");"
         ),
         ScriptableAPIDocItem(
             id: "widgetstack",
             name: "WidgetStack",
             signature: "parent.addStack()",
-            summary: "水平或垂直布局容器，支持 layoutVertically()、cornerRadius、backgroundColor、borderColor、borderWidth 及独立点击 url。",
-            example: "const s = w.addStack();\ns.layoutVertically();\ns.spacing = 6;\ns.cornerRadius = 12;"
+            summary: "水平/垂直容器，支持 layoutVertically()、cornerRadius、borderWidth、url 与 setAction(title, {id})。",
+            example: "const s = w.addStack();\ns.layoutVertically();\ns.spacing = 6;\ns.setAction(\"切换\", { id: \"next\" });"
         ),
         ScriptableAPIDocItem(
-            id: "lineargradient",
-            name: "LinearGradient",
-            signature: "new LinearGradient()",
-            summary: "原生线性渐变，配合 colors、locations、startPoint(0,0) 与 endPoint(1,1) 绘制柔和斜向渐变背景。",
-            example: GradientPreset.all[1].jsSnippet
+            id: "color-dynamic",
+            name: "Color.dynamic",
+            signature: "Color.dynamic(light, dark)",
+            summary: "纯色深浅模式自适应，符合 Nothing / Lovable 高对比极简规范。",
+            example: "const bg = Color.dynamic(new Color(\"#F7F4ED\"), new Color(\"#0D0D0C\"));\nconst fg = Color.dynamic(new Color(\"#181817\"), new Color(\"#F5F3EE\"));"
         ),
         ScriptableAPIDocItem(
             id: "drawcontext",
             name: "DrawContext",
             signature: "new DrawContext()",
-            summary: "位图画布，务必设置 ctx.respectScreenScale = true 保持真机 Retina 清晰度；支持 Path、fill/stroke 与 drawTextInRect。",
-            example: "const ctx = new DrawContext();\nctx.size = new Size(100, 100);\nctx.opaque = false;\nctx.respectScreenScale = true;"
-        ),
-        ScriptableAPIDocItem(
-            id: "path",
-            name: "Path",
-            signature: "new Path()",
-            summary: "矢量路径对象，支持 move、addLine、addLines、addEllipse、addRoundedRect、addArc、addQuadCurve 与 closeSubpath。",
-            example: "const p = new Path();\np.addRoundedRect(new Rect(0, 0, 120, 12), 6, 6);\nctx.addPath(p);\nctx.fillPath();"
-        ),
-        ScriptableAPIDocItem(
-            id: "request",
-            name: "Request",
-            signature: "new Request(url)",
-            summary: "异步网络请求对象，支持 loadJSON()、loadString()、loadImage()、headers 与 timeoutInterval；建议包裹 try/catch。",
-            example: "const req = new Request(\"https://api.example.com\");\nreq.timeoutInterval = 5;\nconst json = await req.loadJSON();"
+            summary: "位图画布，务必设置 respectScreenScale = true，尺寸建议 ≤ 600pt。",
+            example: "const ctx = new DrawContext();\nctx.size = new Size(120, 120);\nctx.opaque = false;\nctx.respectScreenScale = true;"
         ),
         ScriptableAPIDocItem(
             id: "sfsymbol",
             name: "SFSymbol",
             signature: "SFSymbol.named(name)",
-            summary: "加载 iOS 系统 SF Symbols 矢量图标，可结合 imageSize 与 tintColor 自定义大小与颜色。",
-            example: SFSymbolCatalog.jsSnippet(for: "sparkles", size: 20, hexColor: "#FDE047")
+            summary: "零网络调用 iOS 系统矢量图标，支持 imageSize 与 tintColor。",
+            example: SFSymbolCatalog.jsSnippet(for: "bolt.fill", size: 18, hexColor: "#D71921")
+        ),
+        ScriptableAPIDocItem(
+            id: "calendar-reminder",
+            name: "CalendarEvent & Reminder",
+            signature: "await CalendarEvent.today()",
+            summary: "读取系统今日日程与未完成提醒事项；Scrita 预览提供本地示例数据。",
+            example: "const events = await CalendarEvent.today();\nconst todos = await Reminder.allIncomplete();\nconsole.log(events.length, todos.length);"
+        ),
+        ScriptableAPIDocItem(
+            id: "request",
+            name: "Request",
+            signature: "new Request(url)",
+            summary: "异步 HTTP 请求，建议设置 timeoutInterval 并用 try/catch + 本地缓存兜底。",
+            example: "const req = new Request(\"https://api.example.com\");\nreq.timeoutInterval = 6;\nconst json = await req.loadJSON();"
         ),
         ScriptableAPIDocItem(
             id: "filemanager",
             name: "FileManager",
             signature: "FileManager.local()",
-            summary: "读写沙盒本地文件，推荐与 args.queryParameters 搭配持久化交互式组件状态。",
-            example: "const fm = FileManager.local();\nconst p = fm.joinPath(fm.documentsDirectory(), \"data.json\");\nfm.writeString(p, JSON.stringify({ ok: true }));"
+            summary: "读写沙盒本地文件，支持 listContents 与离线缓存。",
+            example: "const fm = FileManager.local();\nconst p = fm.joinPath(fm.documentsDirectory(), \"state.json\");\nfm.writeString(p, JSON.stringify({ n: 1 }));"
         ),
         ScriptableAPIDocItem(
-            id: "device",
-            name: "Device",
-            signature: "Device.batteryLevel()",
-            summary: "获取系统版本、屏幕尺寸、深浅色外观、电量与充电状态等只读信息。",
-            example: "const pct = Math.round(Device.batteryLevel() * 100);\nconst dark = Device.isUsingDarkAppearance();"
+            id: "keychain",
+            name: "Keychain",
+            signature: "Keychain.get(key)",
+            summary: "安全保存 API Token，避免将密钥硬编码在脚本中。",
+            example: "if (!Keychain.contains(\"token\")) Keychain.set(\"token\", \"\");\nconst token = Keychain.get(\"token\");"
         ),
         ScriptableAPIDocItem(
             id: "alert-params",
             name: "Alert & args.queryParameters",
             signature: "new Alert() / args.queryParameters",
-            summary: "在 Scriptable 内直接点击 ▶ 运行时弹出交互菜单；在桌面点击按钮时通过 queryParameters 接收参数。",
+            summary: "Scriptable 内点 ▶ 弹出菜单，桌面点击通过 widgetAction 或 queryParameters 交互。",
             example: "const qp = args.queryParameters || {};\nif (!config.runsInWidget && !qp.action) {\n  const a = new Alert();\n  a.addAction(\"确定\");\n  await a.presentSheet();\n}"
         )
     ]
@@ -469,5 +583,48 @@ public enum RequestCodeGenerator {
         lines.append("  console.warn(\"请求失败，启用离线数据: \" + e.message);")
         lines.append("}")
         return lines.joined(separator: "\n")
+    }
+
+    /// Generates a compact JSON schema summary (~50-80 tokens) for AI prompts instead of pasting huge raw JSON.
+    public static func compactSchemaSummary(from rawBody: String, maxChars: Int = 360) -> String {
+        guard let data = rawBody.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) else {
+            return String(rawBody.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxChars))
+        }
+        let summary = describe(obj, depth: 0)
+        return summary.count <= maxChars ? summary : String(summary.prefix(maxChars)) + "…"
+    }
+
+    private static func describe(_ value: Any, depth: Int) -> String {
+        if value is NSNull { return "null" }
+        #if canImport(Darwin)
+        if let num = value as? NSNumber {
+            if CFGetTypeID(num) == CFBooleanGetTypeID() { return "Bool" }
+            return "Number"
+        }
+        if value is Bool { return "Bool" }
+        #else
+        if value is Bool { return "Bool" }
+        if let num = value as? NSNumber {
+            if num === NSNumber(value: true) || num === NSNumber(value: false) || String(cString: num.objCType) == "c" {
+                return "Bool"
+            }
+            return "Number"
+        }
+        if value is Int || value is Double || value is Float { return "Number" }
+        #endif
+        if value is String { return "String" }
+        if depth >= 3 { return "…" }
+        if let dict = value as? [String: Any] {
+            let keys = dict.keys.sorted().prefix(8)
+            let parts = keys.map { "\($0): \(describe(dict[$0]!, depth: depth + 1))" }
+            let more = dict.count > 8 ? ", …+\(dict.count - 8)" : ""
+            return "{ \(parts.joined(separator: ", "))\(more) }"
+        }
+        if let arr = value as? [Any] {
+            guard let first = arr.first else { return "[]" }
+            return "[\(describe(first, depth: depth + 1))]"
+        }
+        return String(describing: type(of: value))
     }
 }

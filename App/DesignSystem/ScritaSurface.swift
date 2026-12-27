@@ -1,5 +1,32 @@
 import SwiftUI
 
+/// Nothing × Lovable Editorial palette: warm paper light mode, matte ink dark mode, zero gradients.
+enum ScritaTheme {
+    static func canvasBackground(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#0D0D0C") : Color(hex: "#F7F4ED")
+    }
+
+    static func cardBackground(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#171715") : Color(hex: "#FFFFFF")
+    }
+
+    static func subtleFill(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#232320") : Color(hex: "#EFECE3")
+    }
+
+    static func border(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#2C2C28") : Color(hex: "#E4DFD2")
+    }
+
+    static func inkPrimary(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#F5F3EE") : Color(hex: "#181817")
+    }
+
+    static func inkOnPrimary(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#141413") : Color(hex: "#FFFFFF")
+    }
+}
+
 /// Adaptive surface helpers strictly driven by OS version (`#available(iOS 26.0, *)`).
 /// Uses Apple's official Liquid Glass APIs on iOS 26+ and clean solid cards on iOS 17–18.
 struct ScritaGlassContainer<Content: View>: View {
@@ -23,9 +50,12 @@ struct ScritaGlassContainer<Content: View>: View {
 }
 
 struct ScritaControlSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     var cornerRadius: CGFloat
     var isCapsule: Bool
     var interactive: Bool
+
+    private var isDark: Bool { colorScheme == .dark }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -37,14 +67,70 @@ struct ScritaControlSurfaceModifier: ViewModifier {
         } else {
             if isCapsule {
                 content
-                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
+                    .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                    .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
             } else {
                 content
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5))
+                    .background(ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
             }
         }
+    }
+}
+
+struct ScritaCardSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var cornerRadius: CGFloat
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    func body(content: Content) -> some View {
+        content
+            .background(ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+            )
+    }
+}
+
+struct ScritaChipSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var active: Bool
+    var height: CGFloat
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    func body(content: Content) -> some View {
+        content
+            .font(.caption.weight(.medium))
+            .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
+            .padding(.horizontal, 12)
+            .frame(height: height, alignment: .center)
+            .background(
+                active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.cardBackground(isDark: isDark),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(active ? Color.clear : ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+            )
+    }
+}
+
+struct ScritaIconCircleModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var size: CGFloat
+    var active: Bool
+    var accent: Color
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+            .frame(width: size, height: size, alignment: .center)
+            .background(active ? accent.opacity(0.14) : ScritaTheme.subtleFill(isDark: isDark), in: Circle())
     }
 }
 
@@ -92,12 +178,15 @@ extension View {
     }
 
     func scritaCardSurface(cornerRadius: CGFloat = 16) -> some View {
-        self
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color(.separator).opacity(0.65), lineWidth: 0.5)
-            )
+        modifier(ScritaCardSurfaceModifier(cornerRadius: cornerRadius))
+    }
+
+    func scritaChipSurface(active: Bool, height: CGFloat = 30) -> some View {
+        modifier(ScritaChipSurfaceModifier(active: active, height: height))
+    }
+
+    func scritaIconCircle(size: CGFloat = 30, active: Bool = false, accent: Color) -> some View {
+        modifier(ScritaIconCircleModifier(size: size, active: active, accent: accent))
     }
 }
 

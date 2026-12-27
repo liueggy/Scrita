@@ -10,7 +10,8 @@ struct TemplatesView: View {
     @State private var previewTemplate: WidgetProject?
 
     private let categories = ["全部", "图表", "桌面", "锁屏", "数据", "工具"]
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
 
     private var filteredTemplates: [WidgetProject] {
         let all = WidgetTemplates.allTemplates
@@ -30,14 +31,7 @@ struct TemplatesView: View {
                                     selectedCategory = category
                                 } label: {
                                     Text(category)
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .foregroundStyle(selectedCategory == category ? .white : .primary)
-                                        .background(
-                                            selectedCategory == category ? AnyShapeStyle(accent) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                            in: Capsule()
-                                        )
+                                        .scritaChipSurface(active: selectedCategory == category, height: 30)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -54,9 +48,9 @@ struct TemplatesView: View {
                                     WidgetLiveThumbnailView(
                                         project: template,
                                         family: template.preferredFamily == .large ? .medium : template.preferredFamily,
-                                        wallpaper: wallpaper(for: template.category)
+                                        wallpaper: .minimal
                                     )
-                                    .frame(height: 112)
+                                    .frame(height: 128)
                                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
@@ -65,28 +59,42 @@ struct TemplatesView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(template.name)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                            .lineLimit(1)
                                         Text("\(template.category) · \(template.supportedFamilies.map(\.shortLabel).joined(separator: " "))")
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
+                                            .lineLimit(1)
                                     }
-                                    Spacer()
+                                    Spacer(minLength: 8)
 
-                                    Button("预览") {
-                                        previewTemplate = template
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .scritaSecondaryButton()
-                                    .controlSize(.small)
+                                    HStack(spacing: 8) {
+                                        Button {
+                                            previewTemplate = template
+                                        } label: {
+                                            Text("预览")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                                .padding(.horizontal, 14)
+                                                .frame(minHeight: 30, alignment: .center)
+                                                .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
 
-                                    Button("使用") {
-                                        let cloned = store.cloneTemplate(template)
-                                        ScritaHaptics.success(enabled: store.settings.enableHaptics)
-                                        navigationPath.append(cloned.id)
+                                        Button {
+                                            let cloned = store.cloneTemplate(template)
+                                            ScritaHaptics.success(enabled: store.settings.enableHaptics)
+                                            navigationPath.append(cloned.id)
+                                        } label: {
+                                            Text("使用")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 14)
+                                                .frame(minHeight: 30, alignment: .center)
+                                                .background(accent, in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                    .font(.caption.weight(.semibold))
-                                    .scritaPrimaryButton(tint: accent)
-                                    .controlSize(.small)
                                 }
                                 .padding(.horizontal, 4)
                             }
@@ -98,7 +106,7 @@ struct TemplatesView: View {
                 }
                 .padding(.vertical, 12)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("模板")
             .navigationDestination(for: UUID.self) { id in
                 StudioView(projectId: id)
@@ -113,16 +121,6 @@ struct TemplatesView: View {
             }
         }
     }
-
-    private func wallpaper(for category: String) -> WidgetWallpaper {
-        switch category {
-        case "图表": return .indigo
-        case "锁屏": return .aurora
-        case "数据": return .ocean
-        case "工具": return .obsidian
-        default: return .sunset
-        }
-    }
 }
 
 private struct TemplatePreviewSheet: View {
@@ -134,12 +132,12 @@ private struct TemplatePreviewSheet: View {
     let onUse: () -> Void
 
     @State private var family: WidgetFamily = .medium
-    @State private var wallpaper: WidgetWallpaper = .sunset
+    @State private var wallpaper: WidgetWallpaper = .minimal
     @State private var output: ExecutedWidgetOutput?
     @State private var isRunning = false
 
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
 
     var body: some View {
         NavigationStack {
@@ -152,6 +150,9 @@ private struct TemplatePreviewSheet: View {
                     isRunning: isRunning,
                     onTapURL: { urlStr in
                         Task { await handleTap(urlStr) }
+                    },
+                    onWidgetAction: { actionId, isOn in
+                        Task { await handleWidgetAction(id: actionId, isOn: isOn) }
                     }
                 )
                 .padding(.horizontal, 16)
@@ -160,31 +161,33 @@ private struct TemplatePreviewSheet: View {
                     HStack(spacing: 2) {
                         ForEach(WidgetFamily.primaryStageChoices) { f in
                             Button {
+                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                 family = f
                                 Task { await render() }
                             } label: {
                                 Text(f == .accessoryRectangular ? "锁屏" : f.shortLabel)
-                                    .font(.caption.weight(.medium))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .foregroundStyle(family == f ? accent : .primary)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(family == f ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 28, alignment: .center)
                                     .background(family == f ? accent.opacity(0.14) : Color.clear, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(3)
+                    .padding(2)
                     .scritaControlCapsule(interactive: true)
 
                     Spacer()
 
-                    Button(wallpaper.label) {
+                    Button {
+                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                         wallpaper = wallpaper.next
+                    } label: {
+                        Text(wallpaper.label)
+                            .scritaChipSurface(active: false, height: 32)
                     }
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .scritaControlCapsule(interactive: true)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
 
@@ -194,13 +197,13 @@ private struct TemplatePreviewSheet: View {
                             .font(.headline)
                         Spacer()
                         Text(template.category)
-                            .font(.caption.weight(.medium))
+                            .font(.caption.monospaced().weight(.semibold))
                             .foregroundStyle(accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(accent.opacity(0.14), in: Capsule())
+                            .background(accent.opacity(0.12), in: Capsule())
                     }
-                    Text("点击预览组件中的按钮可直接体验交互状态切换。")
+                    Text("点击预览组件内的按钮可直接体验原生交互与 URL 状态切换。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -216,13 +219,14 @@ private struct TemplatePreviewSheet: View {
                         Text("使用此模板创建组件")
                             .fontWeight(.semibold)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 24)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
                 }
                 .scritaPrimaryButton(tint: accent)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
             .padding(.top, 12)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("模板预览")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -238,7 +242,7 @@ private struct TemplatePreviewSheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func render(queryParameters: [String: String] = [:]) async {
+    private func render(queryParameters: [String: String] = [:], widgetAction: [String: Any]? = nil) async {
         isRunning = true
         output = await ScriptableRuntimeEngine.shared.execute(
             code: template.code,
@@ -246,6 +250,7 @@ private struct TemplatePreviewSheet: View {
             family: family,
             parameter: template.widgetParameter,
             queryParameters: queryParameters,
+            widgetAction: widgetAction,
             isDark: isDark,
             allowLiveNetwork: false,
             timeoutSeconds: 5
@@ -262,5 +267,16 @@ private struct TemplatePreviewSheet: View {
         guard !params.isEmpty else { return }
         ScritaHaptics.light(enabled: store.settings.enableHaptics)
         await render(queryParameters: params)
+    }
+
+    private func handleWidgetAction(id: String, isOn: Bool?) async {
+        ScritaHaptics.light(enabled: store.settings.enableHaptics)
+        if id == "__refresh__" {
+            await render()
+            return
+        }
+        var action: [String: Any] = ["id": id]
+        if let isOn { action["isOn"] = isOn }
+        await render(widgetAction: action)
     }
 }

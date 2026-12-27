@@ -3,20 +3,25 @@ import ScritaCore
 
 struct StudioStageCard: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     let accent: Color
     var onExpand: () -> Void
+
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         if vm.isStageCollapsed {
             Button(action: onExpand) {
                 HStack(spacing: 10) {
                     Image(systemName: "square.grid.2x2.fill")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                         .background(accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Text(vm.family.shortLabel)
                         .font(.caption.weight(.semibold))
+                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                     if let ms = vm.runtimeOutput?.result.durationMs {
                         Text("\(ms)ms")
                             .font(.caption2.monospaced())
@@ -31,12 +36,13 @@ struct StudioStageCard: View {
                         .foregroundStyle(accent)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .frame(height: 40)
                 .scritaControlCapsule(interactive: true)
             }
             .buttonStyle(.plain)
         } else {
             VStack(spacing: 8) {
+                // Metadata & action bar above the widget stage (never overlaps the card)
                 HStack(spacing: 6) {
                     HStack(spacing: 5) {
                         Text(vm.isGenerating ? "更新中" : vm.family.displayName)
@@ -44,13 +50,13 @@ struct StudioStageCard: View {
                         if let ms = vm.runtimeOutput?.result.durationMs, !vm.isRunning {
                             Text("· \(ms)ms")
                                 .font(.caption2.monospacedDigit())
-                                .opacity(0.8)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28, alignment: .center)
+                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
 
                     Spacer()
 
@@ -60,21 +66,21 @@ struct StudioStageCard: View {
                     } label: {
                         Text(vm.finish.label)
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .padding(.horizontal, 10)
+                            .frame(height: 28, alignment: .center)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                     }
+                    .buttonStyle(.plain)
 
                     Button {
                         vm.showMatrixSheet = true
                     } label: {
                         Image(systemName: "square.grid.2x2")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(6)
-                            .background(Color.primary.opacity(0.08), in: Circle())
+                            .scritaIconCircle(size: 28, active: false, accent: accent)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("多尺寸矩阵")
 
                     Button {
@@ -82,13 +88,13 @@ struct StudioStageCard: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(6)
-                            .background(Color.primary.opacity(0.08), in: Circle())
+                            .scritaIconCircle(size: 28, active: false, accent: accent)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("分享预览图")
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 2)
+
                 ScriptableStageView(
                     output: vm.runtimeOutput,
                     family: vm.family,
@@ -97,6 +103,9 @@ struct StudioStageCard: View {
                     isRunning: vm.isRunning,
                     onTapURL: { urlStr in
                         Task { await vm.handleWidgetTapURL(urlStr) }
+                    },
+                    onWidgetAction: { actionId, isOn in
+                        Task { await vm.handleWidgetAction(id: actionId, isOn: isOn) }
                     }
                 )
 
@@ -112,8 +121,8 @@ struct StudioStageCard: View {
                                     Text(choice.shortLabel)
                                         .font(.caption.weight(.semibold))
                                         .padding(.horizontal, 9)
-                                        .padding(.vertical, 6)
-                                        .foregroundStyle(vm.family == choice ? accent : .primary)
+                                        .frame(height: 28, alignment: .center)
+                                        .foregroundStyle(vm.family == choice ? accent : ScritaTheme.inkPrimary(isDark: isDark))
                                         .background(
                                             vm.family == choice ? accent.opacity(0.14) : Color.clear,
                                             in: Capsule()
@@ -134,47 +143,58 @@ struct StudioStageCard: View {
                                 Text("锁屏")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 6)
-                                    .foregroundStyle(vm.family.isLockScreen ? accent : .primary)
+                                    .frame(height: 28, alignment: .center)
+                                    .foregroundStyle(vm.family.isLockScreen ? accent : ScritaTheme.inkPrimary(isDark: isDark))
                                     .background(
                                         vm.family.isLockScreen ? accent.opacity(0.14) : Color.clear,
                                         in: Capsule()
                                     )
                             }
+                            .buttonStyle(.plain)
                         }
-                        .padding(3)
+                        .padding(2)
+                        .frame(height: 32)
                         .scritaControlCapsule(interactive: true)
 
                         Spacer(minLength: 4)
 
-                        Button(vm.wallpaper.label) {
+                        Button {
                             ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                             vm.wallpaper = vm.wallpaper.next
+                        } label: {
+                            Text(vm.wallpaper.label)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                .padding(.horizontal, 10)
+                                .frame(height: 32, alignment: .center)
+                                .scritaControlCapsule(interactive: true)
                         }
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .scritaControlCapsule(interactive: true)
+                        .buttonStyle(.plain)
 
-                        Button("参数") {
+                        Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 vm.showParameterBar.toggle()
                             }
+                        } label: {
+                            Text("参数")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(vm.showParameterBar ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                .padding(.horizontal, 10)
+                                .frame(height: 32, alignment: .center)
+                                .scritaControlCapsule(interactive: true)
                         }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(vm.showParameterBar ? accent : .primary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .scritaControlCapsule(interactive: true)
+                        .buttonStyle(.plain)
 
                         Button {
                             Task { await vm.runPreview() }
                         } label: {
                             Image(systemName: "play.fill")
                                 .font(.caption)
-                                .frame(width: 28, height: 28)
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                .frame(width: 32, height: 32)
+                                .scritaControlCapsule(interactive: true)
                         }
-                        .scritaControlCapsule(interactive: true)
+                        .buttonStyle(.plain)
                         .accessibilityLabel("重新运行")
 
                         Button {
@@ -182,9 +202,11 @@ struct StudioStageCard: View {
                         } label: {
                             Image(systemName: "chevron.up")
                                 .font(.caption.weight(.semibold))
-                                .frame(width: 28, height: 28)
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                .frame(width: 32, height: 32)
+                                .scritaControlCapsule(interactive: true)
                         }
-                        .scritaControlCapsule(interactive: true)
+                        .buttonStyle(.plain)
                         .accessibilityLabel("折叠预览")
                     }
                 }
@@ -194,20 +216,25 @@ struct StudioStageCard: View {
                         Text("param")
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
-                        TextField("node=tokyo-01", text: Binding(
+                        TextField("node=tokyo", text: Binding(
                             get: { vm.project?.widgetParameter ?? "" },
                             set: { vm.project?.widgetParameter = $0 }
                         ))
                         .font(.caption.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        Button("应用") {
+                        Button {
                             if let live = vm.project { store.updateProject(live) }
                             Task { await vm.runPreview() }
+                        } label: {
+                            Text("应用")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(accent, in: Capsule())
                         }
-                        .font(.caption.weight(.semibold))
-                        .scritaPrimaryButton(tint: accent)
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -266,7 +293,7 @@ struct MultiSizeMatrixSheet: View {
                 }
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("全尺寸矩阵")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

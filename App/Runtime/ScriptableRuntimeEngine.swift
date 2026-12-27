@@ -42,18 +42,32 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         family: WidgetFamily,
         parameter: String,
         queryParameters: [String: String] = [:],
+        widgetAction: [String: Any]? = nil,
         isDark: Bool,
         allowLiveNetwork: Bool,
         timeoutSeconds: Int
     ) async -> ExecutedWidgetOutput {
-        await withCheckedContinuation { continuation in
+        let actionCopy = widgetAction.map { dict -> [String: String] in
+            var out: [String: String] = [:]
+            for (k, v) in dict { out[k] = String(describing: v) }
+            return out
+        }
+        let actionBool = widgetAction?["isOn"] as? Bool
+        return await withCheckedContinuation { continuation in
             queue.async {
+                var resolvedAction: [String: Any]?
+                if let actionCopy {
+                    var d: [String: Any] = actionCopy
+                    if let actionBool { d["isOn"] = actionBool }
+                    resolvedAction = d
+                }
                 let output = self.runSync(
                     code: code,
                     scriptName: scriptName,
                     family: family,
                     parameter: parameter,
                     queryParameters: queryParameters,
+                    widgetAction: resolvedAction,
                     isDark: isDark,
                     allowLiveNetwork: allowLiveNetwork,
                     timeoutSeconds: timeoutSeconds
@@ -69,6 +83,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         family: WidgetFamily,
         parameter: String,
         queryParameters: [String: String],
+        widgetAction: [String: Any]?,
         isDark: Bool,
         allowLiveNetwork: Bool,
         timeoutSeconds: Int
@@ -88,6 +103,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         }
         if !queryParameters.isEmpty {
             appendLog(.log, "args.queryParameters = \(queryParameters)")
+        }
+        if let widgetAction {
+            appendLog(.log, "args.widgetAction = \(widgetAction)")
         }
 
         guard let context = JSContext() else {
@@ -204,7 +222,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             "urls": [],
             "images": [],
             "fileURLs": [],
-            "queryParameters": queryParameters
+            "queryParameters": queryParameters,
+            "widgetAction": widgetAction ?? NSNull()
         ]
         context.setObject(configDict, forKeyedSubscript: "config" as NSString)
         context.setObject(argsDict, forKeyedSubscript: "args" as NSString)

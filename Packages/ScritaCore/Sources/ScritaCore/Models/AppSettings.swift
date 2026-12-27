@@ -11,13 +11,12 @@ public struct AccentPreset: Identifiable, Equatable, Sendable {
     }
 
     public static let all: [AccentPreset] = [
-        AccentPreset(id: "coral", name: "珊瑚", lightHex: "#EA583C", darkHex: "#FF7452"),
-        AccentPreset(id: "indigo", name: "靛蓝", lightHex: "#4F46E5", darkHex: "#6366F1"),
-        AccentPreset(id: "blue", name: "系统蓝", lightHex: "#007AFF", darkHex: "#0A84FF"),
-        AccentPreset(id: "emerald", name: "翡翠", lightHex: "#059669", darkHex: "#30D158"),
-        AccentPreset(id: "violet", name: "极光紫", lightHex: "#7C3AED", darkHex: "#A78BFA"),
-        AccentPreset(id: "amber", name: "琥珀", lightHex: "#D97706", darkHex: "#FBBF24"),
-        AccentPreset(id: "rose", name: "玫瑰", lightHex: "#E11D48", darkHex: "#FB7185")
+        AccentPreset(id: "nothing-red", name: "Nothing 红", lightHex: "#D71921", darkHex: "#FF3B30"),
+        AccentPreset(id: "ink", name: "炭墨", lightHex: "#1C1C1C", darkHex: "#F2F0E8"),
+        AccentPreset(id: "terracotta", name: "赤陶", lightHex: "#C2410C", darkHex: "#FB923C"),
+        AccentPreset(id: "moss", name: "苔绿", lightHex: "#15803D", darkHex: "#4ADE80"),
+        AccentPreset(id: "cobalt", name: "钴蓝", lightHex: "#2563EB", darkHex: "#60A5FA"),
+        AccentPreset(id: "amber", name: "琥珀", lightHex: "#B45309", darkHex: "#FBBF24")
     ]
 }
 
@@ -123,6 +122,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoExpandReasoning: Bool
     public var streamSSE: Bool
     public var autoAttachLogsOnFix: Bool
+    public var tokenSaverMode: Bool
     public var systemPromptExtra: String
     public var editorFontSize: Int
     public var editorWordWrap: Bool
@@ -137,15 +137,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var exportFilenameMode: ExportFilenameMode
 
     public init(
-        accentPresetId: String = "coral",
-        customAccentHex: String = "#EA583C",
+        accentPresetId: String = "nothing-red",
+        customAccentHex: String = "#D71921",
         appearance: AppearancePreference = .system,
         temperature: Double = 0.4,
         reasoningEffort: ReasoningEffort = .auto,
         autoExpandReasoning: Bool = false,
         streamSSE: Bool = true,
         autoAttachLogsOnFix: Bool = true,
-        systemPromptExtra: String = "偏好多色对角渐变背景与半透明分层卡片；DrawContext 开启高清渲染；支持点击交互与 Scriptable 应用内直接运行预览。",
+        tokenSaverMode: Bool = true,
+        systemPromptExtra: String = "偏好像 Nothing / Lovable 的纯色极简排版，避免渐变色；使用清晰留白与点阵/等宽数据层级；DrawContext 开启高清渲染；支持点击交互与 Scriptable 应用内运行预览。",
         editorFontSize: Int = 13,
         editorWordWrap: Bool = false,
         highContrastCode: Bool = false,
@@ -166,6 +167,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoExpandReasoning = autoExpandReasoning
         self.streamSSE = streamSSE
         self.autoAttachLogsOnFix = autoAttachLogsOnFix
+        self.tokenSaverMode = tokenSaverMode
         self.systemPromptExtra = systemPromptExtra
         self.editorFontSize = editorFontSize
         self.editorWordWrap = editorWordWrap
@@ -189,6 +191,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case autoExpandReasoning
         case streamSSE
         case autoAttachLogsOnFix
+        case tokenSaverMode
         case systemPromptExtra
         case editorFontSize
         case editorWordWrap
@@ -214,6 +217,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoExpandReasoning = try c.decodeIfPresent(Bool.self, forKey: .autoExpandReasoning) ?? d.autoExpandReasoning
         self.streamSSE = try c.decodeIfPresent(Bool.self, forKey: .streamSSE) ?? d.streamSSE
         self.autoAttachLogsOnFix = try c.decodeIfPresent(Bool.self, forKey: .autoAttachLogsOnFix) ?? d.autoAttachLogsOnFix
+        self.tokenSaverMode = try c.decodeIfPresent(Bool.self, forKey: .tokenSaverMode) ?? d.tokenSaverMode
         self.systemPromptExtra = try c.decodeIfPresent(String.self, forKey: .systemPromptExtra) ?? d.systemPromptExtra
         self.editorFontSize = try c.decodeIfPresent(Int.self, forKey: .editorFontSize) ?? d.editorFontSize
         self.editorWordWrap = try c.decodeIfPresent(Bool.self, forKey: .editorWordWrap) ?? d.editorWordWrap
@@ -232,6 +236,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         if accentPresetId == "custom" {
             return customAccentHex
         }
+        if accentPresetId == "coral" {
+            return isDark ? "#FF7452" : "#EA583C"
+        }
         let preset = AccentPreset.all.first(where: { $0.id == accentPresetId }) ?? AccentPreset.all[0]
         return preset.hex(isDark: isDark)
     }
@@ -240,6 +247,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         if accentPresetId == "custom" {
             return customAccentHex.uppercased()
         }
-        return AccentPreset.all.first(where: { $0.id == accentPresetId })?.name ?? "珊瑚"
+        if accentPresetId == "coral" {
+            return "珊瑚"
+        }
+        return AccentPreset.all.first(where: { $0.id == accentPresetId })?.name ?? "Nothing 红"
     }
 }

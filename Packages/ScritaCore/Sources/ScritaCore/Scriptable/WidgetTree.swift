@@ -229,6 +229,8 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
     public var backgroundImage: WidgetImageNode?
     public var border: WidgetBorderValue?
     public var url: String?
+    public var actionId: String?
+    public var actionTitle: String?
     public var children: [WidgetElement]
 
     public init(
@@ -243,6 +245,8 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
         backgroundImage: WidgetImageNode? = nil,
         border: WidgetBorderValue? = nil,
         url: String? = nil,
+        actionId: String? = nil,
+        actionTitle: String? = nil,
         children: [WidgetElement] = []
     ) {
         self.layout = layout
@@ -256,7 +260,88 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
         self.backgroundImage = backgroundImage
         self.border = border
         self.url = url
+        self.actionId = actionId
+        self.actionTitle = actionTitle
         self.children = children
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case layout, alignment, spacing, padding, size, cornerRadius, backgroundColor, backgroundGradient, backgroundImage, border, url, actionId, actionTitle, children
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.layout = try c.decodeIfPresent(String.self, forKey: .layout) ?? "horizontal"
+        self.alignment = try c.decodeIfPresent(String.self, forKey: .alignment) ?? "center"
+        self.spacing = try c.decodeIfPresent(Double.self, forKey: .spacing) ?? 0
+        self.padding = try c.decodeIfPresent(WidgetEdgeInsets.self, forKey: .padding)
+        self.size = try c.decodeIfPresent(WidgetSizeValue.self, forKey: .size)
+        self.cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 0
+        self.backgroundColor = try c.decodeIfPresent(WidgetColorValue.self, forKey: .backgroundColor)
+        self.backgroundGradient = try c.decodeIfPresent(WidgetGradientValue.self, forKey: .backgroundGradient)
+        self.backgroundImage = try c.decodeIfPresent(WidgetImageNode.self, forKey: .backgroundImage)
+        self.border = try c.decodeIfPresent(WidgetBorderValue.self, forKey: .border)
+        self.url = try c.decodeIfPresent(String.self, forKey: .url)
+        self.actionId = try c.decodeIfPresent(String.self, forKey: .actionId)
+        self.actionTitle = try c.decodeIfPresent(String.self, forKey: .actionTitle)
+        self.children = try c.decodeIfPresent([WidgetElement].self, forKey: .children) ?? []
+    }
+}
+
+public struct WidgetControlNode: Codable, Equatable, Sendable {
+    public var kind: String // "button", "toggle", "refresh"
+    public var title: String
+    public var actionId: String?
+    public var isOn: Bool?
+
+    public init(kind: String, title: String, actionId: String? = nil, isOn: Bool? = nil) {
+        self.kind = kind
+        self.title = title
+        self.actionId = actionId
+        self.isOn = isOn
+    }
+}
+
+public struct WidgetProgressNode: Codable, Equatable, Sendable {
+    public var value: Double // 0...100
+    public var style: String // "circular", "linear"
+    public var progressColor: WidgetColorValue?
+    public var trackColor: WidgetColorValue?
+    public var thickness: Double?
+    public var size: WidgetSizeValue?
+    public var children: [WidgetElement]
+
+    public init(
+        value: Double,
+        style: String = "circular",
+        progressColor: WidgetColorValue? = nil,
+        trackColor: WidgetColorValue? = nil,
+        thickness: Double? = nil,
+        size: WidgetSizeValue? = nil,
+        children: [WidgetElement] = []
+    ) {
+        self.value = value
+        self.style = style
+        self.progressColor = progressColor
+        self.trackColor = trackColor
+        self.thickness = thickness
+        self.size = size
+        self.children = children
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case value, style, progressColor, trackColor, thickness, size, children
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.value = try c.decodeIfPresent(Double.self, forKey: .value) ?? 0
+        self.style = try c.decodeIfPresent(String.self, forKey: .style) ?? "circular"
+        self.progressColor = try c.decodeIfPresent(WidgetColorValue.self, forKey: .progressColor)
+        self.trackColor = try c.decodeIfPresent(WidgetColorValue.self, forKey: .trackColor)
+        self.thickness = try c.decodeIfPresent(Double.self, forKey: .thickness)
+        self.size = try c.decodeIfPresent(WidgetSizeValue.self, forKey: .size)
+        self.children = try c.decodeIfPresent([WidgetElement].self, forKey: .children) ?? []
     }
 }
 
@@ -266,6 +351,8 @@ public enum WidgetElement: Codable, Equatable, Sendable {
     case image(WidgetImageNode)
     case spacer(WidgetSpacerNode)
     case stack(WidgetStackNode)
+    case control(WidgetControlNode)
+    case progress(WidgetProgressNode)
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -286,6 +373,10 @@ public enum WidgetElement: Codable, Equatable, Sendable {
             self = .spacer(try container.decode(WidgetSpacerNode.self, forKey: .payload))
         case "stack":
             self = .stack(try container.decode(WidgetStackNode.self, forKey: .payload))
+        case "control":
+            self = .control(try container.decode(WidgetControlNode.self, forKey: .payload))
+        case "progress":
+            self = .progress(try container.decode(WidgetProgressNode.self, forKey: .payload))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Unknown WidgetElement type: \(type)")
         }
@@ -309,6 +400,12 @@ public enum WidgetElement: Codable, Equatable, Sendable {
         case .stack(let value):
             try container.encode("stack", forKey: .type)
             try container.encode(value, forKey: .payload)
+        case .control(let value):
+            try container.encode("control", forKey: .type)
+            try container.encode(value, forKey: .payload)
+        case .progress(let value):
+            try container.encode("progress", forKey: .type)
+            try container.encode(value, forKey: .payload)
         }
     }
 }
@@ -320,13 +417,18 @@ public struct RenderedWidget: Codable, Equatable, Sendable {
     public var padding: WidgetEdgeInsets
     public var spacing: Double
     public var url: String?
+    public var refreshAfterTimestampMs: Double?
+    public var addAccessoryWidgetBackground: Bool
     public var children: [WidgetElement]
 
     public var nodeCount: Int {
         func count(_ els: [WidgetElement]) -> Int {
             els.reduce(0) { acc, el in
-                if case .stack(let st) = el { return acc + 1 + count(st.children) }
-                return acc + 1
+                switch el {
+                case .stack(let st): return acc + 1 + count(st.children)
+                case .progress(let pr): return acc + 1 + count(pr.children)
+                default: return acc + 1
+                }
             }
         }
         return count(children)
@@ -339,6 +441,8 @@ public struct RenderedWidget: Codable, Equatable, Sendable {
         padding: WidgetEdgeInsets = WidgetEdgeInsets(),
         spacing: Double = 0,
         url: String? = nil,
+        refreshAfterTimestampMs: Double? = nil,
+        addAccessoryWidgetBackground: Bool = false,
         children: [WidgetElement] = []
     ) {
         self.backgroundColor = backgroundColor
@@ -347,7 +451,26 @@ public struct RenderedWidget: Codable, Equatable, Sendable {
         self.padding = padding
         self.spacing = spacing
         self.url = url
+        self.refreshAfterTimestampMs = refreshAfterTimestampMs
+        self.addAccessoryWidgetBackground = addAccessoryWidgetBackground
         self.children = children
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case backgroundColor, backgroundGradient, backgroundImage, padding, spacing, url, refreshAfterTimestampMs, addAccessoryWidgetBackground, children
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.backgroundColor = try c.decodeIfPresent(WidgetColorValue.self, forKey: .backgroundColor)
+        self.backgroundGradient = try c.decodeIfPresent(WidgetGradientValue.self, forKey: .backgroundGradient)
+        self.backgroundImage = try c.decodeIfPresent(WidgetImageNode.self, forKey: .backgroundImage)
+        self.padding = try c.decodeIfPresent(WidgetEdgeInsets.self, forKey: .padding) ?? WidgetEdgeInsets()
+        self.spacing = try c.decodeIfPresent(Double.self, forKey: .spacing) ?? 0
+        self.url = try c.decodeIfPresent(String.self, forKey: .url)
+        self.refreshAfterTimestampMs = try c.decodeIfPresent(Double.self, forKey: .refreshAfterTimestampMs)
+        self.addAccessoryWidgetBackground = try c.decodeIfPresent(Bool.self, forKey: .addAccessoryWidgetBackground) ?? false
+        self.children = try c.decodeIfPresent([WidgetElement].self, forKey: .children) ?? []
     }
 }
 

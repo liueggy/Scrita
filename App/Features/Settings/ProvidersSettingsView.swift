@@ -67,6 +67,8 @@ struct ProvidersSettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("AI 服务商")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

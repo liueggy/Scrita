@@ -17,7 +17,7 @@ final class StudioViewModel {
     var project: WidgetProject?
     var workspaceTab: WorkspaceTab = .chat
     var family: WidgetFamily = .medium
-    var wallpaper: WidgetWallpaper = .sunset
+    var wallpaper: WidgetWallpaper = .minimal
     var finish: WidgetFinish = .standard
     var showParameterBar = false
     var isStageCollapsed = false
@@ -113,7 +113,24 @@ final class StudioViewModel {
         }
     }
 
-    func runPreview(queryParameters: [String: String] = [:]) async {
+    func handleWidgetAction(id: String, isOn: Bool?) async {
+        ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
+        if id == "__refresh__" {
+            await runPreview()
+            return
+        }
+        var action: [String: Any] = ["id": id]
+        if let isOn { action["isOn"] = isOn }
+        AppLogger.shared.record(
+            category: .runtime,
+            level: .info,
+            title: "原生交互触发：\(project?.name ?? "Widget")",
+            detail: "\(action)"
+        )
+        await runPreview(widgetAction: action)
+    }
+
+    func runPreview(queryParameters: [String: String] = [:], widgetAction: [String: Any]? = nil) async {
         guard let liveProject = project, let store else { return }
         isRunning = true
         let output = await ScriptableRuntimeEngine.shared.execute(
@@ -122,6 +139,7 @@ final class StudioViewModel {
             family: family,
             parameter: liveProject.widgetParameter,
             queryParameters: queryParameters,
+            widgetAction: widgetAction,
             isDark: isDark,
             allowLiveNetwork: store.settings.allowLiveNetwork,
             timeoutSeconds: store.settings.scriptTimeoutSeconds
@@ -218,7 +236,7 @@ final class StudioViewModel {
 
     func applyPreflightAutoFix() {
         guard var current = project else { return }
-        let fixed = ScriptableLinter.ensureInAppPreviewWrapper(code: current.code)
+        let fixed = ScriptableLinter.applyAllSafeFixes(code: current.code)
         guard fixed != current.code else { return }
         current.code = fixed
         project = current
@@ -228,8 +246,31 @@ final class StudioViewModel {
         Task { await runPreview() }
     }
 
-    func applyGradientPreset(_ preset: GradientPreset) {
-        startPromptTask("请保留现有功能与布局逻辑，将组件背景替换为「\(preset.name)」三色渐变（\(preset.hexColors.joined(separator: " → "))），并优化文字对比度。")
+    /// 0-token instant local theme switcher.
+    func applyThemePreset(_ preset: ThemePreset) {
+        guard var current = project else { return }
+        let updated = WidgetTemplates.replaceThemeBlock(in: current.code, with: preset)
+        guard updated != current.code else { return }
+        current.code = updated
+        project = current
+        diagnostics = ScriptableLinter.analyze(code: updated)
+        store?.updateProject(current)
+        ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
+        Task { await runPreview() }
+    }
+
+    var estimatedPromptTokens: Int {
+        guard let store, let current = project else { return 0 }
+        let sys = ScriptablePromptBuilder.systemPrompt(
+            extra: store.settings.systemPromptExtra,
+            currentCode: current.code,
+            targetFamily: family,
+            tokenSaver: store.settings.tokenSaverMode,
+            userHint: promptText
+        )
+        let pending = ChatMessage(role: .user, text: promptText)
+        let maxHist = store.settings.tokenSaverMode ? 6 : 24
+        return TokenEstimator.estimateRequestTokens(systemPrompt: sys, messages: current.messages + [pending], maxHistory: maxHist)
     }
 
     func exportPosterPNG() {
@@ -294,7 +335,8 @@ final class StudioViewModel {
             errorLine: line,
             family: family,
             recentLogs: runtimeOutput?.result.logs ?? [],
-            includeLogs: store.settings.autoAttachLogsOnFix
+            includeLogs: store.settings.autoAttachLogsOnFix,
+            tokenSaver: store.settings.tokenSaverMode
         )
         startPromptTask(fixPrompt, displayText: "修复运行报错：\(errorMessage)", isFix: true)
     }
@@ -369,20 +411,28 @@ final class StudioViewModel {
             generationTask = nil
         }
 
+        let tokenSaver = store.settings.tokenSaverMode
+        let maxHistory = tokenSaver ? 6 : 24
+        let sysPrompt = ScriptablePromptBuilder.systemPrompt(
+            extra: store.settings.systemPromptExtra,
+            currentCode: current.code,
+            targetFamily: family,
+            tokenSaver: tokenSaver,
+            userHint: trimmed
+        )
+        let estInTokens = TokenEstimator.estimateRequestTokens(systemPrompt: sysPrompt, messages: historyForAI, maxHistory: maxHistory)
+
         do {
             let result = try await OpenAICompatibleClient.sendChatResult(
                 baseURL: sel.provider.baseURL,
                 apiKey: apiKey,
                 model: sel.model.id,
-                systemPrompt: ScriptablePromptBuilder.systemPrompt(
-                    extra: store.settings.systemPromptExtra,
-                    currentCode: current.code,
-                    targetFamily: family
-                ),
+                systemPrompt: sysPrompt,
                 messages: historyForAI,
                 temperature: store.settings.temperature,
                 reasoningEffort: store.settings.reasoningEffort,
                 stream: store.settings.streamSSE,
+                maxHistoryMessages: maxHistory,
                 onLog: { level, title, detail in
                     AppLogger.log(category: .ai, level: level, title: title, detail: detail)
                 },
@@ -393,7 +443,15 @@ final class StudioViewModel {
                     }
                 }
             )
-            applyResponse(result, to: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix, autoSnapshot: store.settings.autoSnapshot)
+            applyResponse(
+                result,
+                to: &current,
+                placeholderId: placeholderId,
+                promptNote: displayText ?? trimmed,
+                isFix: isFix,
+                autoSnapshot: store.settings.autoSnapshot,
+                estimatedInputTokens: estInTokens
+            )
             project = current
             diagnostics = ScriptableLinter.analyze(code: current.code)
             store.updateProject(current)
@@ -423,21 +481,40 @@ final class StudioViewModel {
         }
     }
 
-    private func applyResponse(_ result: AIChatResult, to current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool, autoSnapshot: Bool) {
+    private func applyResponse(
+        _ result: AIChatResult,
+        to current: inout WidgetProject,
+        placeholderId: UUID,
+        promptNote: String,
+        isFix: Bool,
+        autoSnapshot: Bool,
+        estimatedInputTokens: Int
+    ) {
         let finalResponse = result.content
         var newVersion: Int?
         var diff: String?
-        if let extracted = ScriptableCodeExtractor.extractJavaScript(from: finalResponse) {
-            diff = ScriptableCodeExtractor.diffSummary(oldCode: current.code, newCode: extracted)
-            current.code = extracted
+        var applyMode: String?
+        if let applied = ScriptableCodeExtractor.applyAIResponse(finalResponse, to: current.code) {
+            applyMode = applied.mode
+            diff = ScriptableCodeExtractor.diffSummary(oldCode: current.code, newCode: applied.code)
+            current.code = applied.code
             if autoSnapshot {
                 let nextV = current.currentVersion + 1
                 newVersion = nextV
                 current.versions.insert(
-                    WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: extracted),
+                    WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: applied.code),
                     at: 0
                 )
             }
+        }
+        let tokSummary: String
+        if let usage = result.usage {
+            let modePart = applyMode.map { " · \($0)" } ?? ""
+            tokSummary = "in \(usage.promptTokens) / out \(usage.completionTokens)\(modePart)"
+        } else {
+            let estOut = TokenEstimator.estimateTokens(finalResponse)
+            let modePart = applyMode.map { " · \($0)" } ?? ""
+            tokSummary = "~\(estimatedInputTokens + estOut) tok\(modePart)"
         }
         if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
             let cleaned = finalResponse
@@ -446,6 +523,7 @@ final class StudioViewModel {
             current.messages[idx].text = cleaned.isEmpty ? "已更新预览。" : cleaned
             current.messages[idx].snapshotVersion = newVersion
             current.messages[idx].diffSummary = diff
+            current.messages[idx].tokenSummary = tokSummary
             if let reasoning = result.reasoningText, !reasoning.isEmpty {
                 current.messages[idx].reasoningText = reasoning
                 current.messages[idx].reasoningDurationSeconds = result.reasoningDurationSeconds
@@ -465,13 +543,13 @@ final class StudioViewModel {
             }
             if partialContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 current.messages[idx].text = "已暂停生成。"
-            } else if let extracted = ScriptableCodeExtractor.extractJavaScript(from: partialContent) {
-                current.code = extracted
+            } else if let applied = ScriptableCodeExtractor.applyAIResponse(partialContent, to: current.code) {
+                current.code = applied.code
                 current.messages[idx].text = "已暂停生成（已保留已接收代码）。"
                 if autoSnapshot {
                     let nextV = current.currentVersion + 1
                     current.versions.insert(
-                        WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: extracted),
+                        WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: applied.code),
                         at: 0
                     )
                     current.messages[idx].snapshotVersion = nextV

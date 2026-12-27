@@ -7,18 +7,19 @@ struct ToolkitView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     enum ToolSection: String, CaseIterable, Identifiable {
-        case gradient = "渐变"
+        case themes = "主题"
         case symbols = "图标"
         case api = "接口"
-        case docs = "速查"
+        case references = "参考"
         var id: String { rawValue }
     }
 
-    @State private var activeSection: ToolSection = .gradient
+    @State private var activeSection: ToolSection = .themes
     @State private var toastText: String?
     @State private var navigationPath: [UUID] = []
 
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
 
     var body: some View {
         NavigationStack(path: $navigationPath) {
@@ -34,21 +35,21 @@ struct ToolkitView: View {
 
                 Group {
                     switch activeSection {
-                    case .gradient:
-                        GradientStudioSection(accent: accent, onCopy: showToast) { project in
+                    case .themes:
+                        ThemeStudioSection(accent: accent, onCopy: showToast) { project in
                             navigationPath.append(project.id)
                         }
                     case .symbols:
-                        SFSymbolsSection(accent: accent, onCopy: showToast)
+                        IconsLibrarySection(accent: accent, onCopy: showToast)
                     case .api:
                         APITesterSection(accent: accent, onCopy: showToast)
-                    case .docs:
-                        APICheatSheetSection(accent: accent, onCopy: showToast)
+                    case .references:
+                        ReferencesAndDocsSection(accent: accent, onCopy: showToast)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("工具")
             .navigationDestination(for: UUID.self) { id in
                 StudioView(projectId: id)
@@ -60,6 +61,7 @@ struct ToolkitView: View {
                             .foregroundStyle(.green)
                         Text(toastText)
                             .font(.caption.weight(.semibold))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -85,140 +87,126 @@ struct ToolkitView: View {
     }
 }
 
-private struct GradientStudioSection: View {
+private struct ThemeStudioSection: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     let accent: Color
     let onCopy: (String) -> Void
     let onCreateProject: (WidgetProject) -> Void
 
-    @State private var selectedPresetId = GradientPreset.all[1].id
-    @State private var color1 = Color(hex: GradientPreset.all[1].hexColors[0])
-    @State private var color2 = Color(hex: GradientPreset.all[1].hexColors[1])
-    @State private var color3 = Color(hex: GradientPreset.all[1].hexColors[2])
-    @State private var angleIndex = 0
+    @State private var selectedPresetId = ThemePreset.all[1].id
+    @State private var bgColor = Color(hex: ThemePreset.all[1].background)
+    @State private var fgColor = Color(hex: ThemePreset.all[1].foreground)
+    @State private var mutedColor = Color(hex: ThemePreset.all[1].muted)
+    @State private var lineColor = Color(hex: ThemePreset.all[1].line)
+    @State private var accentTokenColor = Color(hex: ThemePreset.all[1].accent)
 
-    private let angles: [(name: String, start: WidgetPointValue, end: WidgetPointValue)] = [
-        ("斜向", WidgetPointValue(x: 0, y: 0), WidgetPointValue(x: 1, y: 1)),
-        ("垂直", WidgetPointValue(x: 0, y: 0), WidgetPointValue(x: 0, y: 1)),
-        ("水平", WidgetPointValue(x: 0, y: 0.5), WidgetPointValue(x: 1, y: 0.5)),
-        ("反斜", WidgetPointValue(x: 0, y: 1), WidgetPointValue(x: 1, y: 0))
-    ]
+    private var isDark: Bool { colorScheme == .dark }
 
     private var generatedJS: String {
-        GradientPreset.generateScriptableJS(
-            hexColors: [color1.hexString, color2.hexString, color3.hexString],
-            locations: [0, 0.5, 1],
-            start: angles[angleIndex].start,
-            end: angles[angleIndex].end
+        ThemePreset.themeBlock(
+            background: bgColor.hexString,
+            foreground: fgColor.hexString,
+            muted: mutedColor.hexString,
+            line: lineColor.hexString,
+            accent: accentTokenColor.hexString
         )
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                // Live Widget Preview
-                let ang = angles[angleIndex]
-                ZStack(alignment: .bottomLeading) {
-                    LinearGradient(
-                        colors: [color1, color2, color3],
-                        startPoint: UnitPoint(x: ang.start.x, y: ang.start.y),
-                        endPoint: UnitPoint(x: ang.end.x, y: ang.end.y)
-                    )
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Image(systemName: "sparkles")
-                                .font(.caption.weight(.bold))
-                            Text("渐变预览")
-                                .font(.caption.weight(.semibold))
-                            Spacer()
-                            Text(ang.name)
-                                .font(.caption2.monospaced())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(.white.opacity(0.22), in: Capsule())
+                // Live flat editorial card preview (zero gradients)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("THEME / TOKENS")
+                            .font(.caption.monospaced().weight(.semibold))
+                            .foregroundStyle(mutedColor)
+                        Spacer()
+                        Text("FLAT")
+                            .font(.caption2.monospaced().weight(.bold))
+                            .foregroundStyle(accentTokenColor)
+                    }
+                    Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("18MS")
+                            .font(.system(size: 38, weight: .bold, design: .monospaced))
+                            .foregroundStyle(fgColor)
+                        Circle()
+                            .fill(accentTokenColor)
+                            .frame(width: 9, height: 9)
+                    }
+                    HStack(spacing: 5) {
+                        ForEach(0..<16, id: \.self) { idx in
+                            Circle()
+                                .fill(idx < 10 ? fgColor : lineColor)
+                                .frame(width: 7, height: 7)
                         }
                         Spacer()
-                        Text("\(color1.hexString) → \(color2.hexString) → \(color3.hexString)")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.white.opacity(0.86))
                     }
-                    .foregroundStyle(.white)
-                    .padding(16)
+                    Text("\(bgColor.hexString) · \(fgColor.hexString) · \(accentTokenColor.hexString)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(mutedColor)
+                        .lineLimit(1)
                 }
-                .frame(height: 146)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(16)
+                .frame(height: 152)
+                .background(bgColor, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+                        .strokeBorder(lineColor, lineWidth: 1)
                 )
 
-                // Color & Angle controls
-                VStack(spacing: 12) {
-                    HStack {
-                        Text("色标")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        HStack(spacing: 14) {
-                            ColorPicker("", selection: $color1, supportsOpacity: false).labelsHidden()
-                            ColorPicker("", selection: $color2, supportsOpacity: false).labelsHidden()
-                            ColorPicker("", selection: $color3, supportsOpacity: false).labelsHidden()
-                        }
-                    }
-
+                // Flat color tokens picker
+                VStack(spacing: 10) {
+                    tokenRow("背景", selection: $bgColor)
                     Divider()
-
-                    HStack(spacing: 6) {
-                        Text("方向")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        ForEach(angles.indices, id: \.self) { idx in
-                            Button(angles[idx].name) {
-                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                angleIndex = idx
-                            }
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .foregroundStyle(angleIndex == idx ? .white : .secondary)
-                            .background(angleIndex == idx ? AnyShapeStyle(accent) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    tokenRow("主色", selection: $fgColor)
+                    Divider()
+                    tokenRow("强调色", selection: $accentTokenColor)
                 }
                 .padding(14)
                 .scritaCardSurface(cornerRadius: 18)
 
-                // Presets
+                // Flat presets
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("预设")
+                    Text("主题预设")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(GradientPreset.all) { preset in
+                            ForEach(ThemePreset.all) { preset in
                                 let active = selectedPresetId == preset.id
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                     selectedPresetId = preset.id
-                                    color1 = Color(hex: preset.hexColors[0])
-                                    color2 = Color(hex: preset.hexColors[min(1, preset.hexColors.count - 1)])
-                                    color3 = Color(hex: preset.hexColors[min(2, preset.hexColors.count - 1)])
+                                    bgColor = Color(hex: preset.background)
+                                    fgColor = Color(hex: preset.foreground)
+                                    mutedColor = Color(hex: preset.muted)
+                                    lineColor = Color(hex: preset.line)
+                                    accentTokenColor = Color(hex: preset.accent)
                                 } label: {
                                     VStack(spacing: 5) {
-                                        LinearGradient(
-                                            colors: preset.hexColors.map { Color(hex: $0) },
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                        .frame(width: 68, height: 42)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                        .overlay {
-                                            if active {
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .strokeBorder(accent, lineWidth: 2)
+                                        ZStack(alignment: .bottomLeading) {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color(hex: preset.background))
+                                            HStack(spacing: 4) {
+                                                RoundedRectangle(cornerRadius: 2)
+                                                    .fill(Color(hex: preset.foreground))
+                                                    .frame(width: 24, height: 4)
+                                                Circle()
+                                                    .fill(Color(hex: preset.accent))
+                                                    .frame(width: 7, height: 7)
                                             }
+                                            .padding(8)
                                         }
+                                        .frame(width: 68, height: 42)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 2 : 0.75)
+                                        )
                                         Text(preset.name)
-                                            .font(.caption2)
+                                            .font(.caption2.weight(active ? .semibold : .regular))
                                             .foregroundStyle(active ? accent : .secondary)
                                     }
                                 }
@@ -228,41 +216,45 @@ private struct GradientStudioSection: View {
                     }
                 }
 
-                // Generated Scriptable JS
+                // Generated JS block
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Scriptable 代码")
+                    Text("Scriptable 主题代码")
                         .font(.subheadline.weight(.semibold))
                     Text(generatedJS)
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     HStack(spacing: 10) {
                         Button {
                             UIPasteboard.general.string = generatedJS
-                            onCopy("已复制渐变 JS")
+                            onCopy("已复制主题 JS")
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "doc.on.doc")
-                                Text("复制代码")
+                                Text("复制主题")
                             }
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 22)
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                         }
-                        .scritaSecondaryButton()
+                        .buttonStyle(.plain)
 
                         Button {
-                            let preset = GradientPreset(
+                            let preset = ThemePreset(
                                 id: "custom-\(Int(Date().timeIntervalSince1970))",
-                                name: "自定义渐变",
-                                hexColors: [color1.hexString, color2.hexString, color3.hexString],
-                                startPoint: angles[angleIndex].start,
-                                endPoint: angles[angleIndex].end
+                                name: "自定义主题",
+                                background: bgColor.hexString,
+                                foreground: fgColor.hexString,
+                                muted: mutedColor.hexString,
+                                line: lineColor.hexString,
+                                accent: accentTokenColor.hexString
                             )
-                            let code = GradientPreset.makeStarterWidgetCode(name: "渐变卡片", preset: preset)
-                            let project = store.createProject(name: "渐变卡片", code: code, category: "桌面")
+                            let code = ThemePreset.makeStarterWidgetCode(name: "主题卡片", preset: preset)
+                            let project = store.createProject(name: "主题卡片", code: code, category: "桌面")
                             onCreateProject(project)
                         } label: {
                             HStack(spacing: 5) {
@@ -270,9 +262,11 @@ private struct GradientStudioSection: View {
                                 Text("创建组件")
                             }
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 22)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                            .background(accent, in: Capsule())
                         }
-                        .scritaPrimaryButton(tint: accent)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(14)
@@ -281,17 +275,46 @@ private struct GradientStudioSection: View {
             .padding(16)
         }
     }
+
+    private func tokenRow(_ title: String, selection: Binding<Color>) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            Text(selection.wrappedValue.hexString)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            ColorPicker("", selection: selection, supportsOpacity: false)
+                .labelsHidden()
+                .frame(width: 28, height: 28)
+        }
+    }
 }
 
-private struct SFSymbolsSection: View {
+private struct IconsLibrarySection: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     let accent: Color
     let onCopy: (String) -> Void
 
+    enum IconSource: String, CaseIterable, Identifiable {
+        case sfSymbols = "SF Symbols"
+        case vector = "矢量 (MIT)"
+        var id: String { rawValue }
+    }
+
+    @State private var source: IconSource = .sfSymbols
     @State private var query = ""
-    @State private var selectedSymbol = "sparkles"
-    @State private var tintColor = Color.white
-    @State private var iconSize = 22
+    @State private var selectedSymbol = "bolt.fill"
+    @State private var selectedVectorId = VectorIconCatalog.all[0].id
+    @State private var tintColor = Color(hex: "#F5F3EE")
+    @State private var iconSize = 24
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    private var selectedVector: VectorIconItem {
+        VectorIconCatalog.all.first(where: { $0.id == selectedVectorId }) ?? VectorIconCatalog.all[0]
+    }
 
     private var filteredCategories: [SFSymbolCategory] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -302,6 +325,12 @@ private struct SFSymbolsSection: View {
         }
     }
 
+    private var filteredVectors: [VectorIconItem] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return VectorIconCatalog.all }
+        return VectorIconCatalog.all.filter { $0.name.lowercased().contains(q) || $0.category.lowercased().contains(q) }
+    }
+
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
     }
@@ -309,19 +338,29 @@ private struct SFSymbolsSection: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                // Inspector header
+                Picker("图标来源", selection: $source) {
+                    ForEach(IconSource.allCases) { s in Text(s.rawValue).tag(s) }
+                }
+                .pickerStyle(.segmented)
+
+                // Flat matte inspector swatch (zero gradients)
                 HStack(spacing: 12) {
-                    Image(systemName: selectedSymbol)
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(tintColor)
-                        .frame(width: 58, height: 58)
-                        .background(
-                            LinearGradient(colors: [Color(hex: "#4C1D95"), Color(hex: "#1E1B4B")], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
+                    Group {
+                        if source == .sfSymbols {
+                            Image(systemName: selectedSymbol)
+                                .font(.system(size: 26, weight: .semibold))
+                                .foregroundStyle(tintColor)
+                        } else {
+                            Image(systemName: mappedSymbol(for: selectedVector.id))
+                                .font(.system(size: 24, weight: .regular))
+                                .foregroundStyle(tintColor)
+                        }
+                    }
+                    .frame(width: 58, height: 58)
+                    .background(Color(hex: "#141413"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(selectedSymbol)
+                        Text(source == .sfSymbols ? selectedSymbol : "icon_\(selectedVector.id) (24×24 Path)")
                             .font(.caption.monospaced().weight(.semibold))
                             .lineLimit(1)
                         HStack(spacing: 10) {
@@ -340,31 +379,39 @@ private struct SFSymbolsSection: View {
 
                 HStack(spacing: 10) {
                     Button {
-                        UIPasteboard.general.string = selectedSymbol
-                        onCopy("已复制图标名")
+                        UIPasteboard.general.string = source == .sfSymbols ? selectedSymbol : selectedVector.name
+                        onCopy("已复制名称")
                     } label: {
                         Text("复制名称")
                             .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .center)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                     }
-                    .scritaSecondaryButton()
+                    .buttonStyle(.plain)
 
                     Button {
-                        UIPasteboard.general.string = SFSymbolCatalog.jsSnippet(for: selectedSymbol, size: iconSize, hexColor: tintColor.hexString)
-                        onCopy("已复制 SFSymbol JS")
+                        if source == .sfSymbols {
+                            UIPasteboard.general.string = SFSymbolCatalog.jsSnippet(for: selectedSymbol, size: iconSize, hexColor: tintColor.hexString)
+                            onCopy("已复制 SFSymbol JS")
+                        } else {
+                            UIPasteboard.general.string = VectorIconCatalog.jsSnippet(for: selectedVector, size: iconSize, hexColor: tintColor.hexString)
+                            onCopy("已复制离线矢量 JS")
+                        }
                     } label: {
-                        Text("复制 Scriptable JS")
+                        Text(source == .sfSymbols ? "复制 SFSymbol JS" : "复制矢量 JS")
                             .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .center)
+                            .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
+                    .buttonStyle(.plain)
                 }
 
-                // Search bar
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("搜索图标（如 battery、chart、sun）", text: $query)
+                    TextField(source == .sfSymbols ? "搜索 112 个 SF Symbols" : "搜索 20 个离线矢量图标", text: $query)
                         .font(.subheadline)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -378,39 +425,69 @@ private struct SFSymbolsSection: View {
                 .padding(.vertical, 9)
                 .scritaCardSurface(cornerRadius: 12)
 
-                ForEach(filteredCategories) { cat in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(cat.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                if source == .sfSymbols {
+                    ForEach(filteredCategories) { cat in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(cat.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
 
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(cat.symbols, id: \.self) { symbol in
-                                let active = selectedSymbol == symbol
-                                Button {
-                                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                    selectedSymbol = symbol
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Image(systemName: symbol)
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(active ? accent : .primary)
-                                        Text(symbol.split(separator: ".").first.map(String.init) ?? symbol)
-                                            .font(.system(size: 9, design: .monospaced))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                            LazyVGrid(columns: columns, spacing: 10) {
+                                ForEach(cat.symbols, id: \.self) { symbol in
+                                    let active = selectedSymbol == symbol
+                                    Button {
+                                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                        selectedSymbol = symbol
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            Image(systemName: symbol)
+                                                .font(.system(size: 20))
+                                                .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                            Text(symbol.split(separator: ".").first.map(String.init) ?? symbol)
+                                                .font(.system(size: 9, design: .monospaced))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(active ? accent.opacity(0.12) : ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 1.4 : 0.75)
+                                        )
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(active ? accent.opacity(0.14) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(active ? accent : Color(.separator).opacity(0.5), lineWidth: active ? 1.2 : 0.5)
-                                    )
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
+                        }
+                    }
+                } else {
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        ForEach(filteredVectors) { item in
+                            let active = selectedVectorId == item.id
+                            Button {
+                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                selectedVectorId = item.id
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: mappedSymbol(for: item.id))
+                                        .font(.system(size: 20))
+                                        .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                    Text(item.name)
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(active ? accent.opacity(0.12) : ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 1.4 : 0.75)
+                                )
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -418,10 +495,37 @@ private struct SFSymbolsSection: View {
             .padding(16)
         }
     }
+
+    private func mappedSymbol(for id: String) -> String {
+        switch id {
+        case "zap": return "bolt"
+        case "sun": return "sun.max"
+        case "moon": return "moon"
+        case "clock": return "clock"
+        case "check-circle": return "checkmark.circle"
+        case "plus": return "plus"
+        case "minus": return "minus"
+        case "arrow-up-right": return "arrow.up.right"
+        case "refresh": return "arrow.clockwise"
+        case "calendar": return "calendar"
+        case "activity": return "waveform.path.ecg"
+        case "bar-chart": return "chart.bar"
+        case "battery": return "battery.75"
+        case "terminal": return "terminal"
+        case "code": return "chevron.left.forwardslash.chevron.right"
+        case "layers": return "square.3.layers.3d"
+        case "bell": return "bell"
+        case "bookmark": return "bookmark"
+        case "target": return "target"
+        case "flame": return "flame"
+        default: return "square"
+        }
+    }
 }
 
 private struct APITesterSection: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     let accent: Color
     let onCopy: (String) -> Void
 
@@ -435,6 +539,8 @@ private struct APITesterSection: View {
     @State private var responseBody = ""
     @State private var errorText: String?
 
+    private var isDark: Bool { colorScheme == .dark }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
@@ -447,8 +553,8 @@ private struct APITesterSection: View {
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                        .frame(height: 30)
+                        .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 8))
 
                         TextField("https://api.example.com/data", text: $urlText)
                             .font(.caption.monospaced())
@@ -470,7 +576,7 @@ private struct APITesterSection: View {
                             .autocorrectionDisabled()
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button {
                             Task { await sendTestRequest() }
                         } label: {
@@ -480,26 +586,36 @@ private struct APITesterSection: View {
                                 } else {
                                     Image(systemName: "paperplane.fill")
                                 }
-                                Text(isLoading ? "请求中…" : "发送请求")
+                                Text(isLoading ? "请求中…" : "发送")
                             }
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 22)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                            .background(accent, in: Capsule())
                         }
-                        .scritaPrimaryButton(tint: accent)
+                        .buttonStyle(.plain)
                         .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         Button {
                             var headers: [String: String] = [:]
                             let k = headerKey.trimmingCharacters(in: .whitespacesAndNewlines)
                             if !k.isEmpty { headers[k] = headerValue }
-                            let code = RequestCodeGenerator.generateScriptableRequestJS(url: urlText.trimmingCharacters(in: .whitespacesAndNewlines), method: method, headers: headers)
+                            let code = RequestCodeGenerator.generateScriptableRequestJS(
+                                url: urlText.trimmingCharacters(in: .whitespacesAndNewlines),
+                                method: method,
+                                headers: headers
+                            )
                             UIPasteboard.general.string = code
                             onCopy("已复制 Request JS")
                         } label: {
-                            Text("生成代码")
-                                .font(.subheadline.weight(.semibold))
+                            Text("生成 JS")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 34, alignment: .center)
+                                .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                         }
-                        .scritaSecondaryButton()
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(14)
@@ -517,17 +633,31 @@ private struct APITesterSection: View {
                                     .background((statusCode < 400 ? Color.green : Color.red).opacity(0.14), in: Capsule())
                             }
                             if let latencyMs {
-                                Text("\(latencyMs) ms")
+                                Text("\(latencyMs)ms")
                                     .font(.caption.monospaced())
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if !responseBody.isEmpty {
-                                Button("复制响应") {
-                                    UIPasteboard.general.string = responseBody
-                                    onCopy("已复制响应体")
+                                Button {
+                                    UIPasteboard.general.string = RequestCodeGenerator.compactSchemaSummary(from: responseBody)
+                                    onCopy("已复制精简 Schema")
+                                } label: {
+                                    Text("精简 Schema")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(accent)
                                 }
-                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    UIPasteboard.general.string = responseBody
+                                    onCopy("已复制响应")
+                                } label: {
+                                    Text("复制")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
 
@@ -544,7 +674,7 @@ private struct APITesterSection: View {
                             }
                             .frame(minHeight: 120, maxHeight: 280)
                             .padding(10)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                     .padding(14)
@@ -596,11 +726,14 @@ private struct APITesterSection: View {
     }
 }
 
-private struct APICheatSheetSection: View {
+private struct ReferencesAndDocsSection: View {
+    @Environment(\.colorScheme) private var colorScheme
     let accent: Color
     let onCopy: (String) -> Void
     @State private var query = ""
-    @State private var expandedIds = Set<String>(["listwidget", "lineargradient"])
+    @State private var expandedIds = Set<String>(["listwidget", "interactive-controls"])
+
+    private var isDark: Bool { colorScheme == .dark }
 
     private var items: [ScriptableAPIDocItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -612,13 +745,23 @@ private struct APICheatSheetSection: View {
         }
     }
 
+    private var refs: [OpenSourceReference] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return OpenSourceReference.all }
+        return OpenSourceReference.all.filter {
+            $0.name.lowercased().contains(q) ||
+            $0.summary.lowercased().contains(q) ||
+            $0.category.lowercased().contains(q)
+        }
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("搜索 Scriptable API", text: $query)
+                    TextField("搜索 API、开源图标库或参考项目", text: $query)
                         .font(.subheadline)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -627,61 +770,116 @@ private struct APICheatSheetSection: View {
                 .padding(.vertical, 9)
                 .scritaCardSurface(cornerRadius: 12)
 
-                ForEach(items) { item in
-                    let isExpanded = expandedIds.contains(item.id)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button {
-                            withAnimation(.spring(duration: 0.22)) {
-                                if isExpanded { expandedIds.remove(item.id) } else { expandedIds.insert(item.id) }
-                            }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                    Text(item.signature)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(accent)
-                                }
+                if !refs.isEmpty {
+                    Text("开源项目与图标库")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+
+                    ForEach(refs) { ref in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Text(ref.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                Text(ref.license)
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(accent)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(accent.opacity(0.12), in: Capsule())
                                 Spacer()
-                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        Text(item.summary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        if isExpanded {
-                            VStack(alignment: .trailing, spacing: 6) {
-                                Text(item.example)
-                                    .font(.caption.monospaced())
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
-                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
                                 Button {
-                                    UIPasteboard.general.string = item.example
-                                    onCopy("已复制示例")
+                                    UIPasteboard.general.string = ref.url
+                                    onCopy("已复制链接")
                                 } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "doc.on.doc")
-                                        Text("复制示例")
-                                    }
-                                    .font(.caption.weight(.semibold))
+                                    Text("复制链接")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 26, alignment: .center)
+                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                                .buttonStyle(.plain)
+                            }
+                            Text(ref.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(ref.scriptableNote)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .scritaCardSurface(cornerRadius: 16)
+                    }
+                }
+
+                if !items.isEmpty {
+                    Text("Scriptable API 速查")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 4)
+
+                    ForEach(items) { item in
+                        let isExpanded = expandedIds.contains(item.id)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button {
+                                withAnimation(.spring(duration: 0.22)) {
+                                    if isExpanded { expandedIds.remove(item.id) } else { expandedIds.insert(item.id) }
+                                }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                        Text(item.signature)
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(accent)
+                                    }
+                                    Spacer()
+                                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+
+                            Text(item.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            if isExpanded {
+                                VStack(alignment: .trailing, spacing: 6) {
+                                    Text(item.example)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                    Button {
+                                        UIPasteboard.general.string = item.example
+                                        onCopy("已复制示例")
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "doc.on.doc")
+                                            Text("复制示例")
+                                        }
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 28, alignment: .center)
+                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
+                        .padding(14)
+                        .scritaCardSurface(cornerRadius: 16)
                     }
-                    .padding(14)
-                    .scritaCardSurface(cornerRadius: 16)
                 }
             }
             .padding(16)
