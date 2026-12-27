@@ -177,6 +177,7 @@ struct StudioStageCard: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(vm.family.isLockScreen ? vm.family.displayName : "锁屏布局")
                             .accessibilityIdentifier("studio.lockFamilies")
                         }
                         .padding(2)

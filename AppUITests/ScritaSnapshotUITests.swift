@@ -154,10 +154,12 @@ final class ScritaSnapshotUITests: XCTestCase {
         let share = app.switches["assistant.shareSummary"]
         let functions = app.switches["assistant.functionCalling"]
         XCTAssertTrue(functions.waitForExistence(timeout: 6))
+        XCTAssertTrue(share.waitForExistence(timeout: 6))
         XCTAssertEqual(functions.value as? String, "0")
         XCTAssertEqual(share.value as? String, "1")
-        share.tap()
-        functions.tap()
+        tapListSwitch(share, expecting: "0")
+        tapListSwitch(functions, expecting: "1")
+        // Enabling tools must not implicitly re-enable sharing.
         XCTAssertEqual(share.value as? String, "0")
         XCTAssertEqual(functions.value as? String, "1")
         saveScreenshot(name: "13_ToolPermissions")
@@ -180,14 +182,17 @@ final class ScritaSnapshotUITests: XCTestCase {
         wait(for: [ready], timeout: 8)
         apply.tap()
         XCTAssertTrue(app.staticTexts["已更新预览"].waitForExistence(timeout: 5))
+        let familyPicker = app.buttons["studio.lockFamilies"]
+        XCTAssertTrue(familyPicker.waitForExistence(timeout: 6))
+        XCTAssertTrue(familyPicker.label.contains("锁屏圆形"))
         saveScreenshot(name: "14_CircularGuide")
         for family in ["锁屏矩形", "锁屏行内"] {
-            app.buttons["studio.lockFamilies"].tap()
+            familyPicker.tap()
             let item = app.buttons[family].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5))
             item.tap()
-            let selected = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", family)).firstMatch
-            XCTAssertTrue(selected.waitForExistence(timeout: 5))
+            let selected = expectation(for: NSPredicate(format: "label CONTAINS %@", family), evaluatedWith: familyPicker)
+            wait(for: [selected], timeout: 6)
             saveScreenshot(name: family)
         }
         app.buttons["studio.family.medium"].tap()
@@ -218,6 +223,21 @@ final class ScritaSnapshotUITests: XCTestCase {
         wait(for: [populated], timeout: 6)
         XCTAssertTrue(app.buttons["发送"].isEnabled)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
+    }
+
+    @MainActor
+    private func tapListSwitch(_ control: XCUIElement, expecting value: String) {
+        // SwiftUI lists on iOS 26 expose the full row as a switch. Its center
+        // is empty space. Aim at the trailing switch itself in this LTR UI.
+        XCTAssertTrue(control.isHittable)
+        if control.frame.width > 100 {
+            control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -32, dy: 0)).tap()
+        } else {
+            control.tap()
+        }
+        let changed = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: control)
+        wait(for: [changed], timeout: 6)
     }
 
     @MainActor
