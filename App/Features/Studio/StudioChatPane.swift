@@ -472,11 +472,12 @@ struct StudioChatPane: View {
                 .padding(.horizontal, 12)
             }
 
+            let hasAttachment = vm.attachedImageData != nil
             HStack(alignment: .bottom, spacing: 6) {
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                     Image(systemName: "photo")
                         .frame(width: 30, height: 30)
-                        .foregroundStyle(vm.attachedImageData != nil ? accent : .secondary)
+                        .foregroundStyle(hasAttachment ? accent : .secondary)
                 }
 
                 TextField(vm.editingMessageId != nil ? "修改指令后重发…" : "描述需求…", text: $vm.promptText, axis: .vertical)

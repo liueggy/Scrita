@@ -152,6 +152,12 @@ public struct SFSymbolCategory: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
     public let symbols: [String]
+
+    public init(id: String, title: String, symbols: [String]) {
+        self.id = id
+        self.title = title
+        self.symbols = symbols
+    }
 }
 
 public enum SFSymbolCatalog {
@@ -208,6 +214,13 @@ public struct CodeSnippet: Identifiable, Equatable, Sendable {
     public let title: String
     public let symbolName: String
     public let code: String
+
+    public init(id: String, title: String, symbolName: String, code: String) {
+        self.id = id
+        self.title = title
+        self.symbolName = symbolName
+        self.code = code
+    }
 
     public static let all: [CodeSnippet] = [
         CodeSnippet(
@@ -348,6 +361,14 @@ public struct ScriptableAPIDocItem: Identifiable, Equatable, Sendable {
     public let signature: String
     public let summary: String
     public let example: String
+
+    public init(id: String, name: String, signature: String, summary: String, example: String) {
+        self.id = id
+        self.name = name
+        self.signature = signature
+        self.summary = summary
+        self.example = example
+    }
 
     public static let all: [ScriptableAPIDocItem] = [
         ScriptableAPIDocItem(
