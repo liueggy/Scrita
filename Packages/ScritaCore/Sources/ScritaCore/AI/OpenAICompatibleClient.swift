@@ -324,7 +324,7 @@ public enum OpenAICompatibleClient {
         let cleanKey = AIKeySanitizer.cleanKey(apiKey)
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.httpMethod = "GET"
-        req.setValue("Scrita/2.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(ScritaBuild.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         if !cleanKey.isEmpty {
@@ -600,7 +600,7 @@ public enum OpenAICompatibleClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(stream ? "text/event-stream" : "application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        req.setValue("Scrita/2.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(ScritaBuild.userAgent, forHTTPHeaderField: "User-Agent")
         if forceCloseConnection {
             req.setValue("close", forHTTPHeaderField: "Connection")
         }

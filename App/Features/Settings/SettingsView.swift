@@ -23,7 +23,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Scrita")
                                 .font(.headline)
-                            Text("2.1.0")
+                            Text(ScritaBuild.displayVersion)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                         }
