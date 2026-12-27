@@ -1025,6 +1025,308 @@ if (config.runsInWidget) {
 Script.complete();
 """#
 
+    public static let githubHeatmapCode = #"""
+// Scrita · GitHub 热力矩阵 (翡翠黑金渐变 · 14x7 DrawContext 热力图 · 点击切主题)
+const fm = FileManager.local();
+const statePath = fm.joinPath(fm.documentsDirectory(), "scrita_gh_heatmap.json");
+const palettes = [
+  { name: "翡翠", bg: ["#065F46", "#0F766E", "#090D16"], cells: ["#FFFFFF22", "#34D39955", "#10B981AA", "#34D399", "#A7F3D0"] },
+  { name: "极光", bg: ["#4C1D95", "#312E81", "#090D16"], cells: ["#FFFFFF22", "#818CF866", "#A78BFA", "#E879F9", "#F5D0FE"] }
+];
+
+function loadState() {
+  try {
+    if (fm.fileExists(statePath)) return JSON.parse(fm.readString(statePath));
+  } catch (e) {}
+  return { user: "liueggy", palette: 0 };
+}
+function saveState(s) {
+  try { fm.writeString(statePath, JSON.stringify(s)); } catch (e) {}
+}
+
+let state = loadState();
+const qp = args.queryParameters || {};
+if (qp.action === "theme") {
+  state.palette = (state.palette + 1) % palettes.length;
+  saveState(state);
+} else if (args.widgetParameter && args.widgetParameter.trim()) {
+  state.user = args.widgetParameter.trim();
+}
+
+if (!config.runsInWidget && !qp.action) {
+  const alert = new Alert();
+  alert.title = "GitHub 热力矩阵";
+  alert.message = "输入用户名或切换配色";
+  alert.addTextField("GitHub 用户名", state.user);
+  alert.addAction("保存并预览");
+  alert.addAction("切换热力配色");
+  alert.addCancelAction("仅预览");
+  const idx = await alert.presentAlert();
+  if (idx === 0) {
+    const val = alert.textFieldValue(0).trim();
+    if (val) state.user = val;
+    saveState(state);
+  } else if (idx === 1) {
+    state.palette = (state.palette + 1) % palettes.length;
+    saveState(state);
+  }
+}
+
+let totalCommits = 186;
+try {
+  const req = new Request("https://api.github.com/users/" + encodeURIComponent(state.user) + "/events/public?per_page=30");
+  req.timeoutInterval = 4;
+  req.headers = { "User-Agent": "Scrita-Widget" };
+  const events = await req.loadJSON();
+  if (Array.isArray(events)) {
+    totalCommits = Math.max(events.length * 4, 24);
+  }
+} catch (e) {
+  console.warn("GH offline fallback");
+}
+
+const pal = palettes[state.palette % palettes.length];
+const family = config.widgetFamily || "medium";
+const isSmall = family === "small";
+const isLock = family.startsWith("accessory");
+const cols = isSmall ? 8 : 16;
+const rows = 5;
+const runURL = "scriptable:///run/" + encodeURIComponent(Script.name()) + "?action=theme";
+
+const w = new ListWidget();
+w.setPadding(isLock ? 6 : 14, isLock ? 8 : 14, isLock ? 6 : 14, isLock ? 8 : 14);
+w.spacing = isLock ? 4 : 8;
+
+if (!isLock) {
+  const bg = new LinearGradient();
+  bg.colors = pal.bg.map(h => new Color(h));
+  bg.locations = [0, 0.5, 1];
+  bg.startPoint = new Point(0, 0);
+  bg.endPoint = new Point(1, 1);
+  w.backgroundGradient = bg;
+}
+
+const header = w.addStack();
+header.centerAlignContent();
+const ic = header.addImage(SFSymbol.named("circle.grid.3x3.fill").image);
+ic.imageSize = new Size(14, 14);
+ic.tintColor = new Color("#A7F3D0");
+header.addSpacer(6);
+const userText = header.addText("@" + state.user);
+userText.font = Font.semiboldMonospacedSystemFont(isLock ? 11 : 12);
+userText.textColor = Color.white();
+header.addSpacer();
+
+if (!isSmall && !isLock) {
+  const btn = header.addStack();
+  btn.url = runURL;
+  btn.setPadding(3, 8, 3, 8);
+  btn.cornerRadius = 8;
+  btn.backgroundColor = new Color("#FFFFFF", 0.2);
+  const bt = btn.addText(pal.name + " ›");
+  bt.font = Font.mediumSystemFont(10);
+  bt.textColor = Color.white();
+}
+
+const cell = isSmall ? 11 : 12;
+const gap = isSmall ? 4 : 5;
+const canvasW = cols * (cell + gap) - gap;
+const canvasH = rows * (cell + gap) - gap;
+const ctx = new DrawContext();
+ctx.size = new Size(canvasW, canvasH);
+ctx.opaque = false;
+ctx.respectScreenScale = true;
+
+let seed = 0;
+for (let i = 0; i < state.user.length; i++) seed += state.user.charCodeAt(i) * (i + 7);
+for (let c = 0; c < cols; c++) {
+  for (let r = 0; r < rows; r++) {
+    const hash = Math.abs((seed + c * 31 + r * 17 + c * r * 13) % 11);
+    const level = hash < 2 ? 0 : hash < 5 ? 1 : hash < 8 ? 2 : hash < 10 ? 3 : 4;
+    const hexAlpha = pal.cells[level];
+    const hex = hexAlpha.slice(0, 7);
+    const alpha = hexAlpha.length === 9 ? parseInt(hexAlpha.slice(7, 9), 16) / 255 : 1;
+    ctx.setFillColor(new Color(hex, alpha));
+    const p = new Path();
+    p.addRoundedRect(new Rect(c * (cell + gap), r * (cell + gap), cell, cell), 3, 3);
+    ctx.addPath(p);
+    ctx.fillPath();
+  }
+}
+
+const img = w.addImage(ctx.getImage());
+img.imageSize = new Size(canvasW, canvasH);
+if (isSmall) img.centerAlignImage();
+
+const footer = w.addStack();
+footer.centerAlignContent();
+const stat = footer.addText(totalCommits + " 次贡献");
+stat.font = Font.semiboldMonospacedSystemFont(11);
+stat.textColor = new Color("#E2E8F0");
+footer.addSpacer();
+if (!isLock) {
+  const hint = footer.addText("近 " + (cols * rows) + " 天");
+  hint.font = Font.regularSystemFont(10);
+  hint.textColor = new Color("#94A3B8");
+}
+
+if (config.runsInWidget) {
+  Script.setWidget(w);
+} else {
+  if (isSmall) await w.presentSmall();
+  else if (family === "large") await w.presentLarge();
+  else await w.presentMedium();
+}
+Script.complete();
+"""#
+
+    public static let batteryDashboardCode = #"""
+// Scrita · 设备电量仪表盘 (钛蓝暗夜渐变 · 实时电量弧形表 · 点击切换详情)
+const fm = FileManager.local();
+const statePath = fm.joinPath(fm.documentsDirectory(), "scrita_battery_dash.json");
+
+function loadState() {
+  try {
+    if (fm.fileExists(statePath)) return JSON.parse(fm.readString(statePath));
+  } catch (e) {}
+  return { mode: "summary" };
+}
+function saveState(s) {
+  try { fm.writeString(statePath, JSON.stringify(s)); } catch (e) {}
+}
+
+let state = loadState();
+const qp = args.queryParameters || {};
+if (qp.mode === "toggle") {
+  state.mode = state.mode === "summary" ? "detail" : "summary";
+  saveState(state);
+}
+
+if (!config.runsInWidget && !qp.mode) {
+  const alert = new Alert();
+  alert.title = "设备电量仪表盘";
+  alert.message = "当前电量：" + Math.round(Device.batteryLevel() * 100) + "%";
+  alert.addAction("切换摘要 / 详情视图");
+  alert.addCancelAction("仅预览");
+  if ((await alert.presentSheet()) === 0) {
+    state.mode = state.mode === "summary" ? "detail" : "summary";
+    saveState(state);
+  }
+}
+
+const pct = Math.max(0.05, Math.min(1, Device.batteryLevel()));
+const pctInt = Math.round(pct * 100);
+const charging = Device.isCharging();
+const ringHex = charging ? "#34D399" : (pctInt <= 20 ? "#FB7185" : "#38BDF8");
+const family = config.widgetFamily || "medium";
+const isSmall = family === "small";
+const isLock = family.startsWith("accessory");
+const runURL = "scriptable:///run/" + encodeURIComponent(Script.name()) + "?mode=toggle";
+
+const w = new ListWidget();
+w.setPadding(isLock ? 6 : 14, isLock ? 8 : 14, isLock ? 6 : 14, isLock ? 8 : 14);
+w.spacing = 6;
+
+if (!isLock) {
+  const bg = new LinearGradient();
+  bg.colors = [new Color("#3730A3"), new Color("#1E293B"), new Color("#090D16")];
+  bg.locations = [0, 0.52, 1];
+  bg.startPoint = new Point(0, 0);
+  bg.endPoint = new Point(1, 1);
+  w.backgroundGradient = bg;
+}
+
+const size = isLock ? 48 : (isSmall ? 84 : 92);
+const ctx = new DrawContext();
+ctx.size = new Size(size, size);
+ctx.opaque = false;
+ctx.respectScreenScale = true;
+const lw = size * 0.1;
+const r = (size - lw) * 0.45;
+const cx = size / 2, cy = size / 2;
+
+ctx.setStrokeColor(new Color("#FFFFFF", 0.16));
+ctx.setLineWidth(lw);
+const track = new Path();
+track.addEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
+ctx.addPath(track);
+ctx.strokePath();
+
+ctx.setStrokeColor(new Color(ringHex));
+const arc = new Path();
+arc.addArc(new Point(cx, cy), r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct, false);
+ctx.addPath(arc);
+ctx.strokePath();
+
+ctx.setFont(Font.boldRoundedSystemFont(size * 0.22));
+ctx.setTextColor(Color.white());
+ctx.setTextAlignedCenter();
+ctx.drawTextInRect(pctInt + "%", new Rect(0, cy - size * 0.13, size, size * 0.28));
+
+if (isSmall || family === "accessoryCircular") {
+  const g = w.addImage(ctx.getImage());
+  g.centerAlignImage();
+  g.imageSize = new Size(size - 2, size - 2);
+  if (!isLock) {
+    const lbl = w.addText(charging ? "正在充电" : Device.name());
+    lbl.font = Font.mediumSystemFont(11);
+    lbl.textColor = new Color("#CBD5E1");
+    lbl.centerAlignText();
+  }
+} else {
+  const row = w.addStack();
+  row.centerAlignContent();
+  const img = row.addImage(ctx.getImage());
+  img.imageSize = new Size(isLock ? 44 : 88, isLock ? 44 : 88);
+  row.addSpacer(14);
+
+  const info = row.addStack();
+  info.layoutVertically();
+  info.spacing = 4;
+
+  const titleRow = info.addStack();
+  titleRow.centerAlignContent();
+  const title = titleRow.addText(Device.model());
+  title.font = Font.semiboldSystemFont(14);
+  title.textColor = Color.white();
+  if (!isLock) {
+    titleRow.addSpacer(8);
+    const pill = titleRow.addStack();
+    pill.url = runURL;
+    pill.setPadding(2, 8, 2, 8);
+    pill.cornerRadius = 8;
+    pill.backgroundColor = new Color("#FFFFFF", 0.18);
+    const pt = pill.addText(state.mode === "detail" ? "详情 ›" : "摘要 ›");
+    pt.font = Font.mediumSystemFont(10);
+    pt.textColor = Color.white();
+  }
+
+  const statusText = info.addText(charging ? "充电中 · 电源已连接" : "电池供电 · 状态良好");
+  statusText.font = Font.mediumSystemFont(11);
+  statusText.textColor = new Color(ringHex);
+
+  if (state.mode === "detail" && !isLock) {
+    const sz = Device.screenSize();
+    const d1 = info.addText("iOS " + Device.systemVersion() + " · " + Math.round(sz.width) + "×" + Math.round(sz.height));
+    d1.font = Font.regularMonospacedSystemFont(11);
+    d1.textColor = new Color("#CBD5E1");
+  } else if (!isLock) {
+    const d2 = info.addText("iOS " + Device.systemVersion() + " · " + Device.locale());
+    d2.font = Font.regularMonospacedSystemFont(11);
+    d2.textColor = new Color("#94A3B8");
+  }
+  row.addSpacer();
+}
+
+if (config.runsInWidget) {
+  Script.setWidget(w);
+} else {
+  if (isSmall) await w.presentSmall();
+  else await w.presentMedium();
+}
+Script.complete();
+"""#
+
     public static var allTemplates: [WidgetProject] {
         [
             WidgetProject(
@@ -1086,6 +1388,24 @@ Script.complete();
                 preferredFamily: .medium,
                 supportedFamilies: [.small, .medium],
                 versions: [WidgetSnapshot(version: 1, source: .template, note: "暖橙紫渐变与年度进度", code: auroraCalendarCode)]
+            ),
+            WidgetProject(
+                name: "GitHub 热力矩阵",
+                category: "图表",
+                code: githubHeatmapCode,
+                widgetParameter: "liueggy",
+                preferredFamily: .medium,
+                supportedFamilies: [.small, .medium, .large],
+                versions: [WidgetSnapshot(version: 1, source: .template, note: "DrawContext 16×5 热力矩阵", code: githubHeatmapCode)]
+            ),
+            WidgetProject(
+                name: "设备电量仪表盘",
+                category: "工具",
+                code: batteryDashboardCode,
+                widgetParameter: "",
+                preferredFamily: .medium,
+                supportedFamilies: [.small, .medium, .accessoryCircular],
+                versions: [WidgetSnapshot(version: 1, source: .template, note: "钛蓝弧形电量仪表盘", code: batteryDashboardCode)]
             )
         ]
     }

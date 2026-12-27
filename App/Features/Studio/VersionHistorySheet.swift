@@ -8,6 +8,10 @@ struct VersionHistorySheet: View {
 
     let project: WidgetProject
     let onRestore: (WidgetSnapshot) -> Void
+    var onSaveSnapshot: ((String) -> Void)? = nil
+
+    @State private var noteDraft = ""
+    @State private var diffTarget: WidgetSnapshot?
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var sortedVersions: [WidgetSnapshot] {
@@ -17,36 +21,68 @@ struct VersionHistorySheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(sortedVersions) { snap in
-                    let isCurrent = snap.version == project.currentVersion
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text("v\(snap.version)")
-                                    .font(.caption.monospaced().weight(.semibold))
-                                    .foregroundStyle(accent)
-                                Text(snap.source.rawValue)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(snap.note)
+                if let onSaveSnapshot {
+                    Section("保存快照") {
+                        HStack(spacing: 8) {
+                            TextField("版本备注（可选）", text: $noteDraft)
                                 .font(.subheadline)
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-                        }
-                        Spacer()
-                        if isCurrent {
-                            Text("当前")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(accent)
-                        } else {
-                            Button("恢复") {
-                                onRestore(snap)
-                                dismiss()
+                            Button("保存") {
+                                onSaveSnapshot(noteDraft)
+                                noteDraft = ""
                             }
-                            .font(.caption.weight(.medium))
-                            .scritaSecondaryButton()
+                            .font(.caption.weight(.semibold))
+                            .scritaPrimaryButton(tint: accent)
                             .controlSize(.small)
+                        }
+                    }
+                }
+
+                Section("版本记录（\(sortedVersions.count)）") {
+                    ForEach(sortedVersions) { snap in
+                        let isCurrent = snap.version == project.currentVersion
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text("v\(snap.version)")
+                                        .font(.caption.monospaced().weight(.semibold))
+                                        .foregroundStyle(accent)
+                                    Text(snap.source.rawValue)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color(.tertiarySystemFill), in: Capsule())
+                                }
+                                Text(snap.note)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                Text(snap.createdAt, style: .relative)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Spacer()
+
+                            if !isCurrent {
+                                Button("对比") {
+                                    diffTarget = snap
+                                }
+                                .font(.caption.weight(.medium))
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+
+                                Button("恢复") {
+                                    onRestore(snap)
+                                    dismiss()
+                                }
+                                .font(.caption.weight(.medium))
+                                .scritaSecondaryButton()
+                                .controlSize(.small)
+                            } else {
+                                Text("当前")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                            }
                         }
                     }
                 }
@@ -58,7 +94,114 @@ struct VersionHistorySheet: View {
                     Button("完成") { dismiss() }
                 }
             }
+            .sheet(item: $diffTarget) { snap in
+                CodeDiffSheet(
+                    title: "v\(snap.version) → 当前代码",
+                    oldCode: snap.code,
+                    newCode: project.code,
+                    accent: accent
+                )
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+private struct CodeDiffSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let oldCode: String
+    let newCode: String
+    let accent: Color
+
+    private var diffLines: [DiffLine] {
+        CodeDiffEngine.computeLineDiff(oldCode: oldCode, newCode: newCode)
+    }
+
+    private var stats: (added: Int, removed: Int) {
+        let added = diffLines.filter { $0.kind == .added }.count
+        let removed = diffLines.filter { $0.kind == .removed }.count
+        return (added, removed)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text("+\(stats.added)")
+                        .font(.caption.monospaced().weight(.bold))
+                        .foregroundStyle(.green)
+                    Text("-\(stats.removed)")
+                        .font(.caption.monospaced().weight(.bold))
+                        .foregroundStyle(.red)
+                    Spacer()
+                    Text("\(diffLines.count) 行")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemGroupedBackground))
+
+                Divider()
+
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(diffLines) { line in
+                            HStack(spacing: 8) {
+                                Text(prefix(for: line.kind))
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(color(for: line.kind))
+                                    .frame(width: 12)
+                                Text(line.lineNumber.map { String(format: "%3d", $0) } ?? "   ")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                Text(line.text.isEmpty ? " " : line.text)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(line.kind == .unchanged ? Color.primary.opacity(0.75) : color(for: line.kind))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(bg(for: line.kind))
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+                .background(Color(.systemBackground))
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func prefix(for kind: DiffLineKind) -> String {
+        switch kind {
+        case .added: return "+"
+        case .removed: return "-"
+        case .unchanged: return " "
+        }
+    }
+
+    private func color(for kind: DiffLineKind) -> Color {
+        switch kind {
+        case .added: return .green
+        case .removed: return .red
+        case .unchanged: return .primary
+        }
+    }
+
+    private func bg(for kind: DiffLineKind) -> Color {
+        switch kind {
+        case .added: return Color.green.opacity(0.12)
+        case .removed: return Color.red.opacity(0.12)
+        case .unchanged: return Color.clear
+        }
     }
 }

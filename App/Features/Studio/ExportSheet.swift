@@ -7,12 +7,24 @@ struct ExportSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let project: WidgetProject
+    var onApplyFix: ((String) -> Void)? = nil
+    var onExportPoster: (() -> Void)? = nil
+
     @State private var shareURL: URL?
     @State private var toastMessage: String?
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var filename: String {
         ScriptableURLBuilder.sanitizedFilename(from: project.name, mode: store.settings.exportFilenameMode)
+    }
+    private var diagnostics: [ScriptableDiagnostic] {
+        ScriptableLinter.analyze(code: project.code)
+    }
+    private var issueDiagnostics: [ScriptableDiagnostic] {
+        diagnostics.filter { $0.severity == .error || $0.severity == .warning }
+    }
+    private var canAutoWrapPreview: Bool {
+        diagnostics.contains(where: { $0.id == "no-inapp-preview" })
     }
 
     var body: some View {
@@ -34,6 +46,49 @@ struct ExportSheet: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background((ScriptableExporter.shared.isScriptableInstalled ? Color.green : Color.gray).opacity(0.14), in: Capsule())
+                    }
+                }
+
+                // Preflight check badge
+                Section("导出前预检") {
+                    if issueDiagnostics.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(.green)
+                            Text("已通过 Scriptable 兼容与预览检测")
+                                .font(.subheadline)
+                        }
+                    } else {
+                        ForEach(issueDiagnostics.prefix(3)) { diag in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: diag.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(diag.severity == .error ? Color.red : Color.orange)
+                                    .padding(.top, 2)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(diag.title)
+                                        .font(.caption.weight(.semibold))
+                                    Text(diag.suggestion)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        if canAutoWrapPreview {
+                            Button {
+                                let fixed = ScriptableLinter.ensureInAppPreviewWrapper(code: project.code)
+                                onApplyFix?(fixed)
+                                toastMessage = "已自动补全应用内预览分支"
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "wand.and.stars")
+                                    Text("一键补全 Scriptable 预览分支")
+                                        .fontWeight(.semibold)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 20, alignment: .center)
+                            }
+                            .scritaSecondaryButton()
+                        }
                     }
                 }
 
@@ -79,6 +134,15 @@ struct ExportSheet: View {
                         Label("在 Scriptable 中运行同名脚本", systemImage: "play.circle")
                     }
 
+                    if let onExportPoster {
+                        Button {
+                            dismiss()
+                            onExportPoster()
+                        } label: {
+                            Label("分享高清预览海报 PNG", systemImage: "photo")
+                        }
+                    }
+
                     Button {
                         ScriptableExporter.shared.copyToClipboard(project.code)
                         toastMessage = "已复制脚本代码"
@@ -109,7 +173,7 @@ struct ExportSheet: View {
                 ActivityView(items: [item.url])
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 

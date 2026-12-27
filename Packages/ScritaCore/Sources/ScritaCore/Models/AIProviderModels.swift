@@ -105,3 +105,30 @@ public struct AIModelSelection: Codable, Equatable, Sendable {
         self.modelId = modelId
     }
 }
+
+public struct AIProviderPreset: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let baseURL: String
+    public let regionTag: String
+
+    public init(id: String, name: String, baseURL: String, regionTag: String) {
+        self.id = id
+        self.name = name
+        self.baseURL = baseURL
+        self.regionTag = regionTag
+    }
+
+    public static let catalog: [AIProviderPreset] = [
+        AIProviderPreset(id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com/v1", regionTag: "官方"),
+        AIProviderPreset(id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", regionTag: "聚合"),
+        AIProviderPreset(id: "siliconflow", name: "硅基流动", baseURL: "https://api.siliconflow.cn/v1", regionTag: "国内"),
+        AIProviderPreset(id: "bailian", name: "阿里云百炼", baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", regionTag: "国内"),
+        AIProviderPreset(id: "ark", name: "火山方舟", baseURL: "https://ark.cn-beijing.volces.com/api/v3", regionTag: "国内"),
+        AIProviderPreset(id: "openai", name: "OpenAI", baseURL: "https://api.openai.com/v1", regionTag: "官方"),
+        AIProviderPreset(id: "gemini", name: "Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", regionTag: "兼容"),
+        AIProviderPreset(id: "moonshot", name: "Moonshot Kimi", baseURL: "https://api.moonshot.cn/v1", regionTag: "国内"),
+        AIProviderPreset(id: "zhipu", name: "智谱 GLM", baseURL: "https://open.bigmodel.cn/api/paas/v4", regionTag: "国内"),
+        AIProviderPreset(id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1", regionTag: "高速")
+    ]
+}

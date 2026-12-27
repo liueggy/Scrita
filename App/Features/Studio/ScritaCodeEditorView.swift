@@ -96,7 +96,10 @@ struct ScritaCodeEditorView: UIViewRepresentable {
     var isDark: Bool
     var pendingInsert: String?
     var undoTrigger: Int
+    var redoTrigger: Int = 0
+    var searchTargetRange: NSRange? = nil
     var onInsertHandled: () -> Void
+    var onSearchRangeHandled: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -128,6 +131,7 @@ struct ScritaCodeEditorView: UIViewRepresentable {
         tv.setState(state)
         tv.backgroundColor = theme.gutterBackgroundColor
         context.coordinator.lastUndoTrigger = undoTrigger
+        context.coordinator.lastRedoTrigger = redoTrigger
         context.coordinator.lastThemeKey = "\(fontSize)-\(isDark)-\(highContrast)"
         return tv
     }
@@ -154,12 +158,27 @@ struct ScritaCodeEditorView: UIViewRepresentable {
             context.coordinator.lastUndoTrigger = undoTrigger
             uiView.undoManager?.undo()
         }
+
+        if context.coordinator.lastRedoTrigger != redoTrigger {
+            context.coordinator.lastRedoTrigger = redoTrigger
+            uiView.undoManager?.redo()
+        }
+
+        if let range = searchTargetRange {
+            let maxLen = (uiView.text as NSString).length
+            if range.location >= 0 && range.location + range.length <= maxLen {
+                uiView.selectedRange = range
+                uiView.scrollRangeToVisible(range)
+            }
+            DispatchQueue.main.async { onSearchRangeHandled?() }
+        }
     }
 
     final class Coordinator: NSObject, TextViewDelegate {
         var parent: ScritaCodeEditorView
         var isUpdatingFromEditor = false
         var lastUndoTrigger = 0
+        var lastRedoTrigger = 0
         var lastThemeKey = ""
 
         init(_ parent: ScritaCodeEditorView) {

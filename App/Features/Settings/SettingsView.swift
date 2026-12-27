@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import ScritaCore
 
 struct SettingsView: View {
@@ -22,7 +23,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Scrita")
                                 .font(.headline)
-                            Text("1.1.1")
+                            Text("2.0.0")
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                         }
@@ -337,6 +338,20 @@ struct EditorPreviewSettingsView: View {
                 )) {
                     Label("自动快照", systemImage: "clock.arrow.circlepath")
                 }
+
+                Toggle(isOn: Binding(
+                    get: { store.settings.autoPreviewOnEdit },
+                    set: { store.settings.autoPreviewOnEdit = $0; store.persist() }
+                )) {
+                    Label("编辑实时预览", systemImage: "bolt.circle")
+                }
+
+                Toggle(isOn: Binding(
+                    get: { store.settings.enableHaptics },
+                    set: { store.settings.enableHaptics = $0; store.persist() }
+                )) {
+                    Label("触感反馈", systemImage: "hand.tap")
+                }
             }
         }
         .navigationTitle("编辑器与预览")
@@ -383,6 +398,8 @@ struct ScriptableSettingsView: View {
 struct StorageSettingsView: View {
     @Environment(ScritaStore.self) private var store
     @State private var shareBackupURL: URL?
+    @State private var showBackupImporter = false
+    @State private var statusNotice: String?
 
     var body: some View {
         Form {
@@ -399,11 +416,37 @@ struct StorageSettingsView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
+
+                Button {
+                    showBackupImporter = true
+                } label: {
+                    HStack {
+                        Label("导入备份 JSON", systemImage: "arrow.up.doc")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Button {
+                    let added = store.restoreStarterTemplates()
+                    statusNotice = added > 0 ? "已恢复 \(added) 个内置示例组件" : "内置示例组件均已存在"
+                    ScritaHaptics.light(enabled: store.settings.enableHaptics)
+                } label: {
+                    HStack {
+                        Label("恢复内置示例组件", systemImage: "arrow.counterclockwise")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                }
             }
 
             Section("缓存") {
                 Button {
                     store.clearCache()
+                    statusNotice = "已清理应用与缩略图缓存"
                 } label: {
                     HStack {
                         Label("清理缓存", systemImage: "trash")
@@ -423,6 +466,30 @@ struct StorageSettingsView: View {
             set: { if $0 == nil { shareBackupURL = nil } }
         )) { item in
             ActivityView(items: [item.url])
+        }
+        .fileImporter(
+            isPresented: $showBackupImporter,
+            allowedContentTypes: [UTType.json],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                do {
+                    let count = try store.importBackupJSON(from: url)
+                    statusNotice = "已成功导入 \(count) 个组件"
+                    ScritaHaptics.success(enabled: store.settings.enableHaptics)
+                } catch {
+                    statusNotice = "导入失败：\(error.localizedDescription)"
+                }
+            case .failure(let error):
+                statusNotice = "导入失败：\(error.localizedDescription)"
+            }
+        }
+        .alert("提示", isPresented: Binding(get: { statusNotice != nil }, set: { if !$0 { statusNotice = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(statusNotice ?? "")
         }
     }
 }

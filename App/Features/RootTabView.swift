@@ -21,11 +21,17 @@ struct RootTabView: View {
                 }
                 .tag(1)
 
+            ToolkitView()
+                .tabItem {
+                    Label("工具", systemImage: "wrench.and.screwdriver")
+                }
+                .tag(2)
+
             SettingsView()
                 .tabItem {
                     Label("设置", systemImage: "gearshape")
                 }
-                .tag(2)
+                .tag(3)
         }
         .tint(accent)
     }

@@ -127,6 +127,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var editorFontSize: Int
     public var editorWordWrap: Bool
     public var highContrastCode: Bool
+    public var autoPreviewOnEdit: Bool
+    public var enableHaptics: Bool
     public var defaultPreviewFamily: WidgetFamily
     public var allowLiveNetwork: Bool
     public var scriptTimeoutSeconds: Int
@@ -147,6 +149,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         editorFontSize: Int = 13,
         editorWordWrap: Bool = false,
         highContrastCode: Bool = false,
+        autoPreviewOnEdit: Bool = true,
+        enableHaptics: Bool = true,
         defaultPreviewFamily: WidgetFamily = .medium,
         allowLiveNetwork: Bool = true,
         scriptTimeoutSeconds: Int = 10,
@@ -166,6 +170,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.editorFontSize = editorFontSize
         self.editorWordWrap = editorWordWrap
         self.highContrastCode = highContrastCode
+        self.autoPreviewOnEdit = autoPreviewOnEdit
+        self.enableHaptics = enableHaptics
         self.defaultPreviewFamily = defaultPreviewFamily
         self.allowLiveNetwork = allowLiveNetwork
         self.scriptTimeoutSeconds = scriptTimeoutSeconds
@@ -187,6 +193,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case editorFontSize
         case editorWordWrap
         case highContrastCode
+        case autoPreviewOnEdit
+        case enableHaptics
         case defaultPreviewFamily
         case allowLiveNetwork
         case scriptTimeoutSeconds
@@ -210,6 +218,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.editorFontSize = try c.decodeIfPresent(Int.self, forKey: .editorFontSize) ?? d.editorFontSize
         self.editorWordWrap = try c.decodeIfPresent(Bool.self, forKey: .editorWordWrap) ?? d.editorWordWrap
         self.highContrastCode = try c.decodeIfPresent(Bool.self, forKey: .highContrastCode) ?? d.highContrastCode
+        self.autoPreviewOnEdit = try c.decodeIfPresent(Bool.self, forKey: .autoPreviewOnEdit) ?? d.autoPreviewOnEdit
+        self.enableHaptics = try c.decodeIfPresent(Bool.self, forKey: .enableHaptics) ?? d.enableHaptics
         self.defaultPreviewFamily = try c.decodeIfPresent(WidgetFamily.self, forKey: .defaultPreviewFamily) ?? d.defaultPreviewFamily
         self.allowLiveNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowLiveNetwork) ?? d.allowLiveNetwork
         self.scriptTimeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .scriptTimeoutSeconds) ?? d.scriptTimeoutSeconds

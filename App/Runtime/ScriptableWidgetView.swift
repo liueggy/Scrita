@@ -15,7 +15,7 @@ struct ScriptableStageView: View {
 
     var body: some View {
         ZStack {
-            wallpaperGradient
+            Self.wallpaperView(for: wallpaper)
             Group {
                 if let widget = output?.result.widget {
                     RenderedWidgetCard(
@@ -29,7 +29,7 @@ struct ScriptableStageView: View {
                     .scaleEffect(scaleFactor(for: family))
                 } else {
                     ProgressView()
-                        .tint(.white)
+                        .tint(wallpaper == .minimal ? .secondary : .white)
                 }
             }
             .opacity(isRunning ? 0.65 : 1.0)
@@ -40,7 +40,7 @@ struct ScriptableStageView: View {
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
+                .strokeBorder(wallpaper == .minimal ? .black.opacity(0.08) : .white.opacity(0.16), lineWidth: 0.75)
         )
     }
 
@@ -61,19 +61,38 @@ struct ScriptableStageView: View {
         }
     }
 
-    private var wallpaperGradient: some View {
+    static func wallpaperView(for wallpaper: WidgetWallpaper) -> some View {
         let colors: [Color]
+        let glowColor: Color
         switch wallpaper {
         case .sunset:
             colors = [Color(hex: "#581C87"), Color(hex: "#9A3412"), Color(hex: "#1E1B4B")]
-        case .indigo:
-            colors = [Color(hex: "#1E1B4B"), Color(hex: "#312E81"), Color(hex: "#0F172A")]
+            glowColor = Color(hex: "#FB923C").opacity(0.28)
         case .aurora:
             colors = [Color(hex: "#020617"), Color(hex: "#0F172A"), Color(hex: "#064E3B")]
+            glowColor = Color(hex: "#34D399").opacity(0.24)
+        case .indigo:
+            colors = [Color(hex: "#1E1B4B"), Color(hex: "#312E81"), Color(hex: "#0F172A")]
+            glowColor = Color(hex: "#818CF8").opacity(0.30)
+        case .ocean:
+            colors = [Color(hex: "#0C4A6E"), Color(hex: "#0369A1"), Color(hex: "#082F49")]
+            glowColor = Color(hex: "#38BDF8").opacity(0.28)
+        case .obsidian:
+            colors = [Color(hex: "#090D16"), Color(hex: "#18181B"), Color(hex: "#27272A")]
+            glowColor = Color(hex: "#A1A1AA").opacity(0.18)
         case .minimal:
             colors = [Color(hex: "#E2E8F0"), Color(hex: "#F1F5F9"), Color(hex: "#CBD5E1")]
+            glowColor = Color.white.opacity(0.45)
         }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        return ZStack {
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(
+                colors: [glowColor, .clear],
+                center: .topTrailing,
+                startRadius: 12,
+                endRadius: 240
+            )
+        }
     }
 }
 
@@ -152,10 +171,29 @@ struct RenderedWidgetCard: View {
         if finish == .clear || family.isLockScreen {
             Color.white.opacity(finish == .clear ? 0.18 : 0.16)
                 .background(.ultraThinMaterial)
+        } else if let bgImg = widget.backgroundImage {
+            renderBackgroundImage(bgImg)
         } else if let grad = widget.backgroundGradient, !grad.colors.isEmpty {
             makeGradient(grad)
         } else if let bg = widget.backgroundColor {
             Color(hex: bg.hex(isDark: isDark), alpha: bg.alpha)
+        } else {
+            Color(hex: "#141826")
+        }
+    }
+
+    @ViewBuilder
+    private func renderBackgroundImage(_ node: WidgetImageNode) -> some View {
+        if let cid = node.canvasId, let ui = canvasImages[cid] {
+            Image(uiImage: ui)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else if let b64 = node.remoteDataBase64,
+                  let data = Data(base64Encoded: b64),
+                  let ui = UIImage(data: data) {
+            Image(uiImage: ui)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
         } else {
             Color(hex: "#141826")
         }
@@ -174,11 +212,26 @@ struct RenderedWidgetCard: View {
 
         case .text(let node):
             let color = node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+            let textAlign: TextAlignment = {
+                switch node.alignment {
+                case "center": return .center
+                case "trailing": return .trailing
+                default: return .leading
+                }
+            }()
+            let shadowColor = node.shadowColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .clear
             let baseText = Text(node.text)
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
+                .multilineTextAlignment(textAlign)
                 .lineLimit(node.lineLimit)
                 .minimumScaleFactor(CGFloat(node.minimumScaleFactor))
+                .shadow(
+                    color: node.shadowRadius > 0 ? shadowColor : .clear,
+                    radius: CGFloat(node.shadowRadius),
+                    x: CGFloat(node.shadowOffset.x),
+                    y: CGFloat(node.shadowOffset.y)
+                )
             if inHorizontalStack {
                 return AnyView(baseText)
             }
@@ -271,7 +324,10 @@ struct RenderedWidgetCard: View {
                 height: stack.size.map { CGFloat($0.height) }
             )
             .background {
-                if let bg = stack.backgroundColor {
+                if let bgImg = stack.backgroundImage {
+                    renderBackgroundImage(bgImg)
+                        .clipShape(RoundedRectangle(cornerRadius: CGFloat(stack.cornerRadius), style: .continuous))
+                } else if let bg = stack.backgroundColor {
                     RoundedRectangle(cornerRadius: CGFloat(stack.cornerRadius), style: .continuous)
                         .fill(Color(hex: bg.hex(isDark: isDark), alpha: bg.alpha))
                 } else if let grad = stack.backgroundGradient, !grad.colors.isEmpty {
@@ -355,3 +411,54 @@ struct RenderedWidgetCard: View {
         }
     }
 }
+
+struct WidgetLiveThumbnailView: View {
+    let project: WidgetProject
+    var family: WidgetFamily = .medium
+    var wallpaper: WidgetWallpaper = .indigo
+    @Environment(\.colorScheme) private var colorScheme
+    private let cache = WidgetThumbnailCache.shared
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        let output = cache.output(for: project, family: family, isDark: isDark)
+        ZStack {
+            ScriptableStageView.wallpaperView(for: wallpaper)
+            if let widget = output?.result.widget {
+                RenderedWidgetCard(
+                    widget: widget,
+                    canvasImages: output?.canvasImages ?? [:],
+                    family: family,
+                    finish: .standard,
+                    isDark: isDark
+                )
+                .scaleEffect(thumbnailScale(for: family))
+                .allowsHitTesting(false)
+            } else {
+                VStack(spacing: 4) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.65))
+                    Text(family.shortLabel)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+        }
+        .clipped()
+        .task(id: "\(project.id.uuidString)-\(Int(project.updatedAt.timeIntervalSince1970))-\(family.rawValue)-\(isDark)") {
+            await cache.ensureRendered(project: project, family: family, isDark: isDark)
+        }
+    }
+
+    private func thumbnailScale(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .small: return 0.44
+        case .medium: return 0.34
+        case .large: return 0.24
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 0.56
+        }
+    }
+}
+

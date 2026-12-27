@@ -59,6 +59,10 @@ public enum WidgetFamily: String, CaseIterable, Codable, Sendable, Identifiable 
     public static var primaryStageChoices: [WidgetFamily] {
         [.small, .medium, .large, .accessoryRectangular]
     }
+
+    public static var lockScreenChoices: [WidgetFamily] {
+        [.accessoryRectangular, .accessoryCircular, .accessoryInline]
+    }
 }
 
 public enum WidgetFinish: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -87,8 +91,10 @@ public enum WidgetFinish: String, CaseIterable, Codable, Sendable, Identifiable 
 
 public enum WidgetWallpaper: String, CaseIterable, Codable, Sendable, Identifiable {
     case sunset
-    case indigo
     case aurora
+    case indigo
+    case ocean
+    case obsidian
     case minimal
 
     public var id: String { rawValue }
@@ -96,9 +102,11 @@ public enum WidgetWallpaper: String, CaseIterable, Codable, Sendable, Identifiab
     public var label: String {
         switch self {
         case .sunset: return "落日"
-        case .indigo: return "靛蓝"
         case .aurora: return "极光"
-        case .minimal: return "浅灰"
+        case .indigo: return "星夜"
+        case .ocean: return "深海"
+        case .obsidian: return "曜石"
+        case .minimal: return "雾白"
         }
     }
 
@@ -106,6 +114,11 @@ public enum WidgetWallpaper: String, CaseIterable, Codable, Sendable, Identifiab
         let all = Self.allCases
         guard let idx = all.firstIndex(of: self) else { return .sunset }
         return all[(idx + 1) % all.count]
+    }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = WidgetWallpaper(rawValue: raw) ?? .sunset
     }
 }
 
@@ -193,6 +206,8 @@ public struct WidgetProject: Identifiable, Codable, Equatable, Sendable {
     public var supportedFamilies: [WidgetFamily]
     public var versions: [WidgetSnapshot]
     public var messages: [ChatMessage]
+    public var isPinned: Bool
+    public var lastRenderMs: Int?
     public var updatedAt: Date
 
     public var currentVersion: Int {
@@ -209,6 +224,8 @@ public struct WidgetProject: Identifiable, Codable, Equatable, Sendable {
         supportedFamilies: [WidgetFamily] = [.small, .medium, .large],
         versions: [WidgetSnapshot] = [],
         messages: [ChatMessage] = [],
+        isPinned: Bool = false,
+        lastRenderMs: Int? = nil,
         updatedAt: Date = Date()
     ) {
         self.id = id
@@ -222,6 +239,33 @@ public struct WidgetProject: Identifiable, Codable, Equatable, Sendable {
             ? [WidgetSnapshot(version: 1, source: .template, note: "初始版本", code: code, createdAt: updatedAt)]
             : versions
         self.messages = messages
+        self.isPinned = isPinned
+        self.lastRenderMs = lastRenderMs
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, category, code, widgetParameter, preferredFamily, supportedFamilies, versions, messages, isPinned, lastRenderMs, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let now = Date()
+        let decodedCode = try c.decodeIfPresent(String.self, forKey: .code) ?? ""
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? "未命名组件"
+        self.category = try c.decodeIfPresent(String.self, forKey: .category) ?? "桌面"
+        self.code = decodedCode
+        self.widgetParameter = try c.decodeIfPresent(String.self, forKey: .widgetParameter) ?? ""
+        self.preferredFamily = try c.decodeIfPresent(WidgetFamily.self, forKey: .preferredFamily) ?? .medium
+        self.supportedFamilies = try c.decodeIfPresent([WidgetFamily].self, forKey: .supportedFamilies) ?? [.small, .medium, .large]
+        let decodedVersions = try c.decodeIfPresent([WidgetSnapshot].self, forKey: .versions) ?? []
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? now
+        self.versions = decodedVersions.isEmpty
+            ? [WidgetSnapshot(version: 1, source: .template, note: "初始版本", code: decodedCode, createdAt: self.updatedAt)]
+            : decodedVersions
+        self.messages = try c.decodeIfPresent([ChatMessage].self, forKey: .messages) ?? []
+        self.isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        self.lastRenderMs = try c.decodeIfPresent(Int.self, forKey: .lastRenderMs)
     }
 }

@@ -166,7 +166,7 @@ final class ScritaCoreTests: XCTestCase {
 
     func testInteractiveGradientTemplatesAndSettings() {
         let templates = WidgetTemplates.allTemplates
-        XCTAssertEqual(templates.count, 6)
+        XCTAssertEqual(templates.count, 8)
         XCTAssertEqual(WidgetTemplates.starterProjects.count, 4)
         for tpl in templates {
             XCTAssertTrue(tpl.code.contains("LinearGradient"), "\(tpl.name) should use LinearGradient")
@@ -182,6 +182,8 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(settings.jumpMode, .add)
         XCTAssertEqual(settings.reasoningEffort, .auto)
         XCTAssertEqual(settings.autoExpandReasoning, false)
+        XCTAssertEqual(settings.autoPreviewOnEdit, true)
+        XCTAssertEqual(settings.enableHaptics, true)
         XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF7452")
     }
 
@@ -270,6 +272,8 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(decoded.streamSSE, false)
         XCTAssertEqual(decoded.reasoningEffort, .auto)
         XCTAssertEqual(decoded.autoExpandReasoning, false)
+        XCTAssertEqual(decoded.autoPreviewOnEdit, true)
+        XCTAssertEqual(decoded.enableHaptics, true)
     }
 
     func testSummarizeStreamingContent() {
@@ -287,5 +291,52 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertTrue(closed.proseText.contains("已适配深浅色。"))
         XCTAssertEqual(closed.codeLineCount, 4)
         XCTAssertTrue(closed.isCodeFenceClosed)
+    }
+
+    func testScriptableLinterAndAutoWrapper() {
+        let badCode = """
+        const el = document.getElementById("x");
+        const w = new ListWidget();
+        const ctx = new DrawContext();
+        const data = await new Request("https://api.example.com").loadJSON();
+        Script.setWidget(w);
+        """
+        let diags = ScriptableLinter.analyze(code: badCode)
+        XCTAssertTrue(diags.contains(where: { $0.severity == .error && $0.line == 1 }))
+        XCTAssertTrue(diags.contains(where: { $0.id == "no-inapp-preview" }))
+        XCTAssertTrue(diags.contains(where: { $0.id == "drawctx-blurry" }))
+        XCTAssertTrue(diags.contains(where: { $0.id == "complete-missing" }))
+        XCTAssertTrue(diags.contains(where: { $0.id == "net-unwrapped" }))
+
+        let wrapped = ScriptableLinter.ensureInAppPreviewWrapper(code: "const w = new ListWidget();\nScript.setWidget(w);\nScript.complete();")
+        XCTAssertTrue(wrapped.contains("config.runsInWidget"))
+        XCTAssertTrue(wrapped.contains("w.presentMedium()"))
+    }
+
+    func testCodeDiffEngine() {
+        let diff = CodeDiffEngine.computeLineDiff(oldCode: "a\nb\nc", newCode: "a\nx\nc\nd")
+        XCTAssertTrue(diff.contains(where: { $0.kind == .removed && $0.text == "b" }))
+        XCTAssertTrue(diff.contains(where: { $0.kind == .added && $0.text == "x" }))
+        XCTAssertTrue(diff.contains(where: { $0.kind == .added && $0.text == "d" }))
+        XCTAssertTrue(diff.contains(where: { $0.kind == .unchanged && $0.text == "a" }))
+    }
+
+    func testToolkitModelsAndProviderPresets() throws {
+        XCTAssertEqual(GradientPreset.all.count, 10)
+        XCTAssertGreaterThanOrEqual(SFSymbolCatalog.allSymbols.count, 90)
+        XCTAssertEqual(CodeSnippet.all.count, 8)
+        XCTAssertEqual(ScriptableAPIDocItem.all.count, 10)
+        XCTAssertEqual(AIProviderPreset.catalog.count, 10)
+
+        let reqJS = RequestCodeGenerator.generateScriptableRequestJS(url: "https://api.example.com/v1", method: "POST", headers: ["X-Test": "1"])
+        XCTAssertTrue(reqJS.contains("new Request"))
+        XCTAssertTrue(reqJS.contains("POST"))
+        XCTAssertTrue(reqJS.contains("try {"))
+
+        let legacyProj = #"{"name":"旧组件","code":"const w = new ListWidget();"}"#.data(using: .utf8)!
+        let decodedProj = try JSONDecoder().decode(WidgetProject.self, from: legacyProj)
+        XCTAssertEqual(decodedProj.isPinned, false)
+        XCTAssertNil(decodedProj.lastRenderMs)
+        XCTAssertEqual(decodedProj.versions.count, 1)
     }
 }

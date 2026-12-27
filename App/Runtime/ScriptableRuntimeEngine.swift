@@ -28,6 +28,14 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         stateLock.unlock()
     }
 
+    func inspectSandboxState(for scriptName: String) -> (files: [String: String], kv: [String: String]) {
+        stateLock.lock()
+        let files = scriptFiles[scriptName] ?? [:]
+        let kv = scriptKV[scriptName] ?? [:]
+        stateLock.unlock()
+        return (files, kv)
+    }
+
     func execute(
         code: String,
         scriptName: String,

@@ -12,34 +12,29 @@ final class ScritaStore {
     var activeSelection: AIModelSelection?
     var selectedTab: Int = 0
     var activeProjectId: UUID?
+    var pendingInitialPromptProjectId: UUID?
+    var pendingInitialPromptText: String?
     var cacheSizeLabel: String = "0 KB"
 
-    private let defaults = UserDefaults.standard
-    private let projectsKey = "com.liueggy.scrita.projects"
-    private let providersKey = "com.liueggy.scrita.providers"
-    private let settingsKey = "com.liueggy.scrita.settings"
-    private let selectionKey = "com.liueggy.scrita.selection"
-    private let legacyBookmarkKey = "com.liueggy.scrita.scriptableFolderBookmark"
+    private let repository = WorkspaceRepository.shared
 
     init() {
-        // Remove legacy iCloud folder bookmark (not supported for self-signed builds)
-        defaults.removeObject(forKey: legacyBookmarkKey)
+        let loaded = repository.load()
+        var savedSettings = loaded.settings
+        var savedProviders = loaded.providers
+        var savedProjects = loaded.projects
 
-        let savedSettings = Self.decode(AppSettings.self, key: settingsKey) ?? AppSettings()
-        var savedProviders = Self.decode([AIProvider].self, key: providersKey) ?? AIProvider.defaults
-        var savedProjects = Self.decode([WidgetProject].self, key: projectsKey) ?? WidgetTemplates.starterProjects
+        var didMutate = false
 
-        var didMigrate = false
-
-        // Migration 1: Clear legacy hardcoded placeholder models for unconfigured providers
+        // Migration 1: Remove legacy hardcoded placeholder models for unconfigured providers
         for idx in savedProviders.indices {
             if !KeychainStore.hasKey(for: savedProviders[idx].id) && savedProviders[idx].hasOnlyLegacyPlaceholders {
                 savedProviders[idx].models = []
-                didMigrate = true
+                didMutate = true
             }
         }
 
-        // Migration 2: Upgrade untouched v1 non-interactive starter templates to v1.1 interactive gradient templates
+        // Migration 2: Upgrade untouched v1 non-interactive starter templates to interactive gradient templates
         for idx in savedProjects.indices {
             let p = savedProjects[idx]
             let isLikelyUntouched = p.versions.count <= 2 &&
@@ -47,23 +42,26 @@ final class ScritaStore {
                 !p.code.contains("config.runsInWidget")
             if isLikelyUntouched, let upgraded = WidgetTemplates.upgradedCode(forLegacyProjectNamed: p.name) {
                 savedProjects[idx].code = upgraded
-                if p.name == "考研倒数日" {
-                    savedProjects[idx].name = "流光倒数日"
-                }
+                if p.name == "考研倒数日" { savedProjects[idx].name = "流光倒数日" }
                 let nextV = savedProjects[idx].currentVersion + 1
                 savedProjects[idx].versions.insert(
                     WidgetSnapshot(version: nextV, source: .template, note: "升级为渐变交互模板", code: upgraded),
                     at: 0
                 )
-                didMigrate = true
+                didMutate = true
             }
+        }
+
+        // Normalize legacy default prompt if empty
+        if savedSettings.systemPromptExtra.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            savedSettings.systemPromptExtra = AppSettings().systemPromptExtra
         }
 
         self.settings = savedSettings
         self.providers = savedProviders
         self.projects = savedProjects
 
-        if let sel = Self.decode(AIModelSelection.self, key: selectionKey),
+        if let sel = loaded.activeSelection,
            savedProviders.contains(where: { $0.id == sel.providerId && $0.visibleModels.contains(where: { $0.id == sel.modelId }) }) {
             self.activeSelection = sel
         } else if let firstP = savedProviders.first(where: { !$0.visibleModels.isEmpty }),
@@ -73,9 +71,11 @@ final class ScritaStore {
             self.activeSelection = nil
         }
 
-        if didMigrate {
+        if loaded.migratedFromLegacyDefaults {
+            AppLogger.log(category: .system, level: .info, title: "工作区已迁移至独立文件存储", detail: "Application Support/ScritaWorkspace")
+        }
+        if didMutate {
             persist()
-            AppLogger.log(category: .system, level: .info, title: "已完成 v1.1 数据迁移", detail: "清理占位模型与升级默认渐变交互模板")
         }
 
         refreshCacheSize()
@@ -168,7 +168,15 @@ final class ScritaStore {
         persist()
     }
 
-    func createProject(name: String, code: String, category: String = "桌面", parameter: String = "", family: WidgetFamily? = nil) -> WidgetProject {
+    @discardableResult
+    func createProject(
+        name: String,
+        code: String,
+        category: String = "桌面",
+        parameter: String = "",
+        family: WidgetFamily? = nil,
+        initialPrompt: String? = nil
+    ) -> WidgetProject {
         let project = WidgetProject(
             name: name,
             category: category,
@@ -177,8 +185,20 @@ final class ScritaStore {
             preferredFamily: family ?? settings.defaultPreviewFamily
         )
         projects.insert(project, at: 0)
+        if let prompt = initialPrompt?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {
+            pendingInitialPromptProjectId = project.id
+            pendingInitialPromptText = prompt
+        }
         persist()
         return project
+    }
+
+    func consumePendingPrompt(for projectId: UUID) -> String? {
+        guard pendingInitialPromptProjectId == projectId else { return nil }
+        let text = pendingInitialPromptText
+        pendingInitialPromptProjectId = nil
+        pendingInitialPromptText = nil
+        return text
     }
 
     func cloneTemplate(_ template: WidgetProject) -> WidgetProject {
@@ -195,6 +215,37 @@ final class ScritaStore {
         return copy
     }
 
+    @discardableResult
+    func duplicateProject(_ project: WidgetProject) -> WidgetProject {
+        let copy = WidgetProject(
+            name: "\(project.name) 副本",
+            category: project.category,
+            code: project.code,
+            widgetParameter: project.widgetParameter,
+            preferredFamily: project.preferredFamily,
+            supportedFamilies: project.supportedFamilies,
+            versions: [WidgetSnapshot(version: 1, source: .manualEdit, note: "从「\(project.name)」复制", code: project.code)]
+        )
+        projects.insert(copy, at: 0)
+        persist()
+        return copy
+    }
+
+    func togglePin(projectId: UUID) {
+        guard let idx = projects.firstIndex(where: { $0.id == projectId }) else { return }
+        projects[idx].isPinned.toggle()
+        persist()
+    }
+
+    func renameProject(id: UUID, newName: String, category: String? = nil) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[idx].name = trimmed
+        if let category { projects[idx].category = category }
+        projects[idx].updatedAt = Date()
+        persist()
+    }
+
     func updateProject(_ project: WidgetProject) {
         guard let idx = projects.firstIndex(where: { $0.id == project.id }) else { return }
         var updated = project
@@ -203,26 +254,63 @@ final class ScritaStore {
         persist()
     }
 
+    func deleteProject(id: UUID) {
+        projects.removeAll { $0.id == id }
+        persist()
+    }
+
     func deleteProjects(at offsets: IndexSet) {
         projects.remove(atOffsets: offsets)
         persist()
     }
 
+    func restoreStarterTemplates() -> Int {
+        let existingNames = Set(projects.map(\.name))
+        var added = 0
+        for tpl in WidgetTemplates.starterProjects where !existingNames.contains(tpl.name) {
+            projects.append(tpl)
+            added += 1
+        }
+        if added > 0 { persist() }
+        return added
+    }
+
     func exportAllBackupJSON() -> URL? {
-        guard let data = try? JSONEncoder().encode(projects) else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrita-backup.json")
-        try? data.write(to: url)
-        return url
+        repository.exportArchive(projects: projects, settings: settings, providers: providers)
+    }
+
+    func importBackupJSON(from url: URL) throws -> Int {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let incoming = try repository.decodeBackupProjects(from: data)
+        var existingIds = Set(projects.map(\.id))
+        var imported = 0
+        for var p in incoming {
+            if existingIds.contains(p.id) {
+                p.id = UUID()
+                p.name += " (导入)"
+            }
+            existingIds.insert(p.id)
+            projects.insert(p, at: 0)
+            imported += 1
+        }
+        if imported > 0 {
+            persist()
+            AppLogger.shared.record(category: .system, level: .info, title: "已导入备份组件：\(imported) 个", detail: url.lastPathComponent)
+        }
+        return imported
     }
 
     func clearCache() {
         URLCache.shared.removeAllCachedResponses()
+        WidgetThumbnailCache.shared.clear()
         let tmp = FileManager.default.temporaryDirectory
         if let items = try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil) {
             for item in items { try? FileManager.default.removeItem(at: item) }
         }
         refreshCacheSize()
-        AppLogger.shared.record(category: .system, level: .info, title: "已清理应用缓存")
+        AppLogger.shared.record(category: .system, level: .info, title: "已清理应用与预览缓存")
     }
 
     func refreshCacheSize() {
@@ -238,18 +326,6 @@ final class ScritaStore {
     }
 
     func persist() {
-        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: settingsKey) }
-        if let data = try? JSONEncoder().encode(providers) { defaults.set(data, forKey: providersKey) }
-        if let data = try? JSONEncoder().encode(projects) { defaults.set(data, forKey: projectsKey) }
-        if let sel = activeSelection, let data = try? JSONEncoder().encode(sel) {
-            defaults.set(data, forKey: selectionKey)
-        } else {
-            defaults.removeObject(forKey: selectionKey)
-        }
-    }
-
-    private static func decode<T: Decodable>(_ type: T.Type, key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+        repository.save(projects: projects, providers: providers, settings: settings, selection: activeSelection)
     }
 }

@@ -48,8 +48,8 @@ final class AppLogger {
     }
 
     func formatReport(store: ScritaStore) -> String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
         let device = UIDevice.current
         let systemInfo = "\(device.systemName) \(device.systemVersion) (\(device.model))"
         let modelInfo: String

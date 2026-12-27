@@ -226,6 +226,7 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
     public var cornerRadius: Double
     public var backgroundColor: WidgetColorValue?
     public var backgroundGradient: WidgetGradientValue?
+    public var backgroundImage: WidgetImageNode?
     public var border: WidgetBorderValue?
     public var url: String?
     public var children: [WidgetElement]
@@ -239,6 +240,7 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
         cornerRadius: Double = 0,
         backgroundColor: WidgetColorValue? = nil,
         backgroundGradient: WidgetGradientValue? = nil,
+        backgroundImage: WidgetImageNode? = nil,
         border: WidgetBorderValue? = nil,
         url: String? = nil,
         children: [WidgetElement] = []
@@ -251,6 +253,7 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
         self.cornerRadius = cornerRadius
         self.backgroundColor = backgroundColor
         self.backgroundGradient = backgroundGradient
+        self.backgroundImage = backgroundImage
         self.border = border
         self.url = url
         self.children = children
@@ -313,14 +316,26 @@ public enum WidgetElement: Codable, Equatable, Sendable {
 public struct RenderedWidget: Codable, Equatable, Sendable {
     public var backgroundColor: WidgetColorValue?
     public var backgroundGradient: WidgetGradientValue?
+    public var backgroundImage: WidgetImageNode?
     public var padding: WidgetEdgeInsets
     public var spacing: Double
     public var url: String?
     public var children: [WidgetElement]
 
+    public var nodeCount: Int {
+        func count(_ els: [WidgetElement]) -> Int {
+            els.reduce(0) { acc, el in
+                if case .stack(let st) = el { return acc + 1 + count(st.children) }
+                return acc + 1
+            }
+        }
+        return count(children)
+    }
+
     public init(
         backgroundColor: WidgetColorValue? = nil,
         backgroundGradient: WidgetGradientValue? = nil,
+        backgroundImage: WidgetImageNode? = nil,
         padding: WidgetEdgeInsets = WidgetEdgeInsets(),
         spacing: Double = 0,
         url: String? = nil,
@@ -328,6 +343,7 @@ public struct RenderedWidget: Codable, Equatable, Sendable {
     ) {
         self.backgroundColor = backgroundColor
         self.backgroundGradient = backgroundGradient
+        self.backgroundImage = backgroundImage
         self.padding = padding
         self.spacing = spacing
         self.url = url
@@ -359,6 +375,9 @@ public struct DrawCommand: Codable, Equatable, Sendable {
     public var point: WidgetPointValue?
     public var points: [DrawPathPoint]?
     public var alignment: String?
+    public var sfSymbolName: String?
+    public var canvasId: String?
+    public var remoteDataBase64: String?
 
     public init(
         op: String,
@@ -371,7 +390,10 @@ public struct DrawCommand: Codable, Equatable, Sendable {
         font: WidgetFontValue? = nil,
         point: WidgetPointValue? = nil,
         points: [DrawPathPoint]? = nil,
-        alignment: String? = nil
+        alignment: String? = nil,
+        sfSymbolName: String? = nil,
+        canvasId: String? = nil,
+        remoteDataBase64: String? = nil
     ) {
         self.op = op
         self.color = color
@@ -384,6 +406,9 @@ public struct DrawCommand: Codable, Equatable, Sendable {
         self.point = point
         self.points = points
         self.alignment = alignment
+        self.sfSymbolName = sfSymbolName
+        self.canvasId = canvasId
+        self.remoteDataBase64 = remoteDataBase64
     }
 }
 

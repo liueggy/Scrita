@@ -98,6 +98,19 @@ enum DrawContextRenderer {
                         ]
                         (text as NSString).draw(in: CGRect(x: r.x, y: r.y, width: r.width, height: r.height), withAttributes: attrs)
                     }
+                case "drawImage":
+                    guard let r = cmd.rect else { continue }
+                    let targetRect = CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
+                    if let symbolName = cmd.sfSymbolName,
+                       let base = UIImage(systemName: symbolName) {
+                        let tint = cmd.color.map { UIColor(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? fillColor
+                        let tinted = base.withTintColor(tint, renderingMode: .alwaysOriginal)
+                        tinted.draw(in: targetRect)
+                    } else if let b64 = cmd.remoteDataBase64,
+                              let data = Data(base64Encoded: b64),
+                              let img = UIImage(data: data) {
+                        img.draw(in: targetRect)
+                    }
                 default:
                     continue
                 }

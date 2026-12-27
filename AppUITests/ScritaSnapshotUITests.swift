@@ -12,31 +12,32 @@ final class ScritaSnapshotUITests: XCTestCase {
 
         let widgetsTitle = app.navigationBars["组件"]
         XCTAssertTrue(widgetsTitle.waitForExistence(timeout: 15))
+        sleep(2) // Allow offline live thumbnail cache to render
         saveScreenshot(name: "01_Widgets")
 
         // Open first widget project into Studio
-        let firstCard = app.buttons.matching(NSPredicate(format: "label CONTAINS '服务器监控环'")).firstMatch
-        if firstCard.waitForExistence(timeout: 5) {
-            firstCard.tap()
+        let firstCard = app.buttons["服务器监控环"].firstMatch
+        let fallbackCard = app.buttons.matching(NSPredicate(format: "label CONTAINS '服务器监控环'")).firstMatch
+        let cardToTap = firstCard.exists ? firstCard : fallbackCard
+        if cardToTap.waitForExistence(timeout: 5) {
+            cardToTap.tap()
             sleep(3)
             saveScreenshot(name: "02_Studio")
 
-            // Open Model Picker sheet
-            let modelBtn = app.buttons["选择模型"].firstMatch
-            if modelBtn.waitForExistence(timeout: 5) {
-                modelBtn.tap()
-                sleep(1)
-                saveScreenshot(name: "03_ModelPicker")
-                let doneBtn = app.buttons["完成"].firstMatch
-                if doneBtn.exists { doneBtn.tap() }
-            }
-
-            // Switch to Code tab (Runestone Tree-sitter JS editor)
+            // Switch to Code tab (Runestone Tree-sitter JS editor + v2 toolbar)
             let codeTab = app.segmentedControls.buttons["代码"].firstMatch
             if codeTab.waitForExistence(timeout: 5) {
                 codeTab.tap()
                 sleep(1)
-                saveScreenshot(name: "04_StudioCode")
+                saveScreenshot(name: "03_StudioCode")
+            }
+
+            // Switch to Inspector tab (Console / Sandbox / Preflight)
+            let inspectorTab = app.segmentedControls.buttons["检查"].firstMatch
+            if inspectorTab.waitForExistence(timeout: 5) {
+                inspectorTab.tap()
+                sleep(1)
+                saveScreenshot(name: "04_StudioInspector")
             }
 
             // Return to root tab bar
@@ -45,41 +46,40 @@ final class ScritaSnapshotUITests: XCTestCase {
             sleep(1)
         }
 
+        // Open Templates tab (8 live templates)
+        let templatesTab = app.tabBars.buttons["模板"].firstMatch
+        if templatesTab.waitForExistence(timeout: 5) {
+            templatesTab.tap()
+            sleep(2)
+            saveScreenshot(name: "05_Templates")
+        }
+
+        // Open Toolkit tab (Gradient Studio / SF Symbols / API Tester / Docs)
+        let toolkitTab = app.tabBars.buttons["工具"].firstMatch
+        if toolkitTab.waitForExistence(timeout: 5) {
+            toolkitTab.tap()
+            sleep(1)
+            saveScreenshot(name: "06_Toolkit")
+        }
+
         // Open Settings hub tab
         let settingsTab = app.tabBars.buttons["设置"].firstMatch
         if settingsTab.waitForExistence(timeout: 5) {
             settingsTab.tap()
             sleep(1)
-            saveScreenshot(name: "05_Settings")
+            saveScreenshot(name: "07_Settings")
 
-            // Open AI Providers sub-page
+            // Open AI Providers sub-page -> DeepSeek detail
             let providersRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'AI 服务商'")).firstMatch
             if providersRow.waitForExistence(timeout: 5) {
                 providersRow.tap()
                 sleep(1)
-                saveScreenshot(name: "06_Providers")
-
-                // Open first provider detail (DeepSeek) to verify empty placeholder models & centered fetch button
                 let firstProvider = app.buttons.matching(NSPredicate(format: "label CONTAINS 'DeepSeek'")).firstMatch
                 if firstProvider.waitForExistence(timeout: 5) {
                     firstProvider.tap()
                     sleep(1)
-                    saveScreenshot(name: "07_ProviderDetail")
-                    let back1 = app.navigationBars.buttons.element(boundBy: 0).firstMatch
-                    if back1.exists { back1.tap() }
+                    saveScreenshot(name: "08_ProviderDetail")
                 }
-
-                let back2 = app.navigationBars.buttons.element(boundBy: 0).firstMatch
-                if back2.exists { back2.tap() }
-                sleep(1)
-            }
-
-            // Open Logs sub-page
-            let logsRow = app.buttons.matching(NSPredicate(format: "label CONTAINS '运行与网络日志'")).firstMatch
-            if logsRow.waitForExistence(timeout: 5) {
-                logsRow.tap()
-                sleep(1)
-                saveScreenshot(name: "08_Logs")
             }
         }
     }

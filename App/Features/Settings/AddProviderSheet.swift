@@ -21,6 +21,37 @@ struct AddProviderSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("快速预设") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(AIProviderPreset.catalog) { preset in
+                                let selected = baseURL == preset.baseURL
+                                Button {
+                                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                    name = preset.name
+                                    baseURL = preset.baseURL
+                                    models = []
+                                    statusMessage = nil
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(preset.name)
+                                            .font(.caption.weight(.semibold))
+                                        Text(preset.regionTag)
+                                            .font(.system(size: 9, weight: .medium))
+                                            .opacity(0.75)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .foregroundStyle(selected ? .white : .primary)
+                                    .background(selected ? AnyShapeStyle(accent) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
                 Section("连接") {
                     TextField("名称（如 DeepSeek）", text: $name)
                     TextField("https://api.deepseek.com/v1", text: $baseURL)

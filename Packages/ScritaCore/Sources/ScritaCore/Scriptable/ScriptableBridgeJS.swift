@@ -215,6 +215,18 @@ public enum ScriptableBridgeJS {
         });
       }
     }
+    addArc(center, radius, startAngle, endAngle, ccw = false) {
+      const cx = center.x || 0, cy = center.y || 0, r = Number(radius) || 0;
+      let start = Number(startAngle) || 0, end = Number(endAngle) || 0;
+      if (ccw && end > start) end -= Math.PI * 2;
+      if (!ccw && end < start) end += Math.PI * 2;
+      const steps = 40;
+      for (let i = 0; i <= steps; i++) {
+        const a = start + (end - start) * (i / steps);
+        const p = { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
+        if (i === 0 && this._ops.length === 0) this.move(p); else this.addLine(p);
+      }
+    }
     closeSubpath() { this._ops.push({ op: "close", x: 0, y: 0 }); }
   }
 
@@ -279,6 +291,22 @@ public enum ScriptableBridgeJS {
     }
     drawTextInRect(text, r) {
       this._commands.push({ op: "drawTextInRect", text: String(text), color: __normColor(this._textColor), font: __normFont(this._font), rect: { x: r.x, y: r.y, width: r.width, height: r.height }, alignment: this._align });
+    }
+    drawImageInRect(img, r) {
+      if (!img) return;
+      this._commands.push({
+        op: "drawImage",
+        rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+        color: __normColor(this._fillColor),
+        sfSymbolName: img.sfSymbolName || null,
+        canvasId: img.canvasId || null,
+        remoteDataBase64: img.remoteDataBase64 || null
+      });
+    }
+    drawImageAtPoint(img, pt) {
+      if (!img) return;
+      const sz = img.sfSymbolSize || 24;
+      this.drawImageInRect(img, new Rect(pt.x, pt.y, sz, sz));
     }
     getImage() {
       const id = "canvas_" + (++__canvasSeq);
@@ -412,6 +440,7 @@ public enum ScriptableBridgeJS {
       this.cornerRadius = 0;
       this.backgroundColor = null;
       this.backgroundGradient = null;
+      this.backgroundImage = null;
       this.borderColor = null;
       this.borderWidth = 0;
       this.url = null;
@@ -446,6 +475,16 @@ public enum ScriptableBridgeJS {
             startPoint: { x: this.backgroundGradient.startPoint?.x ?? 0, y: this.backgroundGradient.startPoint?.y ?? 0 },
             endPoint: { x: this.backgroundGradient.endPoint?.x ?? 0, y: this.backgroundGradient.endPoint?.y ?? 1 }
           } : null,
+          backgroundImage: this.backgroundImage ? {
+            canvasId: this.backgroundImage.canvasId || null,
+            sfSymbolName: this.backgroundImage.sfSymbolName || null,
+            remoteDataBase64: this.backgroundImage.remoteDataBase64 || null,
+            cornerRadius: this.cornerRadius || 0,
+            contentMode: "fill",
+            opacity: 1,
+            alignment: "center",
+            resizable: true
+          } : null,
           border: this.borderColor && this.borderWidth > 0 ? { color: __normColor(this.borderColor), width: this.borderWidth } : null,
           url: this.url ? String(this.url) : null,
           children: this._children.map(c => c._serialize())
@@ -458,6 +497,7 @@ public enum ScriptableBridgeJS {
     constructor() {
       this.backgroundColor = null;
       this.backgroundGradient = null;
+      this.backgroundImage = null;
       this.spacing = 0;
       this.url = null;
       this._padding = { top: 14, leading: 14, bottom: 14, trailing: 14 };
@@ -484,6 +524,16 @@ public enum ScriptableBridgeJS {
           locations: this.backgroundGradient.locations || [],
           startPoint: { x: this.backgroundGradient.startPoint?.x ?? 0, y: this.backgroundGradient.startPoint?.y ?? 0 },
           endPoint: { x: this.backgroundGradient.endPoint?.x ?? 0, y: this.backgroundGradient.endPoint?.y ?? 1 }
+        } : null,
+        backgroundImage: this.backgroundImage ? {
+          canvasId: this.backgroundImage.canvasId || null,
+          sfSymbolName: this.backgroundImage.sfSymbolName || null,
+          remoteDataBase64: this.backgroundImage.remoteDataBase64 || null,
+          cornerRadius: 0,
+          contentMode: "fill",
+          opacity: 1,
+          alignment: "center",
+          resizable: true
         } : null,
         padding: this._padding,
         spacing: this.spacing,
@@ -668,6 +718,25 @@ public enum ScriptableBridgeJS {
   const Timer = {
     schedule: (interval, repeats, fn) => { return { invalidate: () => {} }; }
   };
+  const Location = {
+    current: () => Promise.resolve({ latitude: 35.68, longitude: 139.77, altitude: 12 }),
+    setAccuracyToBest: () => {},
+    setAccuracyToKilometer: () => {},
+    reverseGeocode: () => Promise.resolve([{ locality: "Tokyo", country: "Japan" }])
+  };
+  const ScriptableUUID = {
+    string: () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16).toUpperCase();
+    })
+  };
+  class ScriptableData {
+    constructor(raw) { this._raw = String(raw ?? ""); }
+    static fromString(s) { return new ScriptableData(s); }
+    static fromBase64String(b) { return new ScriptableData(b); }
+    toRawString() { return this._raw; }
+    toBase64String() { return this._raw; }
+  }
 
   global.Color = Color;
   global.Size = Size;
@@ -694,6 +763,9 @@ public enum ScriptableBridgeJS {
   global.Safari = Safari;
   global.Notification = Notification;
   global.Timer = Timer;
+  global.Location = Location;
+  global.UUID = ScriptableUUID;
+  global.Data = ScriptableData;
   global.console = {
     log: (...a) => __emitLog("log", a),
     warn: (...a) => __emitLog("warn", a),
