@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import ScritaCore
 
 struct ExportSheet: View {
@@ -8,8 +7,6 @@ struct ExportSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let project: WidgetProject
-    @State private var jumpMode: ScriptableJumpMode = .open
-    @State private var showFolderPicker = false
     @State private var shareURL: URL?
     @State private var toastMessage: String?
 
@@ -41,53 +38,21 @@ struct ExportSheet: View {
                 }
 
                 Section {
-                    if store.isScriptableFolderBound {
-                        Picker("跳转", selection: $jumpMode) {
-                            ForEach(ScriptableJumpMode.allCases) { mode in
-                                Text(mode.label).tag(mode)
-                            }
+                    Button {
+                        ScriptableExporter.shared.copyAndOpenNew(code: project.code, projectName: project.name)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right")
+                            Text("复制代码并打开 Scriptable")
+                                .fontWeight(.semibold)
                         }
-                        .pickerStyle(.segmented)
-
-                        Button {
-                            do {
-                                _ = try ScriptableExporter.shared.writeAndOpen(
-                                    code: project.code,
-                                    projectName: project.name,
-                                    mode: jumpMode,
-                                    filenameMode: store.settings.exportFilenameMode
-                                )
-                                dismiss()
-                            } catch {
-                                toastMessage = error.localizedDescription
-                            }
-                        } label: {
-                            Label("写入并打开 Scriptable", systemImage: "arrow.up.right")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .scritaPrimaryButton(tint: accent)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    } else {
-                        Button {
-                            _ = try? ScriptableExporter.shared.writeAndOpen(
-                                code: project.code,
-                                projectName: project.name,
-                                mode: .add,
-                                filenameMode: store.settings.exportFilenameMode
-                            )
-                            dismiss()
-                        } label: {
-                            Label("复制并打开新建", systemImage: "arrow.up.right")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .scritaPrimaryButton(tint: accent)
-
-                        Button {
-                            showFolderPicker = true
-                        } label: {
-                            Label("授权 iCloud Scriptable 目录", systemImage: "folder.badge.plus")
-                        }
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
                     }
+                    .scritaPrimaryButton(tint: accent)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                } footer: {
+                    Text("跳转后在新建脚本中粘贴，点击右下角 ▶ 即可交互预览与添加桌面组件。")
                 }
 
                 Section {
@@ -100,14 +65,25 @@ struct ExportSheet: View {
                             shareURL = url
                         }
                     } label: {
-                        Label("分享 .js 文件", systemImage: "square.and.arrow.up")
+                        Label("导出 .js 文件（通过分享导入 Scriptable）", systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        ScriptableExporter.shared.openExistingInScriptable(
+                            projectName: project.name,
+                            mode: store.settings.jumpMode,
+                            filenameMode: store.settings.exportFilenameMode
+                        )
+                        dismiss()
+                    } label: {
+                        Label("在 Scriptable 中运行同名脚本", systemImage: "play.circle")
                     }
 
                     Button {
                         ScriptableExporter.shared.copyToClipboard(project.code)
-                        toastMessage = "已复制"
+                        toastMessage = "已复制脚本代码"
                     } label: {
-                        Label("复制代码", systemImage: "doc.on.doc")
+                        Label("仅复制代码", systemImage: "doc.on.doc")
                     }
                 }
 
@@ -124,24 +100,6 @@ struct ExportSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { dismiss() }
-                }
-            }
-            .onAppear {
-                jumpMode = store.settings.jumpMode
-            }
-            .fileImporter(
-                isPresented: $showFolderPicker,
-                allowedContentTypes: [.folder],
-                allowsMultipleSelection: false
-            ) { result in
-                if case .success(let urls) = result, let folder = urls.first {
-                    do {
-                        try ScriptableExporter.shared.saveFolderBookmark(for: folder)
-                        store.refreshFolderBindingState()
-                        toastMessage = "已授权目录"
-                    } catch {
-                        toastMessage = error.localizedDescription
-                    }
                 }
             }
             .sheet(item: Binding(

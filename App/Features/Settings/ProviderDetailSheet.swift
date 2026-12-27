@@ -1,7 +1,7 @@
 import SwiftUI
 import ScritaCore
 
-struct ProviderDetailSheet: View {
+struct ProviderDetailView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -10,80 +10,102 @@ struct ProviderDetailSheet: View {
 
     @State private var draftProvider: AIProvider
     @State private var apiKeyInput = ""
+    @State private var revealKey = false
     @State private var modelQuery = ""
     @State private var showVisibleOnly = false
     @State private var manualModelId = ""
     @State private var isTesting = false
     @State private var isFetching = false
     @State private var statusMessage: String?
+    @State private var statusIsError = false
+    @State private var maskedKeyPlaceholder: String
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
 
     init(provider: AIProvider) {
         self.providerId = provider.id
         self._draftProvider = State(initialValue: provider)
-    }
-
-    private var filteredModels: [AIModelItem] {
-        let q = modelQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return draftProvider.models.filter { m in
-            (!showVisibleOnly || m.isVisible) &&
-            (q.isEmpty || m.label.lowercased().contains(q) || m.id.lowercased().contains(q))
-        }
+        self._maskedKeyPlaceholder = State(initialValue: KeychainStore.maskedKey(for: provider.id))
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("连接") {
-                    TextField("名称", text: $draftProvider.name)
-                    TextField("Base URL", text: $draftProvider.baseURL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .font(.subheadline.monospaced())
-                    SecureField(KeychainStore.maskedKey(for: providerId), text: $apiKeyInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.subheadline.monospaced())
-                }
+        Form {
+            Section("连接") {
+                TextField("名称", text: $draftProvider.name)
+                TextField("Base URL", text: $draftProvider.baseURL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .font(.subheadline.monospaced())
 
-                Section {
-                    HStack(spacing: 10) {
-                        Button {
-                            Task { await runTest() }
-                        } label: {
-                            HStack {
-                                if isTesting { ProgressView().controlSize(.small) }
-                                Text(isTesting ? "测速中" : "测试连通")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .scritaSecondaryButton()
-                        .disabled(isTesting)
-
-                        Button {
-                            Task { await fetchModels() }
-                        } label: {
-                            HStack {
-                                if isFetching { ProgressView().controlSize(.small) }
-                                Label(isFetching ? "拉取中" : "拉取模型", systemImage: "arrow.clockwise")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .scritaPrimaryButton(tint: accent)
-                        .disabled(isFetching)
+                HStack(spacing: 8) {
+                    if revealKey {
+                        TextField(maskedKeyPlaceholder, text: $apiKeyInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.subheadline.monospaced())
+                    } else {
+                        SecureField(maskedKeyPlaceholder, text: $apiKeyInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.subheadline.monospaced())
                     }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(.caption)
+                    Button {
+                        revealKey.toggle()
+                    } label: {
+                        Image(systemName: revealKey ? "eye.slash" : "eye")
                             .foregroundStyle(.secondary)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(revealKey ? "隐藏 Key" : "显示 Key")
                 }
+            }
 
-                Section {
+            Section {
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await runTest() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isTesting { ProgressView().controlSize(.small) }
+                            Text(isTesting ? "测速中…" : "测试连通")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                    }
+                    .scritaSecondaryButton()
+                    .disabled(isTesting || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    Button {
+                        Task { await fetchModels() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isFetching {
+                                ProgressView().controlSize(.small).tint(.white)
+                            }
+                            Text(isFetching ? "拉取中…" : "拉取模型")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                    }
+                    .scritaPrimaryButton(tint: accent)
+                    .disabled(isFetching || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(statusIsError ? Color.red : Color.secondary)
+                }
+            }
+
+            Section {
+                if draftProvider.models.isEmpty {
+                    Text("尚未拉取模型，点击上方「拉取模型」或手动添加。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
                     Picker("筛选", selection: $showVisibleOnly) {
                         Text("全部 \(draftProvider.models.count)").tag(false)
                         Text("可见 \(draftProvider.visibleModels.count)").tag(true)
@@ -121,63 +143,88 @@ struct ProviderDetailSheet: View {
                             }
                         }
                     }
-
-                    HStack {
-                        TextField("手动添加模型 ID", text: $manualModelId)
-                            .font(.subheadline.monospaced())
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("添加") {
-                            let id = manualModelId.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !id.isEmpty, !draftProvider.models.contains(where: { $0.id == id }) else { return }
-                            draftProvider.models.insert(AIModelItem(id: id, isVisible: true), at: 0)
-                            manualModelId = ""
-                        }
-                        .disabled(manualModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                } header: {
-                    Text("模型可见性")
                 }
 
-                if store.providers.count > 1 {
-                    Section {
-                        Button("删除服务商", role: .destructive) {
-                            store.deleteProvider(id: providerId)
-                            dismiss()
-                        }
+                HStack {
+                    TextField("手动添加模型 ID", text: $manualModelId)
+                        .font(.subheadline.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("添加") {
+                        let id = manualModelId.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !id.isEmpty, !draftProvider.models.contains(where: { $0.id == id }) else { return }
+                        draftProvider.models.insert(AIModelItem(id: id, isVisible: true), at: 0)
+                        manualModelId = ""
+                    }
+                    .disabled(manualModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                HStack {
+                    Text("模型可见性")
+                    Spacer()
+                    if !draftProvider.models.isEmpty {
+                        Text("\(draftProvider.visibleModels.count) / \(draftProvider.models.count)")
+                            .font(.caption.monospaced())
                     }
                 }
             }
-            .navigationTitle(draftProvider.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("保存") {
-                        store.updateProvider(draftProvider, apiKey: apiKeyInput.isEmpty ? nil : apiKeyInput)
+
+            if store.providers.count > 1 {
+                Section {
+                    Button("删除服务商", role: .destructive) {
+                        store.deleteProvider(id: providerId)
                         dismiss()
                     }
-                    .fontWeight(.semibold)
                 }
+            }
+        }
+        .navigationTitle(draftProvider.name.isEmpty ? "服务商" : draftProvider.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("保存") {
+                    persistChanges()
+                    dismiss()
+                }
+                .fontWeight(.semibold)
             }
         }
     }
 
     private func resolvedKey() -> String {
-        let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? KeychainStore.load(for: providerId) : trimmed
+        let cleanedInput = AIKeySanitizer.cleanKey(apiKeyInput)
+        return cleanedInput.isEmpty ? KeychainStore.load(for: providerId) : cleanedInput
+    }
+
+    private func persistChanges() {
+        let cleanedInput = AIKeySanitizer.cleanKey(apiKeyInput)
+        draftProvider.baseURL = OpenAICompatibleClient.normalizeBaseURL(draftProvider.baseURL)
+        store.updateProvider(draftProvider, apiKey: cleanedInput.isEmpty ? nil : cleanedInput)
+        if !cleanedInput.isEmpty {
+            apiKeyInput = ""
+            maskedKeyPlaceholder = KeychainStore.maskedKey(for: providerId)
+        }
     }
 
     private func runTest() async {
         isTesting = true
         statusMessage = nil
+        statusIsError = false
+        let key = resolvedKey()
+        let base = OpenAICompatibleClient.normalizeBaseURL(draftProvider.baseURL)
         do {
-            let ms = try await OpenAICompatibleClient.testConnection(baseURL: draftProvider.baseURL, apiKey: resolvedKey())
+            let ms = try await OpenAICompatibleClient.testConnection(
+                baseURL: base,
+                apiKey: key,
+                onLog: { level, title, detail in
+                    AppLogger.log(category: .ai, level: level, title: title, detail: detail)
+                }
+            )
             draftProvider.lastLatencyMs = ms
-            statusMessage = "连通正常 · \(ms)ms"
+            persistChanges()
+            statusMessage = "连通正常 · \(ms)ms（已自动保存）"
         } catch {
+            statusIsError = true
             statusMessage = error.localizedDescription
         }
         isTesting = false
@@ -186,8 +233,17 @@ struct ProviderDetailSheet: View {
     private func fetchModels() async {
         isFetching = true
         statusMessage = nil
+        statusIsError = false
+        let key = resolvedKey()
+        let base = OpenAICompatibleClient.normalizeBaseURL(draftProvider.baseURL)
         do {
-            let remote = try await OpenAICompatibleClient.fetchModels(baseURL: draftProvider.baseURL, apiKey: resolvedKey())
+            let remote = try await OpenAICompatibleClient.fetchModels(
+                baseURL: base,
+                apiKey: key,
+                onLog: { level, title, detail in
+                    AppLogger.log(category: .ai, level: level, title: title, detail: detail)
+                }
+            )
             var existingMap = Dictionary(uniqueKeysWithValues: draftProvider.models.map { ($0.id, $0) })
             var added = 0
             for item in remote {
@@ -197,8 +253,10 @@ struct ProviderDetailSheet: View {
                     added += 1
                 }
             }
-            statusMessage = "已拉取 \(remote.count) 个（新增 \(added)）"
+            persistChanges()
+            statusMessage = "已拉取 \(remote.count) 个（新增 \(added)，已自动保存）"
         } catch {
+            statusIsError = true
             statusMessage = error.localizedDescription
         }
         isFetching = false

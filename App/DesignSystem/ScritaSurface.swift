@@ -100,12 +100,3 @@ extension View {
             )
     }
 }
-
-enum ScritaSystemMaterial {
-    static var currentLabel: String {
-        if #available(iOS 26.0, *) {
-            return "自动 · iOS 26 玻璃"
-        }
-        return "自动 · iOS 17–18"
-    }
-}

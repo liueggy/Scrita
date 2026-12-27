@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 import ScritaCore
 
 struct StudioView: View {
@@ -28,6 +29,8 @@ struct StudioView: View {
 
     @State private var promptText = ""
     @State private var isGenerating = false
+    @State private var generationTask: Task<Void, Never>?
+    @State private var editingMessageId: UUID?
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var attachedImageData: Data?
     @FocusState private var isPromptFocused: Bool
@@ -39,6 +42,7 @@ struct StudioView: View {
     @State private var showModelPicker = false
     @State private var showExportSheet = false
     @State private var showHistorySheet = false
+    @State private var showLogsSheet = false
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var isDark: Bool { colorScheme == .dark }
@@ -46,7 +50,7 @@ struct StudioView: View {
     var body: some View {
         Group {
             if let current = project {
-                contentBody(project: current)
+                contentBody(currentProject: current)
             } else {
                 ProgressView()
             }
@@ -101,6 +105,10 @@ struct StudioView: View {
             }
         }
         .onAppear { loadProject() }
+        .onDisappear {
+            generationTask?.cancel()
+            generationTask = nil
+        }
         .onChange(of: isPromptFocused) { _, focused in
             withAnimation(.spring(duration: 0.28)) {
                 isStageCollapsed = focused
@@ -129,12 +137,22 @@ struct StudioView: View {
                 }
             }
         }
+        .sheet(isPresented: $showLogsSheet) {
+            NavigationStack {
+                AppLogsView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("关闭") { showLogsSheet = false }
+                        }
+                    }
+            }
+        }
     }
 
     @ViewBuilder
-    private func contentBody(project: WidgetProject) -> some View {
+    private func contentBody(currentProject: WidgetProject) -> some View {
         VStack(spacing: 8) {
-            stageSection(project: project)
+            stageSection(currentProject: currentProject)
                 .padding(.horizontal, 12)
                 .padding(.top, 4)
 
@@ -147,7 +165,7 @@ struct StudioView: View {
                         .lineLimit(1)
                     Spacer()
                     Button {
-                        Task { await triggerAIFix(errorMessage: err, line: runtimeOutput?.result.errorLine) }
+                        triggerAIFix(errorMessage: err, line: runtimeOutput?.result.errorLine)
                     } label: {
                         Label("修复", systemImage: "sparkles")
                             .font(.caption.weight(.semibold))
@@ -173,7 +191,7 @@ struct StudioView: View {
             Group {
                 switch workspaceTab {
                 case .chat:
-                    chatBody(project: project)
+                    chatBody(currentProject: currentProject)
                 case .code:
                     codeBody
                 case .debug:
@@ -187,7 +205,7 @@ struct StudioView: View {
     }
 
     @ViewBuilder
-    private func stageSection(project: WidgetProject) -> some View {
+    private func stageSection(currentProject: WidgetProject) -> some View {
         if isStageCollapsed {
             Button {
                 withAnimation(.spring(duration: 0.28)) {
@@ -222,7 +240,10 @@ struct StudioView: View {
                     family: family,
                     wallpaper: wallpaper,
                     finish: finish,
-                    isRunning: isRunning
+                    isRunning: isRunning,
+                    onTapURL: { urlStr in
+                        Task { await handleWidgetTapURL(urlStr) }
+                    }
                 )
                 .overlay(alignment: .top) {
                     HStack {
@@ -332,26 +353,81 @@ struct StudioView: View {
         }
     }
 
-    private func chatBody(project: WidgetProject) -> some View {
+    private func chatBody(currentProject: WidgetProject) -> some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(project.messages) { msg in
+                ForEach(currentProject.messages) { msg in
                     if msg.role == .user {
-                        HStack {
-                            Spacer(minLength: 44)
+                        HStack(alignment: .bottom, spacing: 6) {
+                            Spacer(minLength: 24)
+                            Button {
+                                beginEditing(msg)
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(editingMessageId == msg.id ? accent : .secondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(Color(.tertiarySystemFill), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("编辑指令")
+
                             Text(msg.text)
                                 .font(.subheadline)
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
-                                .background(accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(
+                                    editingMessageId == msg.id ? accent.opacity(0.75) : accent,
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                )
+                                .contextMenu {
+                                    Button {
+                                        beginEditing(msg)
+                                    } label: {
+                                        Label("编辑并重新发送", systemImage: "pencil")
+                                    }
+                                    Button {
+                                        UIPasteboard.general.string = msg.text
+                                    } label: {
+                                        Label("复制", systemImage: "doc.on.doc")
+                                    }
+                                }
                         }
                     } else {
+                        let isErrorBubble = msg.text.hasPrefix("请求失败") || msg.text.hasPrefix("当前服务商") || msg.text.hasPrefix("尚未选择可用模型")
                         HStack {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(msg.text)
                                     .font(.subheadline)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(isErrorBubble ? Color.red : Color.primary)
+                                    .textSelection(.enabled)
+
+                                if isErrorBubble {
+                                    HStack(spacing: 10) {
+                                        Button {
+                                            showLogsSheet = true
+                                        } label: {
+                                            Label("查看日志", systemImage: "doc.text.magnifyingglass")
+                                                .font(.caption.weight(.medium))
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+
+                                        if msg.text.contains("服务商") || msg.text.contains("可用模型") {
+                                            Button {
+                                                store.selectedTab = 2
+                                                dismiss()
+                                            } label: {
+                                                Text("前往设置")
+                                                    .font(.caption.weight(.medium))
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                        }
+                                    }
+                                }
+
                                 if let ver = msg.snapshotVersion {
                                     HStack(spacing: 8) {
                                         Text("v\(ver)")
@@ -387,20 +463,26 @@ struct StudioView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
+                        Button("暂停") {
+                            stopGeneration()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(accent)
                     }
                     .padding(.horizontal, 4)
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(["霓虹配色", "延迟折线", "锁屏布局"], id: \.self) { chip in
+                        ForEach(["极光渐变", "点击切换视图", "锁屏布局"], id: \.self) { chip in
                             Button(chip) {
-                                Task { await sendPrompt(chip) }
+                                startPromptTask(chip)
                             }
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .scritaControlCapsule(interactive: true)
+                            .disabled(isGenerating)
                         }
                     }
                 }
@@ -443,6 +525,30 @@ struct StudioView: View {
                         }
                     }
                 }
+
+                Button {
+                    showLogsSheet = true
+                } label: {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                }
+                .accessibilityLabel("全局日志")
+
+                Button {
+                    let text = logs.map { "[\($0.timestamp)] [\($0.level.label)] \($0.message)" }.joined(separator: "\n")
+                    UIPasteboard.general.string = text
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                }
+                .accessibilityLabel("复制日志")
+
                 Button("模拟报错") {
                     Task { await simulateError() }
                 }
@@ -506,7 +612,7 @@ struct StudioView: View {
                     }
                     Spacer()
                     Button {
-                        if let project { store.updateProject(project) }
+                        if let liveProject = self.project { store.updateProject(liveProject) }
                         Task { await runPreview() }
                     } label: {
                         Label("运行", systemImage: "play.fill")
@@ -523,6 +629,27 @@ struct StudioView: View {
             }
         } else {
             VStack(spacing: 6) {
+                if editingMessageId != nil {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pencil")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(accent)
+                        Text("编辑已发指令")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Button {
+                            cancelEditing()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("取消编辑")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(accent.opacity(0.1), in: Capsule())
+                }
+
                 if let attachedImageData, let ui = UIImage(data: attachedImageData) {
                     HStack(spacing: 8) {
                         Image(uiImage: ui)
@@ -549,21 +676,22 @@ struct StudioView: View {
                             .foregroundStyle(attachedImageData != nil ? accent : .secondary)
                     }
 
-                    TextField("描述需求…", text: $promptText)
+                    TextField(editingMessageId != nil ? "修改指令后重发…" : "描述需求…", text: $promptText)
                         .font(.subheadline)
                         .focused($isPromptFocused)
                         .submitLabel(.send)
                         .onSubmit {
+                            guard !isGenerating else { return }
                             let text = promptText
                             promptText = ""
-                            Task { await sendPrompt(text) }
+                            startPromptTask(text)
                         }
 
                     Button {
                         showModelPicker = true
                     } label: {
                         HStack(spacing: 4) {
-                            Text(store.activeProviderAndModel?.model.label ?? "模型")
+                            Text(store.activeProviderAndModel?.model.label ?? "选择模型")
                                 .font(.caption.weight(.medium))
                                 .lineLimit(1)
                             Image(systemName: "chevron.down")
@@ -576,18 +704,32 @@ struct StudioView: View {
                     }
                     .accessibilityLabel("选择模型")
 
-                    Button {
-                        let text = promptText
-                        promptText = ""
-                        Task { await sendPrompt(text) }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(accent, in: Circle())
+                    if isGenerating {
+                        Button {
+                            stopGeneration()
+                        } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(accent, in: Circle())
+                        }
+                        .accessibilityLabel("暂停生成")
+                    } else {
+                        Button {
+                            let text = promptText
+                            promptText = ""
+                            startPromptTask(text)
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(accent, in: Circle())
+                        }
+                        .disabled(promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel("发送")
                     }
-                    .disabled(promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
@@ -625,20 +767,40 @@ struct StudioView: View {
         }
     }
 
-    private func runPreview() async {
-        guard let project else { return }
+    private func runPreview(queryParameters: [String: String] = [:]) async {
+        guard let liveProject = self.project else { return }
         isRunning = true
         let output = await ScriptableRuntimeEngine.shared.execute(
-            code: project.code,
-            scriptName: project.name,
+            code: liveProject.code,
+            scriptName: liveProject.name,
             family: family,
-            parameter: project.widgetParameter,
+            parameter: liveProject.widgetParameter,
+            queryParameters: queryParameters,
             isDark: isDark,
             allowLiveNetwork: store.settings.allowLiveNetwork,
             timeoutSeconds: store.settings.scriptTimeoutSeconds
         )
         runtimeOutput = output
         isRunning = false
+    }
+
+    private func handleWidgetTapURL(_ urlStr: String) async {
+        guard let comps = URLComponents(string: urlStr) else { return }
+        var params: [String: String] = [:]
+        for item in comps.queryItems ?? [] {
+            if let val = item.value {
+                params[item.name] = val
+            }
+        }
+        guard !params.isEmpty else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        AppLogger.shared.record(
+            category: .runtime,
+            level: .info,
+            title: "预览交互触发：\(project?.name ?? "Widget")",
+            detail: "\(params)"
+        )
+        await runPreview(queryParameters: params)
     }
 
     private func simulateError() async {
@@ -656,7 +818,28 @@ struct StudioView: View {
         Task { await runPreview() }
     }
 
-    private func triggerAIFix(errorMessage: String, line: Int?) async {
+    private func beginEditing(_ msg: ChatMessage) {
+        editingMessageId = msg.id
+        promptText = msg.text
+        if let b64 = msg.imageDataBase64, let data = Data(base64Encoded: b64) {
+            attachedImageData = data
+        }
+        isPromptFocused = true
+    }
+
+    private func cancelEditing() {
+        editingMessageId = nil
+        promptText = ""
+        attachedImageData = nil
+        isPromptFocused = false
+    }
+
+    private func stopGeneration() {
+        generationTask?.cancel()
+        generationTask = nil
+    }
+
+    private func triggerAIFix(errorMessage: String, line: Int?) {
         guard let current = project else { return }
         let fixPrompt = ScriptablePromptBuilder.errorRepairPrompt(
             code: current.code,
@@ -666,82 +849,170 @@ struct StudioView: View {
             recentLogs: runtimeOutput?.result.logs ?? [],
             includeLogs: store.settings.autoAttachLogsOnFix
         )
-        await sendPrompt(fixPrompt, isFix: true)
+        startPromptTask(fixPrompt, displayText: "修复运行报错：\(errorMessage)", isFix: true)
     }
 
-    private func sendPrompt(_ rawText: String, isFix: Bool = false) async {
+    private func startPromptTask(_ rawText: String, displayText: String? = nil, isFix: Bool = false) {
+        generationTask?.cancel()
+        generationTask = Task {
+            await sendPrompt(rawText, displayText: displayText, isFix: isFix)
+        }
+    }
+
+    private func sendPrompt(_ rawText: String, displayText: String? = nil, isFix: Bool = false) async {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var current = project else { return }
-        guard let sel = store.activeProviderAndModel else { return }
-        let apiKey = KeychainStore.load(for: sel.provider.id)
+
+        if let editId = editingMessageId,
+           let editIdx = current.messages.firstIndex(where: { $0.id == editId }) {
+            if let baseVer = current.messages[editIdx].baseSnapshotVersion,
+               let snap = current.versions.first(where: { $0.version == baseVer }) {
+                current.code = snap.code
+            }
+            current.messages.removeSubrange(editIdx...)
+            editingMessageId = nil
+        }
 
         let imageB64 = attachedImageData?.base64EncodedString()
         attachedImageData = nil
-
-        current.messages.append(ChatMessage(role: .user, text: isFix ? "修复当前运行报错" : trimmed, imageDataBase64: imageB64))
-        project = current
-        isGenerating = true
         workspaceTab = .chat
         isPromptFocused = false
 
+        guard let sel = store.activeProviderAndModel else {
+            current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
+            current.messages.append(ChatMessage(role: .assistant, text: "尚未选择可用模型，请先在「设置 → AI 服务商」拉取并启用模型。"))
+            project = current
+            store.updateProject(current)
+            return
+        }
+
+        let apiKey = KeychainStore.load(for: sel.provider.id)
+        if apiKey.isEmpty {
+            current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
+            current.messages.append(ChatMessage(role: .assistant, text: "当前服务商（\(sel.provider.name)）尚未填写 API Key，请前往「设置 → AI 服务商」配置。"))
+            project = current
+            store.updateProject(current)
+            return
+        }
+
+        let userMsg = ChatMessage(
+            role: .user,
+            text: displayText ?? trimmed,
+            imageDataBase64: imageB64,
+            baseSnapshotVersion: current.currentVersion
+        )
+        current.messages.append(userMsg)
         var historyForAI = current.messages
-        if isFix {
-            historyForAI.append(ChatMessage(role: .user, text: trimmed))
+        if isFix, let lastIdx = historyForAI.indices.last {
+            historyForAI[lastIdx] = ChatMessage(role: .user, text: trimmed, imageDataBase64: imageB64)
+        }
+
+        let placeholderId = UUID()
+        current.messages.append(ChatMessage(id: placeholderId, role: .assistant, text: "…"))
+        project = current
+        isGenerating = true
+
+        defer {
+            isGenerating = false
+            generationTask = nil
         }
 
         do {
-            let placeholderId = UUID()
-            current.messages.append(ChatMessage(id: placeholderId, role: .assistant, text: "…"))
-            project = current
-
             let finalResponse = try await OpenAICompatibleClient.sendChat(
                 baseURL: sel.provider.baseURL,
                 apiKey: apiKey,
                 model: sel.model.id,
-                systemPrompt: ScriptablePromptBuilder.systemPrompt(extra: store.settings.systemPromptExtra),
+                systemPrompt: ScriptablePromptBuilder.systemPrompt(
+                    extra: store.settings.systemPromptExtra,
+                    currentCode: current.code,
+                    targetFamily: family
+                ),
                 messages: historyForAI,
                 temperature: store.settings.temperature,
                 stream: store.settings.streamSSE,
+                onLog: { level, title, detail in
+                    AppLogger.log(category: .ai, level: level, title: title, detail: detail)
+                },
                 onDelta: { partial in
                     Task { @MainActor in
+                        guard !Task.isCancelled else { return }
                         if let idx = self.project?.messages.firstIndex(where: { $0.id == placeholderId }) {
                             self.project?.messages[idx].text = partial
                         }
                     }
                 }
             )
-            var newVersion: Int?
-            var diff: String?
-            if let extracted = ScriptableCodeExtractor.extractJavaScript(from: finalResponse) {
-                diff = ScriptableCodeExtractor.diffSummary(oldCode: current.code, newCode: extracted)
-                current.code = extracted
-                if store.settings.autoSnapshot {
-                    let nextV = current.currentVersion + 1
-                    newVersion = nextV
-                    current.versions.insert(
-                        WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String((isFix ? "AI 修复" : trimmed).prefix(28)), code: extracted),
-                        at: 0
-                    )
-                }
-            }
-            if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
-                current.messages[idx].text = finalResponse.replacingOccurrences(of: #"```[\s\S]*?```"#, with: "代码已更新。", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
-                if current.messages[idx].text.isEmpty { current.messages[idx].text = "已更新预览。" }
-                current.messages[idx].snapshotVersion = newVersion
-                current.messages[idx].diffSummary = diff
-            }
+            try applyResponse(finalResponse, to: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix)
             project = current
             store.updateProject(current)
             await runPreview()
+        } catch is CancellationError {
+            handleCancelled(current: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix)
+            project = current
+            store.updateProject(current)
+        } catch let urlErr as URLError where urlErr.code == .cancelled {
+            handleCancelled(current: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix)
+            project = current
+            store.updateProject(current)
         } catch {
-            if let idx = current.messages.firstIndex(where: { $0.text == "…" }) {
-                current.messages[idx].text = "请求失败：\(error.localizedDescription)\n请先在「设置 → AI 服务商」填入 API Key。"
+            var message = "请求失败（\(sel.provider.name) · \(sel.model.label)）：\(error.localizedDescription)"
+            if let clientErr = error as? OpenAIClientError, let code = clientErr.statusCode, (code == 401 || code == 403) {
+                message += "\n请检查该服务商的 API Key 是否正确。"
+            }
+            if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
+                current.messages[idx].text = message
             } else {
-                current.messages.append(ChatMessage(role: .assistant, text: "请求失败：\(error.localizedDescription)"))
+                current.messages.append(ChatMessage(role: .assistant, text: message))
             }
             project = current
             store.updateProject(current)
         }
-        isGenerating = false
+    }
+
+    private func applyResponse(_ finalResponse: String, to current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool) throws {
+        var newVersion: Int?
+        var diff: String?
+        if let extracted = ScriptableCodeExtractor.extractJavaScript(from: finalResponse) {
+            diff = ScriptableCodeExtractor.diffSummary(oldCode: current.code, newCode: extracted)
+            current.code = extracted
+            if store.settings.autoSnapshot {
+                let nextV = current.currentVersion + 1
+                newVersion = nextV
+                current.versions.insert(
+                    WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: extracted),
+                    at: 0
+                )
+            }
+        }
+        if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
+            let cleaned = finalResponse
+                .replacingOccurrences(of: #"```[\s\S]*?```"#, with: "代码已更新。", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            current.messages[idx].text = cleaned.isEmpty ? "已更新预览。" : cleaned
+            current.messages[idx].snapshotVersion = newVersion
+            current.messages[idx].diffSummary = diff
+        }
+    }
+
+    private func handleCancelled(current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool) {
+        let partial = project?.messages.first(where: { $0.id == placeholderId })?.text ?? ""
+        if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
+            if partial.isEmpty || partial == "…" || partial.hasPrefix("思考中…") {
+                current.messages[idx].text = "已暂停生成。"
+            } else if let extracted = ScriptableCodeExtractor.extractJavaScript(from: partial) {
+                current.code = extracted
+                current.messages[idx].text = "已暂停生成（已保留已接收代码）。"
+                if store.settings.autoSnapshot {
+                    let nextV = current.currentVersion + 1
+                    current.versions.insert(
+                        WidgetSnapshot(version: nextV, source: isFix ? .aiFix : .aiGenerated, note: String(promptNote.prefix(28)), code: extracted),
+                        at: 0
+                    )
+                    current.messages[idx].snapshotVersion = nextV
+                }
+            } else {
+                current.messages[idx].text = partial + "\n\n（已暂停生成）"
+            }
+        }
     }
 }

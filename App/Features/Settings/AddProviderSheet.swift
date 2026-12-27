@@ -7,71 +7,99 @@ struct AddProviderSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var name = ""
-    @State private var baseURL = "https://api.openai.com/v1"
+    @State private var baseURL = ""
     @State private var apiKey = ""
+    @State private var revealKey = false
     @State private var models: [AIModelItem] = []
     @State private var manualModelId = ""
     @State private var isFetching = false
     @State private var statusMessage: String?
+    @State private var statusIsError = false
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("名称", text: $name)
-                    TextField("Base URL", text: $baseURL)
+                Section("连接") {
+                    TextField("名称（如 DeepSeek）", text: $name)
+                    TextField("https://api.deepseek.com/v1", text: $baseURL)
                         .font(.subheadline.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    SecureField("API Key", text: $apiKey)
-                        .font(.subheadline.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    HStack(spacing: 8) {
+                        if revealKey {
+                            TextField("API Key", text: $apiKey)
+                                .font(.subheadline.monospaced())
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } else {
+                            SecureField("API Key", text: $apiKey)
+                                .font(.subheadline.monospaced())
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        Button {
+                            revealKey.toggle()
+                        } label: {
+                            Image(systemName: revealKey ? "eye.slash" : "eye")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 Section {
                     Button {
                         Task { await fetchModels() }
                     } label: {
-                        HStack {
-                            if isFetching { ProgressView().controlSize(.small) }
-                            Label(isFetching ? "拉取中" : "拉取模型列表", systemImage: "arrow.clockwise")
+                        HStack(spacing: 6) {
+                            if isFetching {
+                                ProgressView().controlSize(.small).tint(.white)
+                            }
+                            Text(isFetching ? "拉取中…" : "拉取模型列表")
+                                .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
                     }
                     .scritaPrimaryButton(tint: accent)
                     .disabled(isFetching || baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
 
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(statusIsError ? Color.red : Color.secondary)
                     }
                 }
 
                 Section {
-                    ForEach($models) { $model in
-                        Toggle(isOn: $model.isVisible) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(model.label)
-                                        .font(.subheadline.weight(.medium))
-                                    if model.supportsVision {
-                                        Text("视觉")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
-                                            .background(Color(.tertiarySystemFill), in: Capsule())
+                    if models.isEmpty {
+                        Text("尚未拉取模型，不会填入占位模型。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach($models) { $model in
+                            Toggle(isOn: $model.isVisible) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(model.label)
+                                            .font(.subheadline.weight(.medium))
+                                        if model.supportsVision {
+                                            Text("视觉")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color(.tertiarySystemFill), in: Capsule())
+                                        }
                                     }
+                                    Text(model.id)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
-                                Text(model.id)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
                             }
                         }
                     }
@@ -93,8 +121,10 @@ struct AddProviderSheet: View {
                     HStack {
                         Text("模型可见性")
                         Spacer()
-                        Text("\(models.filter(\.isVisible).count) / \(models.count)")
-                            .font(.caption.monospaced())
+                        if !models.isEmpty {
+                            Text("\(models.filter(\.isVisible).count) / \(models.count)")
+                                .font(.caption.monospaced())
+                        }
                     }
                 }
             }
@@ -107,6 +137,7 @@ struct AddProviderSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("保存") { saveProvider() }
                         .fontWeight(.semibold)
+                        .disabled(baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -115,11 +146,20 @@ struct AddProviderSheet: View {
     private func fetchModels() async {
         isFetching = true
         statusMessage = nil
+        statusIsError = false
+        let cleanKey = AIKeySanitizer.cleanKey(apiKey)
         do {
-            let remote = try await OpenAICompatibleClient.fetchModels(baseURL: baseURL, apiKey: apiKey)
+            let remote = try await OpenAICompatibleClient.fetchModels(
+                baseURL: baseURL,
+                apiKey: cleanKey,
+                onLog: { level, title, detail in
+                    AppLogger.log(category: .ai, level: level, title: title, detail: detail)
+                }
+            )
             models = remote
             statusMessage = "已拉取 \(remote.count) 个模型"
         } catch {
+            statusIsError = true
             statusMessage = error.localizedDescription
         }
         isFetching = false
@@ -128,13 +168,17 @@ struct AddProviderSheet: View {
     private func saveProvider() {
         let finalBase = OpenAICompatibleClient.normalizeBaseURL(baseURL)
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallbackName = finalBase.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "").split(separator: "/").first.map(String.init) ?? "Custom"
+        let fallbackName = finalBase
+            .replacingOccurrences(of: "https://", with: "")
+            .replacingOccurrences(of: "http://", with: "")
+            .split(separator: "/")
+            .first.map(String.init) ?? "Custom"
         let provider = AIProvider(
             name: trimmedName.isEmpty ? fallbackName : trimmedName,
             baseURL: finalBase,
-            models: models.isEmpty ? [AIModelItem(id: "gpt-4.1-mini", isVisible: true)] : models
+            models: models
         )
-        store.addProvider(provider, apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        store.addProvider(provider, apiKey: AIKeySanitizer.cleanKey(apiKey))
         dismiss()
     }
 }

@@ -152,6 +152,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var text: String
     public var imageDataBase64: String?
     public var snapshotVersion: Int?
+    public var baseSnapshotVersion: Int?
     public var diffSummary: String?
     public var createdAt: Date
 
@@ -161,6 +162,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         text: String,
         imageDataBase64: String? = nil,
         snapshotVersion: Int? = nil,
+        baseSnapshotVersion: Int? = nil,
         diffSummary: String? = nil,
         createdAt: Date = Date()
     ) {
@@ -169,6 +171,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         self.text = text
         self.imageDataBase64 = imageDataBase64
         self.snapshotVersion = snapshotVersion
+        self.baseSnapshotVersion = baseSnapshotVersion
         self.diffSummary = diffSummary
         self.createdAt = createdAt
     }

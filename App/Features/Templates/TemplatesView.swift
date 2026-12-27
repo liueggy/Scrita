@@ -12,7 +12,7 @@ struct TemplatesView: View {
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
 
     private var filteredTemplates: [WidgetProject] {
-        let all = WidgetTemplates.starterProjects
+        let all = WidgetTemplates.allTemplates
         if selectedCategory == "全部" { return all }
         return all.filter { $0.category == selectedCategory }
     }
@@ -48,9 +48,16 @@ struct TemplatesView: View {
                             HStack(spacing: 12) {
                                 Image(systemName: iconName(for: template.category))
                                     .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                    .frame(width: 42, height: 42)
-                                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .background(
+                                        LinearGradient(
+                                            colors: gradientColors(for: template.name),
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(template.name)
@@ -92,6 +99,17 @@ struct TemplatesView: View {
         case "锁屏": return "lock.circle"
         case "数据": return "globe"
         default: return "square.grid.2x2"
+        }
+    }
+
+    private func gradientColors(for name: String) -> [Color] {
+        switch name {
+        case "服务器监控环": return [Color(hex: "#4C1D95"), Color(hex: "#312E81"), Color(hex: "#0F172A")]
+        case "流光倒数日": return [Color(hex: "#F97316"), Color(hex: "#E11D48"), Color(hex: "#581C87")]
+        case "专注进度环": return [Color(hex: "#059669"), Color(hex: "#0D9488"), Color(hex: "#0F172A")]
+        case "汇率与天气": return [Color(hex: "#0284C7"), Color(hex: "#4F46E5"), Color(hex: "#312E81")]
+        case "霓虹习惯打卡": return [Color(hex: "#EC4899"), Color(hex: "#8B5CF6"), Color(hex: "#1E3A8A")]
+        default: return [Color(hex: "#F59E0B"), Color(hex: "#EA580C"), Color(hex: "#581C87")]
         }
     }
 }

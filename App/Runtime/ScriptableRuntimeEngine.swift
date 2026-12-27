@@ -11,6 +11,9 @@ struct ExecutedWidgetOutput {
 final class ScriptableRuntimeEngine: @unchecked Sendable {
     static let shared = ScriptableRuntimeEngine()
     private let queue = DispatchQueue(label: "com.liueggy.scrita.jsc", qos: .userInitiated)
+    private let stateLock = NSLock()
+    private var scriptFiles: [String: [String: String]] = [:]
+    private var scriptKV: [String: [String: String]] = [:]
 
     private static let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -18,11 +21,19 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         return df
     }()
 
+    func resetState(for scriptName: String) {
+        stateLock.lock()
+        scriptFiles.removeValue(forKey: scriptName)
+        scriptKV.removeValue(forKey: scriptName)
+        stateLock.unlock()
+    }
+
     func execute(
         code: String,
         scriptName: String,
         family: WidgetFamily,
         parameter: String,
+        queryParameters: [String: String] = [:],
         isDark: Bool,
         allowLiveNetwork: Bool,
         timeoutSeconds: Int
@@ -34,6 +45,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                     scriptName: scriptName,
                     family: family,
                     parameter: parameter,
+                    queryParameters: queryParameters,
                     isDark: isDark,
                     allowLiveNetwork: allowLiveNetwork,
                     timeoutSeconds: timeoutSeconds
@@ -48,6 +60,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         scriptName: String,
         family: WidgetFamily,
         parameter: String,
+        queryParameters: [String: String],
         isDark: Bool,
         allowLiveNetwork: Bool,
         timeoutSeconds: Int
@@ -64,6 +77,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         appendLog(.log, "JSC ready · \(family.scriptableName)")
         if !parameter.isEmpty {
             appendLog(.log, "args.widgetParameter = \"\(parameter)\"")
+        }
+        if !queryParameters.isEmpty {
+            appendLog(.log, "args.queryParameters = \(queryParameters)")
         }
 
         guard let context = JSContext() else {
@@ -155,6 +171,14 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         }
         context.setObject(fetchImageBlock, forKeyedSubscript: "__scritaFetchImage" as NSString)
 
+        // Inject initial persistent state before bridge initialization
+        stateLock.lock()
+        let initialFiles = scriptFiles[scriptName] ?? [:]
+        let initialKV = scriptKV[scriptName] ?? [:]
+        stateLock.unlock()
+        context.setObject(initialFiles, forKeyedSubscript: "__scritaInitialFiles" as NSString)
+        context.setObject(initialKV, forKeyedSubscript: "__scritaInitialKV" as NSString)
+
         // Inject Scriptable bridge shim
         context.evaluateScript(ScriptableBridgeJS.source)
 
@@ -172,7 +196,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             "urls": [],
             "images": [],
             "fileURLs": [],
-            "queryParameters": [:]
+            "queryParameters": queryParameters
         ]
         context.setObject(configDict, forKeyedSubscript: "config" as NSString)
         context.setObject(argsDict, forKeyedSubscript: "args" as NSString)
@@ -211,7 +235,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             }
         }
 
-        // Collect serialized widget tree & DrawContext canvases
+        // Collect serialized widget tree, DrawContext canvases, and persisted state
         var renderedWidget: RenderedWidget?
         var canvases: [String: DrawCanvasPayload] = [:]
         var images: [String: UIImage] = [:]
@@ -222,6 +246,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             struct Payload: Decodable {
                 let widget: RenderedWidget?
                 let canvases: [String: DrawCanvasPayload]?
+                let files: [String: String]?
+                let kv: [String: String]?
             }
             if let decoded = try? JSONDecoder().decode(Payload.self, from: data) {
                 renderedWidget = decoded.widget
@@ -229,12 +255,30 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                 for (id, canvas) in canvases {
                     images[id] = DrawContextRenderer.render(canvas: canvas, isDark: isDark)
                 }
+                stateLock.lock()
+                if let files = decoded.files { scriptFiles[scriptName] = files }
+                if let kv = decoded.kv { scriptKV[scriptName] = kv }
+                stateLock.unlock()
             }
         }
 
         let elapsedMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
-        if capturedError == nil {
+        if let err = capturedError {
+            AppLogger.log(
+                category: .runtime,
+                level: .error,
+                title: "脚本运行错误：\(scriptName)",
+                detail: capturedLine.map { "Line \($0) · \(err)" } ?? err
+            )
+        } else {
             appendLog(.log, "Rendered in \(elapsedMs)ms · \(canvases.count) canvas")
+            for entry in logs where entry.level == .net || entry.level == .error {
+                AppLogger.log(
+                    category: .runtime,
+                    level: entry.level == .net ? .network : .error,
+                    title: "[\(scriptName)] \(entry.message)"
+                )
+            }
         }
 
         return ExecutedWidgetOutput(

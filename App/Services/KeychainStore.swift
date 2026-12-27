@@ -1,52 +1,86 @@
 import Foundation
 import Security
+import ScritaCore
 
 enum KeychainStore {
     private static let service = "com.liueggy.scrita.apikeys"
+    private static let fallbackDefaultsKey = "com.liueggy.scrita.apikeys.localFallback"
 
     static func save(apiKey: String, for providerId: UUID) {
+        let clean = AIKeySanitizer.cleanKey(apiKey)
         let account = providerId.uuidString
         delete(for: providerId)
-        guard !apiKey.isEmpty, let data = apiKey.data(using: .utf8) else { return }
+        guard !clean.isEmpty, let data = clean.data(using: .utf8) else { return }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: data
         ]
-        SecItemAdd(query as CFDictionary, nil)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        if status != errSecSuccess {
+            saveFallback(clean, for: account)
+            AppLogger.log(
+                category: .system,
+                level: .warning,
+                title: "Keychain 写入受限 (OSStatus \(status))",
+                detail: "自签证书可能缺少 Keychain 权限，已自动切换至应用沙盒本地回退存储。"
+            )
+        }
     }
 
     static func load(for providerId: UUID) -> String {
+        let account = providerId.uuidString
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: providerId.uuidString,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data,
-              let key = String(data: data, encoding: .utf8) else {
-            return ""
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data,
+           let key = String(data: data, encoding: .utf8) {
+            return AIKeySanitizer.cleanKey(key)
         }
-        return key
+        if let fallback = loadFallbackDict()[account] {
+            return AIKeySanitizer.cleanKey(fallback)
+        }
+        return ""
     }
 
     static func delete(for providerId: UUID) {
+        let account = providerId.uuidString
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: providerId.uuidString
+            kSecAttrAccount as String: account
         ]
         SecItemDelete(query as CFDictionary)
+        var dict = loadFallbackDict()
+        if dict.removeValue(forKey: account) != nil {
+            UserDefaults.standard.set(dict, forKey: fallbackDefaultsKey)
+        }
+    }
+
+    static func hasKey(for providerId: UUID) -> Bool {
+        !load(for: providerId).isEmpty
     }
 
     static func maskedKey(for providerId: UUID) -> String {
-        let raw = load(for: providerId)
-        guard !raw.isEmpty else { return "未设置" }
-        if raw.count <= 8 { return "••••" }
-        return "\(raw.prefix(4))••••\(raw.suffix(4))"
+        AIKeySanitizer.maskKey(load(for: providerId))
+    }
+
+    private static func loadFallbackDict() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: fallbackDefaultsKey) as? [String: String] ?? [:]
+    }
+
+    private static func saveFallback(_ value: String, for account: String) {
+        var dict = loadFallbackDict()
+        dict[account] = value
+        UserDefaults.standard.set(dict, forKey: fallbackDefaultsKey)
     }
 }

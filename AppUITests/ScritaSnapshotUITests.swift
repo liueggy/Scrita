@@ -45,12 +45,42 @@ final class ScritaSnapshotUITests: XCTestCase {
             sleep(1)
         }
 
-        // Open Settings tab
+        // Open Settings hub tab
         let settingsTab = app.tabBars.buttons["设置"].firstMatch
         if settingsTab.waitForExistence(timeout: 5) {
             settingsTab.tap()
             sleep(1)
             saveScreenshot(name: "05_Settings")
+
+            // Open AI Providers sub-page
+            let providersRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'AI 服务商'")).firstMatch
+            if providersRow.waitForExistence(timeout: 5) {
+                providersRow.tap()
+                sleep(1)
+                saveScreenshot(name: "06_Providers")
+
+                // Open first provider detail (DeepSeek) to verify empty placeholder models & centered fetch button
+                let firstProvider = app.buttons.matching(NSPredicate(format: "label CONTAINS 'DeepSeek'")).firstMatch
+                if firstProvider.waitForExistence(timeout: 5) {
+                    firstProvider.tap()
+                    sleep(1)
+                    saveScreenshot(name: "07_ProviderDetail")
+                    let back1 = app.navigationBars.buttons.element(boundBy: 0).firstMatch
+                    if back1.exists { back1.tap() }
+                }
+
+                let back2 = app.navigationBars.buttons.element(boundBy: 0).firstMatch
+                if back2.exists { back2.tap() }
+                sleep(1)
+            }
+
+            // Open Logs sub-page
+            let logsRow = app.buttons.matching(NSPredicate(format: "label CONTAINS '运行与网络日志'")).firstMatch
+            if logsRow.waitForExistence(timeout: 5) {
+                logsRow.tap()
+                sleep(1)
+                saveScreenshot(name: "08_Logs")
+            }
         }
     }
 

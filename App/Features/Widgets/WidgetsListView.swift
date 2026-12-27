@@ -178,10 +178,10 @@ private struct WidgetRowCard: View {
 
     private var gradientColors: [Color] {
         switch project.category {
-        case "图表": return [Color(hex: "#581C87"), Color(hex: "#9A3412")]
-        case "锁屏": return [Color(hex: "#064E3B"), Color(hex: "#0F172A")]
-        case "数据": return [Color(hex: "#78350F"), Color(hex: "#18181B")]
-        default: return [Color(hex: "#0C4A6E"), Color(hex: "#1E1B4B")]
+        case "图表": return [Color(hex: "#4C1D95"), Color(hex: "#312E81"), Color(hex: "#0F172A")]
+        case "锁屏": return [Color(hex: "#059669"), Color(hex: "#0D9488"), Color(hex: "#0F172A")]
+        case "数据": return [Color(hex: "#0284C7"), Color(hex: "#4F46E5"), Color(hex: "#312E81")]
+        default: return [Color(hex: "#F97316"), Color(hex: "#E11D48"), Color(hex: "#581C87")]
         }
     }
 }

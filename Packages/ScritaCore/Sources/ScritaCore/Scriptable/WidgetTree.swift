@@ -227,18 +227,20 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
     public var backgroundColor: WidgetColorValue?
     public var backgroundGradient: WidgetGradientValue?
     public var border: WidgetBorderValue?
+    public var url: String?
     public var children: [WidgetElement]
 
     public init(
         layout: String = "horizontal",
         alignment: String = "center",
-        spacing: Double = 4,
+        spacing: Double = 0,
         padding: WidgetEdgeInsets? = nil,
         size: WidgetSizeValue? = nil,
         cornerRadius: Double = 0,
         backgroundColor: WidgetColorValue? = nil,
         backgroundGradient: WidgetGradientValue? = nil,
         border: WidgetBorderValue? = nil,
+        url: String? = nil,
         children: [WidgetElement] = []
     ) {
         self.layout = layout
@@ -250,6 +252,7 @@ public struct WidgetStackNode: Codable, Equatable, Sendable {
         self.backgroundColor = backgroundColor
         self.backgroundGradient = backgroundGradient
         self.border = border
+        self.url = url
         self.children = children
     }
 }
@@ -319,7 +322,7 @@ public struct RenderedWidget: Codable, Equatable, Sendable {
         backgroundColor: WidgetColorValue? = nil,
         backgroundGradient: WidgetGradientValue? = nil,
         padding: WidgetEdgeInsets = WidgetEdgeInsets(),
-        spacing: Double = 4,
+        spacing: Double = 0,
         url: String? = nil,
         children: [WidgetElement] = []
     ) {

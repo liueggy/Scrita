@@ -15,6 +15,38 @@ final class ScritaCoreTests: XCTestCase {
             try OpenAICompatibleClient.chatCompletionsURL(baseURL: "relay.example.com/v1/chat/completions").absoluteString,
             "https://relay.example.com/v1/chat/completions"
         )
+        XCTAssertEqual(
+            try OpenAICompatibleClient.chatCompletionsURL(baseURL: "https://api.deepseek.com/v1\n\u{200B}").absoluteString,
+            "https://api.deepseek.com/v1/chat/completions"
+        )
+    }
+
+    func testAIKeySanitizer() {
+        XCTAssertEqual(AIKeySanitizer.cleanKey("  sk-1234567890\n\r "), "sk-1234567890")
+        XCTAssertEqual(AIKeySanitizer.cleanKey("Bearer sk-abcdef\u{200B}1234"), "sk-abcdef1234")
+        XCTAssertEqual(AIKeySanitizer.cleanKey("bearer SK-xyz"), "SK-xyz")
+        XCTAssertEqual(AIKeySanitizer.maskKey(""), "未设置")
+        XCTAssertEqual(AIKeySanitizer.maskKey("12345"), "••••")
+        XCTAssertEqual(AIKeySanitizer.maskKey("sk-1234567890\n"), "sk-1••••7890")
+    }
+
+    func testDefaultsHaveNoPlaceholderModels() {
+        let defaults = AIProvider.defaults
+        XCTAssertEqual(defaults.count, 3)
+        for p in defaults {
+            XCTAssertTrue(p.models.isEmpty, "\(p.name) should not ship hardcoded placeholder models")
+        }
+        let legacy = AIProvider(
+            name: "OpenRouter",
+            baseURL: "https://openrouter.ai/api/v1",
+            models: [
+                AIModelItem(id: "openai/gpt-5"),
+                AIModelItem(id: "anthropic/claude-sonnet-4.5"),
+                AIModelItem(id: "google/gemini-2.5-pro"),
+                AIModelItem(id: "openai/gpt-4.1-mini")
+            ]
+        )
+        XCTAssertTrue(legacy.hasOnlyLegacyPlaceholders)
     }
 
     func testDecodeModelsRelaxedFormats() throws {
@@ -29,11 +61,48 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(arrDecoded.count, 2)
     }
 
-    func testSSEParser() {
+    func testBuildChatBodySanitizesAlternationAndReasonerTemperature() throws {
+        let msgs = [
+            ChatMessage(role: .user, text: "First"),
+            ChatMessage(role: .assistant, text: "请求失败：timeout"),
+            ChatMessage(role: .user, text: "Second"),
+            ChatMessage(role: .assistant, text: "…"),
+            ChatMessage(role: .assistant, text: "Done")
+        ]
+        let data = try OpenAICompatibleClient.buildChatBody(
+            model: "deepseek-reasoner",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.7,
+            stream: true
+        )
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(json["temperature"], "deepseek-reasoner should omit temperature")
+        let payloadMsgs = try XCTUnwrap(json["messages"] as? [[String: Any]])
+        XCTAssertEqual(payloadMsgs.count, 3) // system, merged user, assistant
+        XCTAssertEqual(payloadMsgs[1]["role"] as? String, "user")
+        XCTAssertEqual(payloadMsgs[1]["content"] as? String, "First\n\nSecond")
+        XCTAssertEqual(payloadMsgs[2]["role"] as? String, "assistant")
+        XCTAssertEqual(payloadMsgs[2]["content"] as? String, "Done")
+    }
+
+    func testSSEParserContentReasoningAndError() {
         let chunk = #"data: {"choices":[{"delta":{"content":"const w = "}}]}"#
         let parsed = SSEParser.parseLine(chunk)
         XCTAssertEqual(parsed?.deltaContent, "const w = ")
+        XCTAssertNil(parsed?.reasoningDelta)
         XCTAssertEqual(parsed?.isDone, false)
+
+        let reasoningChunk = #"data: {"choices":[{"delta":{"reasoning_content":"先分析布局"}}]}"#
+        let reasoningParsed = SSEParser.parseLine(reasoningChunk)
+        XCTAssertNil(reasoningParsed?.deltaContent)
+        XCTAssertEqual(reasoningParsed?.reasoningDelta, "先分析布局")
+        XCTAssertEqual(reasoningParsed?.isDone, false)
+
+        let errChunk = #"data: {"error":{"message":"rate limit exceeded"}}"#
+        let errParsed = SSEParser.parseLine(errChunk)
+        XCTAssertEqual(errParsed?.errorMessage, "rate limit exceeded")
+        XCTAssertEqual(errParsed?.isDone, true)
 
         let done = SSEParser.parseLine("data: [DONE]")
         XCTAssertEqual(done?.isDone, true)
@@ -70,13 +139,13 @@ final class ScritaCoreTests: XCTestCase {
         XCTAssertEqual(ScriptableCodeExtractor.diffSummary(oldCode: "a\nb", newCode: "a\nc\nd"), "+2 / -1")
     }
 
-    func testWidgetTreeRoundTrip() throws {
+    func testWidgetTreeRoundTripAndAppLogFormatter() throws {
         let widget = RenderedWidget(
             backgroundColor: WidgetColorValue(lightHex: "#FFFFFF", darkHex: "#000000"),
             children: [
                 .text(WidgetTextNode(text: "Hello")),
                 .spacer(WidgetSpacerNode(length: 8)),
-                .stack(WidgetStackNode(children: [
+                .stack(WidgetStackNode(url: "scriptable:///run/Test?action=inc", children: [
                     .image(WidgetImageNode(canvasId: "canvas_1"))
                 ]))
             ]
@@ -84,17 +153,33 @@ final class ScritaCoreTests: XCTestCase {
         let data = try JSONEncoder().encode(widget)
         let decoded = try JSONDecoder().decode(RenderedWidget.self, from: data)
         XCTAssertEqual(decoded, widget)
+
+        let report = AppLogFormatter.formatExportText(
+            entries: [AppLogEntry(category: .ai, level: .error, title: "请求失败", detail: "HTTP 401\nBad key")],
+            appVersion: "1.1.0",
+            systemInfo: "iOS 26.5",
+            activeModelInfo: "DeepSeek · deepseek-chat"
+        )
+        XCTAssertTrue(report.contains("Scrita 诊断日志"))
+        XCTAssertTrue(report.contains("HTTP 401"))
     }
 
-    func testStarterTemplatesAndSettings() {
-        let templates = WidgetTemplates.starterProjects
-        XCTAssertEqual(templates.count, 4)
+    func testInteractiveGradientTemplatesAndSettings() {
+        let templates = WidgetTemplates.allTemplates
+        XCTAssertEqual(templates.count, 6)
+        XCTAssertEqual(WidgetTemplates.starterProjects.count, 4)
         for tpl in templates {
-            XCTAssertTrue(tpl.code.contains("Script.setWidget"))
-            XCTAssertTrue(tpl.code.contains("Script.complete()"))
+            XCTAssertTrue(tpl.code.contains("LinearGradient"), "\(tpl.name) should use LinearGradient")
+            XCTAssertTrue(tpl.code.contains("config.runsInWidget"), "\(tpl.name) should check config.runsInWidget")
+            XCTAssertTrue(tpl.code.contains("presentMedium"), "\(tpl.name) should support in-app preview")
+            XCTAssertTrue(tpl.code.contains("Alert"), "\(tpl.name) should include interactive Alert menu")
+            XCTAssertTrue(tpl.code.contains("Script.setWidget"), "\(tpl.name) should call Script.setWidget")
+            XCTAssertTrue(tpl.code.contains("Script.complete()"), "\(tpl.name) should call Script.complete()")
+            XCTAssertTrue(tpl.code.contains("queryParameters"), "\(tpl.name) should handle interactive queryParameters")
         }
         let settings = AppSettings()
         XCTAssertEqual(settings.accentPresetId, "coral")
+        XCTAssertEqual(settings.jumpMode, .add)
         XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF7452")
     }
 }

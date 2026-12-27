@@ -9,8 +9,8 @@ public enum ScriptableBridgeJS {
   let __canvasSeq = 0;
   let __widgetOutput = null;
   let __completed = false;
-  const __kv = {};
-  const __files = {};
+  const __kv = Object.assign({}, global.__scritaInitialKV || {});
+  const __files = Object.assign({}, global.__scritaInitialFiles || {});
 
   function __normColor(c) {
     if (!c) return { lightHex: "#FFFFFF", darkHex: "#FFFFFF", alpha: 1 };
@@ -171,6 +171,50 @@ public enum ScriptableBridgeJS {
       }
       this.closeSubpath();
     }
+    addRoundedRect(r, cw, ch) {
+      const rx = Math.max(0, Math.min(Number(cw) || 0, r.width / 2));
+      const ry = Math.max(0, Math.min(Number(ch ?? cw) || 0, r.height / 2));
+      const steps = 8;
+      const corners = [
+        { cx: r.x + r.width - rx, cy: r.y + ry, start: -Math.PI / 2, end: 0 },
+        { cx: r.x + r.width - rx, cy: r.y + r.height - ry, start: 0, end: Math.PI / 2 },
+        { cx: r.x + rx, cy: r.y + r.height - ry, start: Math.PI / 2, end: Math.PI },
+        { cx: r.x + rx, cy: r.y + ry, start: Math.PI, end: Math.PI * 1.5 }
+      ];
+      let first = true;
+      for (const c of corners) {
+        for (let i = 0; i <= steps; i++) {
+          const a = c.start + (c.end - c.start) * (i / steps);
+          const p = { x: c.cx + Math.cos(a) * rx, y: c.cy + Math.sin(a) * ry };
+          if (first) { this.move(p); first = false; } else { this.addLine(p); }
+        }
+      }
+      this.closeSubpath();
+    }
+    addQuadCurve(pt, cp) {
+      const last = this._ops.length ? this._ops[this._ops.length - 1] : { x: 0, y: 0 };
+      const sx = last.x || 0, sy = last.y || 0;
+      const steps = 16;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, mt = 1 - t;
+        this.addLine({
+          x: mt * mt * sx + 2 * mt * t * cp.x + t * t * pt.x,
+          y: mt * mt * sy + 2 * mt * t * cp.y + t * t * pt.y
+        });
+      }
+    }
+    addCurve(pt, cp1, cp2) {
+      const last = this._ops.length ? this._ops[this._ops.length - 1] : { x: 0, y: 0 };
+      const sx = last.x || 0, sy = last.y || 0;
+      const steps = 20;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, mt = 1 - t;
+        this.addLine({
+          x: mt * mt * mt * sx + 3 * mt * mt * t * cp1.x + 3 * mt * t * t * cp2.x + t * t * t * pt.x,
+          y: mt * mt * mt * sy + 3 * mt * mt * t * cp1.y + 3 * mt * t * t * cp2.y + t * t * t * pt.y
+        });
+      }
+    }
     closeSubpath() { this._ops.push({ op: "close", x: 0, y: 0 }); }
   }
 
@@ -178,11 +222,12 @@ public enum ScriptableBridgeJS {
     constructor() {
       this.size = new Size(100, 100);
       this.opaque = false;
-      this.respectScreenScale = true;
+      this.respectScreenScale = false;
       this._commands = [];
       this._path = new Path();
       this._font = Font.systemFont(14);
       this._fillColor = Color.white();
+      this._textColor = Color.white();
       this._strokeColor = Color.white();
       this._lineWidth = 1;
       this._align = "left";
@@ -200,7 +245,7 @@ public enum ScriptableBridgeJS {
       this._commands.push({ op: "setLineWidth", lineWidth: this._lineWidth });
     }
     setFont(f) { this._font = f; }
-    setTextColor(c) { this._fillColor = c; }
+    setTextColor(c) { this._textColor = c; }
     setTextAlignedLeft() { this._align = "left"; }
     setTextAlignedCenter() { this._align = "center"; }
     setTextAlignedRight() { this._align = "right"; }
@@ -230,10 +275,10 @@ public enum ScriptableBridgeJS {
       this._path = new Path();
     }
     drawText(text, pt) {
-      this._commands.push({ op: "drawText", text: String(text), color: __normColor(this._fillColor), font: __normFont(this._font), point: { x: pt.x, y: pt.y }, alignment: this._align });
+      this._commands.push({ op: "drawText", text: String(text), color: __normColor(this._textColor), font: __normFont(this._font), point: { x: pt.x, y: pt.y }, alignment: this._align });
     }
     drawTextInRect(text, r) {
-      this._commands.push({ op: "drawTextInRect", text: String(text), color: __normColor(this._fillColor), font: __normFont(this._font), rect: { x: r.x, y: r.y, width: r.width, height: r.height }, alignment: this._align });
+      this._commands.push({ op: "drawTextInRect", text: String(text), color: __normColor(this._textColor), font: __normFont(this._font), rect: { x: r.x, y: r.y, width: r.width, height: r.height }, alignment: this._align });
     }
     getImage() {
       const id = "canvas_" + (++__canvasSeq);
@@ -361,7 +406,7 @@ public enum ScriptableBridgeJS {
     constructor() {
       this._layout = "horizontal";
       this._alignment = "center";
-      this.spacing = 4;
+      this.spacing = 0;
       this._padding = null;
       this.size = null;
       this.cornerRadius = 0;
@@ -369,6 +414,7 @@ public enum ScriptableBridgeJS {
       this.backgroundGradient = null;
       this.borderColor = null;
       this.borderWidth = 0;
+      this.url = null;
       this._children = [];
     }
     layoutHorizontally() { this._layout = "horizontal"; }
@@ -401,6 +447,7 @@ public enum ScriptableBridgeJS {
             endPoint: { x: this.backgroundGradient.endPoint?.x ?? 0, y: this.backgroundGradient.endPoint?.y ?? 1 }
           } : null,
           border: this.borderColor && this.borderWidth > 0 ? { color: __normColor(this.borderColor), width: this.borderWidth } : null,
+          url: this.url ? String(this.url) : null,
           children: this._children.map(c => c._serialize())
         }
       };
@@ -411,7 +458,7 @@ public enum ScriptableBridgeJS {
     constructor() {
       this.backgroundColor = null;
       this.backgroundGradient = null;
-      this.spacing = 4;
+      this.spacing = 0;
       this.url = null;
       this._padding = { top: 14, leading: 14, bottom: 14, trailing: 14 };
       this._children = [];
@@ -440,7 +487,7 @@ public enum ScriptableBridgeJS {
         } : null,
         padding: this._padding,
         spacing: this.spacing,
-        url: this.url,
+        url: this.url ? String(this.url) : null,
         children: this._children.map(c => c._serialize())
       };
     }
@@ -564,6 +611,64 @@ public enum ScriptableBridgeJS {
     if (global.__scritaLog) global.__scritaLog(level, msg);
   };
 
+  class Alert {
+    constructor() {
+      this.title = "";
+      this.message = "";
+      this._actions = [];
+      this._textFields = [];
+    }
+    addAction(t) { this._actions.push(String(t)); }
+    addDestructiveAction(t) { this._actions.push(String(t)); }
+    addCancelAction(t) { this._actions.push(String(t)); }
+    addTextField(placeholder, text) { this._textFields.push(String(text ?? "")); }
+    addSecureTextField(placeholder, text) { this._textFields.push(String(text ?? "")); }
+    textFieldValue(idx) { return this._textFields[idx] ?? ""; }
+    present() { return Promise.resolve(-1); }
+    presentAlert() { return Promise.resolve(-1); }
+    presentSheet() { return Promise.resolve(-1); }
+  }
+
+  class UITableCell {
+    static text(t, s) { return { title: String(t ?? ""), subtitle: String(s ?? "") }; }
+    static button(t) { return { title: String(t ?? "") }; }
+    static image() { return {}; }
+  }
+  class UITableRow {
+    constructor() { this._cells = []; this.isHeader = false; this.height = 44; this.dismissOnSelect = true; this.onSelect = null; }
+    addText(t, s) { const c = UITableCell.text(t, s); this._cells.push(c); return c; }
+    addButton(t) { const c = UITableCell.button(t); this._cells.push(c); return c; }
+    addImage() { const c = UITableCell.image(); this._cells.push(c); return c; }
+    addCell(c) { this._cells.push(c); return c; }
+  }
+  class UITable {
+    constructor() { this._rows = []; this.showSeparators = true; }
+    addRow(r) { this._rows.push(r); }
+    removeAllRows() { this._rows = []; }
+    reload() {}
+    present() { return Promise.resolve(); }
+  }
+
+  const Pasteboard = {
+    copy: () => {},
+    copyString: () => {},
+    paste: () => "",
+    pasteString: () => ""
+  };
+  const Safari = {
+    open: () => {},
+    openInApp: () => Promise.resolve()
+  };
+  class Notification {
+    constructor() { this.title = ""; this.body = ""; }
+    schedule() { return Promise.resolve(); }
+    static allPending() { return Promise.resolve([]); }
+    static removeAllPending() { return Promise.resolve(); }
+  }
+  const Timer = {
+    schedule: (interval, repeats, fn) => { return { invalidate: () => {} }; }
+  };
+
   global.Color = Color;
   global.Size = Size;
   global.Point = Point;
@@ -581,6 +686,14 @@ public enum ScriptableBridgeJS {
   global.DateFormatter = DateFormatter;
   global.RelativeDateTimeFormatter = RelativeDateTimeFormatter;
   global.Script = Script;
+  global.Alert = Alert;
+  global.UITable = UITable;
+  global.UITableRow = UITableRow;
+  global.UITableCell = UITableCell;
+  global.Pasteboard = Pasteboard;
+  global.Safari = Safari;
+  global.Notification = Notification;
+  global.Timer = Timer;
   global.console = {
     log: (...a) => __emitLog("log", a),
     warn: (...a) => __emitLog("warn", a),
@@ -594,7 +707,9 @@ public enum ScriptableBridgeJS {
   global.__scritaCollectResult = () => JSON.stringify({
     widget: __widgetOutput ? __widgetOutput._serialize() : null,
     canvases: __canvases,
-    completed: __completed
+    completed: __completed,
+    files: __files,
+    kv: __kv
   });
 })(this);
 """#

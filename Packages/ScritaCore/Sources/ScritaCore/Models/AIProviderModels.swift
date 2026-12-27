@@ -62,33 +62,35 @@ public struct AIProvider: Identifiable, Codable, Equatable, Sendable {
         self.lastLatencyMs = lastLatencyMs
     }
 
+    public static let legacyPlaceholderModelSets: [Set<String>] = [
+        ["openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-2.5-pro", "openai/gpt-4.1-mini"],
+        ["gpt-4.1", "gpt-4o-mini"],
+        ["deepseek-chat", "deepseek-reasoner"],
+        ["gpt-4.1-mini"]
+    ]
+
+    public var hasOnlyLegacyPlaceholders: Bool {
+        guard !models.isEmpty else { return false }
+        let ids = Set(models.map(\.id))
+        return Self.legacyPlaceholderModelSets.contains(ids)
+    }
+
     public static var defaults: [AIProvider] {
         [
             AIProvider(
+                name: "DeepSeek",
+                baseURL: "https://api.deepseek.com/v1",
+                models: []
+            ),
+            AIProvider(
                 name: "OpenRouter",
                 baseURL: "https://openrouter.ai/api/v1",
-                models: [
-                    AIModelItem(id: "openai/gpt-5", label: "GPT-5", supportsVision: true, isVisible: true),
-                    AIModelItem(id: "anthropic/claude-sonnet-4.5", label: "Claude 4.5 Sonnet", supportsVision: true, isVisible: true),
-                    AIModelItem(id: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", supportsVision: true, isVisible: true),
-                    AIModelItem(id: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini", supportsVision: true, isVisible: false)
-                ]
+                models: []
             ),
             AIProvider(
                 name: "OpenAI",
                 baseURL: "https://api.openai.com/v1",
-                models: [
-                    AIModelItem(id: "gpt-4.1", label: "GPT-4.1", supportsVision: true, isVisible: true),
-                    AIModelItem(id: "gpt-4o-mini", label: "GPT-4o Mini", supportsVision: true, isVisible: true)
-                ]
-            ),
-            AIProvider(
-                name: "DeepSeek",
-                baseURL: "https://api.deepseek.com/v1",
-                models: [
-                    AIModelItem(id: "deepseek-chat", label: "DeepSeek V3", supportsVision: false, isVisible: true),
-                    AIModelItem(id: "deepseek-reasoner", label: "DeepSeek R1", supportsVision: false, isVisible: true)
-                ]
+                models: []
             )
         ]
     }

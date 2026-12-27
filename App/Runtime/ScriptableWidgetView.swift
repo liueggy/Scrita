@@ -8,6 +8,7 @@ struct ScriptableStageView: View {
     let wallpaper: WidgetWallpaper
     let finish: WidgetFinish
     let isRunning: Bool
+    var onTapURL: ((String) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     private var isDark: Bool { colorScheme == .dark }
@@ -22,7 +23,8 @@ struct ScriptableStageView: View {
                         canvasImages: output?.canvasImages ?? [:],
                         family: family,
                         finish: finish,
-                        isDark: isDark
+                        isDark: isDark,
+                        onTapURL: onTapURL
                     )
                     .scaleEffect(scaleFactor(for: family))
                 } else {
@@ -81,6 +83,7 @@ struct RenderedWidgetCard: View {
     let family: WidgetFamily
     let finish: WidgetFinish
     let isDark: Bool
+    var onTapURL: ((String) -> Void)? = nil
 
     private var targetSize: CGSize {
         let s = family.previewSize
@@ -96,7 +99,7 @@ struct RenderedWidgetCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: widget.spacing) {
+        let card = VStack(alignment: .leading, spacing: widget.spacing) {
             ForEach(Array(widget.children.enumerated()), id: \.offset) { _, element in
                 renderElement(element)
             }
@@ -107,7 +110,7 @@ struct RenderedWidgetCard: View {
             bottom: widget.padding.bottom,
             trailing: widget.padding.trailing
         ))
-        .frame(width: targetSize.width, height: targetSize.height, alignment: .topLeading)
+        .frame(width: targetSize.width, height: targetSize.height, alignment: .leading)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
@@ -116,6 +119,32 @@ struct RenderedWidgetCard: View {
         )
         .shadow(color: .black.opacity(family.isLockScreen ? 0.12 : 0.28), radius: 14, y: 6)
         .saturation(finish == .tinted ? 0.42 : 1.0)
+
+        if let url = widget.url, url.contains("?"), let onTapURL {
+            card.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .onTapGesture { onTapURL(url) }
+        } else {
+            card
+        }
+    }
+
+    private func makeGradient(_ grad: WidgetGradientValue) -> LinearGradient {
+        let start = UnitPoint(x: grad.startPoint.x, y: grad.startPoint.y)
+        let end = UnitPoint(x: grad.endPoint.x, y: grad.endPoint.y)
+        if grad.locations.count == grad.colors.count && !grad.colors.isEmpty {
+            let stops = zip(grad.colors, grad.locations).map { pair in
+                Gradient.Stop(
+                    color: Color(hex: pair.0.hex(isDark: isDark), alpha: pair.0.alpha),
+                    location: CGFloat(max(0, min(1, pair.1)))
+                )
+            }
+            return LinearGradient(stops: stops, startPoint: start, endPoint: end)
+        }
+        return LinearGradient(
+            colors: grad.colors.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) },
+            startPoint: start,
+            endPoint: end
+        )
     }
 
     @ViewBuilder
@@ -124,11 +153,7 @@ struct RenderedWidgetCard: View {
             Color.white.opacity(finish == .clear ? 0.18 : 0.16)
                 .background(.ultraThinMaterial)
         } else if let grad = widget.backgroundGradient, !grad.colors.isEmpty {
-            LinearGradient(
-                colors: grad.colors.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) },
-                startPoint: UnitPoint(x: grad.startPoint.x, y: grad.startPoint.y),
-                endPoint: UnitPoint(x: grad.endPoint.x, y: grad.endPoint.y)
-            )
+            makeGradient(grad)
         } else if let bg = widget.backgroundColor {
             Color(hex: bg.hex(isDark: isDark), alpha: bg.alpha)
         } else {
@@ -239,7 +264,7 @@ struct RenderedWidgetCard: View {
             }
         }
 
-        inner
+        let styled = inner
             .padding(stack.padding.map { EdgeInsets(top: $0.top, leading: $0.leading, bottom: $0.bottom, trailing: $0.trailing) } ?? EdgeInsets())
             .frame(
                 width: stack.size.map { CGFloat($0.width) },
@@ -251,11 +276,7 @@ struct RenderedWidgetCard: View {
                         .fill(Color(hex: bg.hex(isDark: isDark), alpha: bg.alpha))
                 } else if let grad = stack.backgroundGradient, !grad.colors.isEmpty {
                     RoundedRectangle(cornerRadius: CGFloat(stack.cornerRadius), style: .continuous)
-                        .fill(LinearGradient(
-                            colors: grad.colors.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) },
-                            startPoint: UnitPoint(x: grad.startPoint.x, y: grad.startPoint.y),
-                            endPoint: UnitPoint(x: grad.endPoint.x, y: grad.endPoint.y)
-                        ))
+                        .fill(makeGradient(grad))
                 }
             }
             .overlay {
@@ -264,6 +285,17 @@ struct RenderedWidgetCard: View {
                         .strokeBorder(Color(hex: border.color.hex(isDark: isDark), alpha: border.color.alpha), lineWidth: CGFloat(border.width))
                 }
             }
+
+        if let url = stack.url, !url.isEmpty, let onTapURL {
+            Button {
+                onTapURL(url)
+            } label: {
+                styled
+            }
+            .buttonStyle(.plain)
+        } else {
+            styled
+        }
     }
 
     private func swiftUIFont(_ f: WidgetFontValue) -> Font {

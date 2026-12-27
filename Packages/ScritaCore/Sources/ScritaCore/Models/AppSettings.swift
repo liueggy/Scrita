@@ -38,13 +38,19 @@ public enum AppearancePreference: String, CaseIterable, Codable, Sendable, Ident
 }
 
 public enum ScriptableJumpMode: String, CaseIterable, Codable, Sendable, Identifiable {
-    case open
-    case run
     case add
+    case run
+    case open
 
     public var id: String { rawValue }
 
-    public var label: String { rawValue }
+    public var label: String {
+        switch self {
+        case .add: return "新建并粘贴"
+        case .run: return "运行同名"
+        case .open: return "打开同名"
+        }
+    }
 }
 
 public enum ExportFilenameMode: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -89,7 +95,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         temperature: Double = 0.4,
         streamSSE: Bool = true,
         autoAttachLogsOnFix: Bool = true,
-        systemPromptExtra: String = "优先使用 DrawContext 绘制清晰图形；兼容 iOS 17+ 与深浅色。",
+        systemPromptExtra: String = "偏好多色对角渐变背景与半透明分层卡片；DrawContext 开启高清渲染；支持点击交互与 Scriptable 应用内直接运行预览。",
         editorFontSize: Int = 13,
         editorWordWrap: Bool = false,
         highContrastCode: Bool = false,
@@ -97,7 +103,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         allowLiveNetwork: Bool = true,
         scriptTimeoutSeconds: Int = 10,
         autoSnapshot: Bool = true,
-        jumpMode: ScriptableJumpMode = .open,
+        jumpMode: ScriptableJumpMode = .add,
         exportFilenameMode: ExportFilenameMode = .original
     ) {
         self.accentPresetId = accentPresetId
