@@ -37,6 +37,58 @@ struct StudioStageCard: View {
             .buttonStyle(.plain)
         } else {
             VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    HStack(spacing: 5) {
+                        Text(vm.isGenerating ? "更新中" : vm.family.displayName)
+                            .font(.caption2.weight(.semibold))
+                        if let ms = vm.runtimeOutput?.result.durationMs, !vm.isRunning {
+                            Text("· \(ms)ms")
+                                .font(.caption2.monospacedDigit())
+                                .opacity(0.8)
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+
+                    Spacer()
+
+                    Button {
+                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                        vm.finish = vm.finish.next
+                    } label: {
+                        Text(vm.finish.label)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+
+                    Button {
+                        vm.showMatrixSheet = true
+                    } label: {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .padding(6)
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .accessibilityLabel("多尺寸矩阵")
+
+                    Button {
+                        vm.exportPosterPNG()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .padding(6)
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .accessibilityLabel("分享预览图")
+                }
+                .padding(.horizontal, 4)
                 ScriptableStageView(
                     output: vm.runtimeOutput,
                     family: vm.family,
@@ -47,60 +99,6 @@ struct StudioStageCard: View {
                         Task { await vm.handleWidgetTapURL(urlStr) }
                     }
                 )
-                .overlay(alignment: .top) {
-                    HStack(spacing: 6) {
-                        HStack(spacing: 5) {
-                            Text(vm.isGenerating ? "更新中" : vm.family.displayName)
-                                .font(.caption2.weight(.semibold))
-                            if let ms = vm.runtimeOutput?.result.durationMs, !vm.isRunning {
-                                Text("· \(ms)ms")
-                                    .font(.caption2.monospacedDigit())
-                                    .opacity(0.8)
-                            }
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.32), in: Capsule())
-
-                        Spacer()
-
-                        Button {
-                            ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                            vm.finish = vm.finish.next
-                        } label: {
-                            Text(vm.finish.label)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(.black.opacity(0.32), in: Capsule())
-                        }
-
-                        Button {
-                            vm.showMatrixSheet = true
-                        } label: {
-                            Image(systemName: "square.grid.2x2")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(.black.opacity(0.32), in: Circle())
-                        }
-                        .accessibilityLabel("多尺寸矩阵")
-
-                        Button {
-                            vm.exportPosterPNG()
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(.black.opacity(0.32), in: Circle())
-                        }
-                        .accessibilityLabel("分享预览图")
-                    }
-                    .padding(10)
-                }
 
                 ScritaGlassContainer(spacing: 6) {
                     HStack(spacing: 6) {
