@@ -37,6 +37,50 @@ public enum AppearancePreference: String, CaseIterable, Codable, Sendable, Ident
     }
 }
 
+public enum ReasoningEffort: String, CaseIterable, Codable, Sendable, Identifiable {
+    case auto
+    case none
+    case low
+    case medium
+    case high
+    case max
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .auto: return "默认"
+        case .none: return "关闭"
+        case .low: return "低"
+        case .medium: return "中"
+        case .high: return "高"
+        case .max: return "极高"
+        }
+    }
+
+    public var menuTitle: String {
+        switch self {
+        case .auto: return "默认（跟随模型）"
+        case .none: return "关闭思考"
+        case .low: return "低（快速）"
+        case .medium: return "中（均衡）"
+        case .high: return "高（深度）"
+        case .max: return "极高（Max）"
+        }
+    }
+
+    public var shortBadge: String? {
+        switch self {
+        case .auto: return nil
+        case .none: return "关"
+        case .low: return "低"
+        case .medium: return "中"
+        case .high: return "高"
+        case .max: return "Max"
+        }
+    }
+}
+
 public enum ScriptableJumpMode: String, CaseIterable, Codable, Sendable, Identifiable {
     case add
     case run
@@ -75,6 +119,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var customAccentHex: String
     public var appearance: AppearancePreference
     public var temperature: Double
+    public var reasoningEffort: ReasoningEffort
+    public var autoExpandReasoning: Bool
     public var streamSSE: Bool
     public var autoAttachLogsOnFix: Bool
     public var systemPromptExtra: String
@@ -93,6 +139,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         customAccentHex: String = "#EA583C",
         appearance: AppearancePreference = .system,
         temperature: Double = 0.4,
+        reasoningEffort: ReasoningEffort = .auto,
+        autoExpandReasoning: Bool = false,
         streamSSE: Bool = true,
         autoAttachLogsOnFix: Bool = true,
         systemPromptExtra: String = "偏好多色对角渐变背景与半透明分层卡片；DrawContext 开启高清渲染；支持点击交互与 Scriptable 应用内直接运行预览。",
@@ -110,6 +158,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.customAccentHex = customAccentHex
         self.appearance = appearance
         self.temperature = temperature
+        self.reasoningEffort = reasoningEffort
+        self.autoExpandReasoning = autoExpandReasoning
         self.streamSSE = streamSSE
         self.autoAttachLogsOnFix = autoAttachLogsOnFix
         self.systemPromptExtra = systemPromptExtra
@@ -122,6 +172,50 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoSnapshot = autoSnapshot
         self.jumpMode = jumpMode
         self.exportFilenameMode = exportFilenameMode
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case accentPresetId
+        case customAccentHex
+        case appearance
+        case temperature
+        case reasoningEffort
+        case autoExpandReasoning
+        case streamSSE
+        case autoAttachLogsOnFix
+        case systemPromptExtra
+        case editorFontSize
+        case editorWordWrap
+        case highContrastCode
+        case defaultPreviewFamily
+        case allowLiveNetwork
+        case scriptTimeoutSeconds
+        case autoSnapshot
+        case jumpMode
+        case exportFilenameMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        self.accentPresetId = try c.decodeIfPresent(String.self, forKey: .accentPresetId) ?? d.accentPresetId
+        self.customAccentHex = try c.decodeIfPresent(String.self, forKey: .customAccentHex) ?? d.customAccentHex
+        self.appearance = try c.decodeIfPresent(AppearancePreference.self, forKey: .appearance) ?? d.appearance
+        self.temperature = try c.decodeIfPresent(Double.self, forKey: .temperature) ?? d.temperature
+        self.reasoningEffort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoningEffort) ?? d.reasoningEffort
+        self.autoExpandReasoning = try c.decodeIfPresent(Bool.self, forKey: .autoExpandReasoning) ?? d.autoExpandReasoning
+        self.streamSSE = try c.decodeIfPresent(Bool.self, forKey: .streamSSE) ?? d.streamSSE
+        self.autoAttachLogsOnFix = try c.decodeIfPresent(Bool.self, forKey: .autoAttachLogsOnFix) ?? d.autoAttachLogsOnFix
+        self.systemPromptExtra = try c.decodeIfPresent(String.self, forKey: .systemPromptExtra) ?? d.systemPromptExtra
+        self.editorFontSize = try c.decodeIfPresent(Int.self, forKey: .editorFontSize) ?? d.editorFontSize
+        self.editorWordWrap = try c.decodeIfPresent(Bool.self, forKey: .editorWordWrap) ?? d.editorWordWrap
+        self.highContrastCode = try c.decodeIfPresent(Bool.self, forKey: .highContrastCode) ?? d.highContrastCode
+        self.defaultPreviewFamily = try c.decodeIfPresent(WidgetFamily.self, forKey: .defaultPreviewFamily) ?? d.defaultPreviewFamily
+        self.allowLiveNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowLiveNetwork) ?? d.allowLiveNetwork
+        self.scriptTimeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .scriptTimeoutSeconds) ?? d.scriptTimeoutSeconds
+        self.autoSnapshot = try c.decodeIfPresent(Bool.self, forKey: .autoSnapshot) ?? d.autoSnapshot
+        self.jumpMode = try c.decodeIfPresent(ScriptableJumpMode.self, forKey: .jumpMode) ?? d.jumpMode
+        self.exportFilenameMode = try c.decodeIfPresent(ExportFilenameMode.self, forKey: .exportFilenameMode) ?? d.exportFilenameMode
     }
 
     public func resolvedAccentHex(isDark: Bool) -> String {

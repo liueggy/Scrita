@@ -22,7 +22,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Scrita")
                                 .font(.headline)
-                            Text("1.1.0")
+                            Text("1.1.1")
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                         }
@@ -209,6 +209,24 @@ struct GenerationSettingsView: View {
     var body: some View {
         Form {
             Section("参数") {
+                Picker(selection: Binding(
+                    get: { store.settings.reasoningEffort },
+                    set: { store.settings.reasoningEffort = $0; store.persist() }
+                )) {
+                    ForEach(ReasoningEffort.allCases) { level in
+                        Text(level.label).tag(level)
+                    }
+                } label: {
+                    Label("思考程度", systemImage: "brain")
+                }
+
+                Toggle(isOn: Binding(
+                    get: { store.settings.autoExpandReasoning },
+                    set: { store.settings.autoExpandReasoning = $0; store.persist() }
+                )) {
+                    Label("默认展开思考过程", systemImage: "text.magnifyingglass")
+                }
+
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Label("Temperature", systemImage: "slider.horizontal.3")

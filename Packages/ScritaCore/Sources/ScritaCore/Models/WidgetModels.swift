@@ -154,6 +154,8 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var snapshotVersion: Int?
     public var baseSnapshotVersion: Int?
     public var diffSummary: String?
+    public var reasoningText: String?
+    public var reasoningDurationSeconds: Int?
     public var createdAt: Date
 
     public init(
@@ -164,6 +166,8 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         snapshotVersion: Int? = nil,
         baseSnapshotVersion: Int? = nil,
         diffSummary: String? = nil,
+        reasoningText: String? = nil,
+        reasoningDurationSeconds: Int? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -173,6 +177,8 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         self.snapshotVersion = snapshotVersion
         self.baseSnapshotVersion = baseSnapshotVersion
         self.diffSummary = diffSummary
+        self.reasoningText = reasoningText
+        self.reasoningDurationSeconds = reasoningDurationSeconds
         self.createdAt = createdAt
     }
 }

@@ -30,6 +30,10 @@ struct StudioView: View {
     @State private var promptText = ""
     @State private var isGenerating = false
     @State private var generationTask: Task<Void, Never>?
+    @State private var activePlaceholderId: UUID?
+    @State private var liveStreamSnapshot: AIChatStreamSnapshot?
+    @State private var isLiveReasoningExpanded = false
+    @State private var expandedReasoningIds = Set<UUID>()
     @State private var editingMessageId: UUID?
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var attachedImageData: Data?
@@ -394,10 +398,61 @@ struct StudioView: View {
                                     }
                                 }
                         }
+                    } else if msg.id == activePlaceholderId {
+                        HStack {
+                            streamingAssistantBubble()
+                            Spacer(minLength: 24)
+                        }
                     } else {
                         let isErrorBubble = msg.text.hasPrefix("请求失败") || msg.text.hasPrefix("当前服务商") || msg.text.hasPrefix("尚未选择可用模型")
+                        let isReasoningExpanded = expandedReasoningIds.contains(msg.id)
                         HStack {
                             VStack(alignment: .leading, spacing: 8) {
+                                if let reasoning = msg.reasoningText, !reasoning.isEmpty {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Button {
+                                            if isReasoningExpanded {
+                                                expandedReasoningIds.remove(msg.id)
+                                            } else {
+                                                expandedReasoningIds.insert(msg.id)
+                                            }
+                                        } label: {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: "brain")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                Text(msg.reasoningDurationSeconds.map { "已思考 \($0)s" } ?? "思考过程")
+                                                    .font(.caption.weight(.medium))
+                                                    .foregroundStyle(.secondary)
+                                                Text("· \(reasoning.count) 字")
+                                                    .font(.caption.monospacedDigit())
+                                                    .foregroundStyle(.tertiary)
+                                                Spacer()
+                                                Image(systemName: isReasoningExpanded ? "chevron.up" : "chevron.down")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(.tertiary)
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .frame(height: 30)
+                                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        if isReasoningExpanded {
+                                            ScrollView {
+                                                Text(reasoning)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .textSelection(.enabled)
+                                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                                    .padding(8)
+                                            }
+                                            .frame(height: 160)
+                                            .background(Color(.tertiarySystemFill).opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }
+                                    }
+                                }
+
                                 Text(msg.text)
                                     .font(.subheadline)
                                     .foregroundStyle(isErrorBubble ? Color.red : Color.primary)
@@ -456,22 +511,6 @@ struct StudioView: View {
                     }
                 }
 
-                if isGenerating {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("生成中")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("暂停") {
-                            stopGeneration()
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(accent)
-                    }
-                    .padding(.horizontal, 4)
-                }
-
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(["极光渐变", "点击切换视图", "锁屏布局"], id: \.self) { chip in
@@ -491,6 +530,106 @@ struct StudioView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
         }
+    }
+
+    @ViewBuilder
+    private func streamingAssistantBubble() -> some View {
+        let snap = liveStreamSnapshot
+        let hasReasoning = !(snap?.reasoningText.isEmpty ?? true)
+        let content = snap?.contentText ?? ""
+
+        VStack(alignment: .leading, spacing: 8) {
+            if hasReasoning, let snap {
+                Button {
+                    isLiveReasoningExpanded.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        if content.isEmpty {
+                            ProgressView().controlSize(.small)
+                            Text("深度思考中 · \(max(1, snap.reasoningSeconds))s · \(snap.reasoningText.count) 字")
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        } else {
+                            Image(systemName: "brain")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("已思考 \(max(1, snap.reasoningSeconds))s · \(snap.reasoningText.count) 字")
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: isLiveReasoningExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                if isLiveReasoningExpanded {
+                    ScrollView {
+                        Text(snap.reasoningText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .frame(height: 132)
+                    .background(Color(.tertiarySystemFill).opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            } else if content.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在连接模型…")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            if !content.isEmpty {
+                let summary = OpenAICompatibleClient.summarizeStreamingContent(content)
+                if !summary.proseText.isEmpty {
+                    Text(summary.proseText)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                }
+                if let lines = summary.codeLineCount {
+                    HStack(spacing: 8) {
+                        if summary.isCodeFenceClosed {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                        Image(systemName: "curlybraces")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(accent)
+                        Text(summary.isCodeFenceClosed ? "代码生成完成 · \(lines) 行" : "正在编写代码 · \(lines) 行")
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .scritaCardSurface(cornerRadius: 16)
     }
 
     private var codeBody: some View {
@@ -687,6 +826,33 @@ struct StudioView: View {
                             startPromptTask(text)
                         }
 
+                    Menu {
+                        Picker("思考程度", selection: Binding(
+                            get: { store.settings.reasoningEffort },
+                            set: { store.settings.reasoningEffort = $0; store.persist() }
+                        )) {
+                            ForEach(ReasoningEffort.allCases) { effort in
+                                Text(effort.menuTitle).tag(effort)
+                            }
+                        }
+                    } label: {
+                        let activeEffort = store.settings.reasoningEffort
+                        let isCustom = activeEffort != .auto
+                        HStack(spacing: 3) {
+                            Image(systemName: "brain")
+                                .font(.caption.weight(.medium))
+                            if let badge = activeEffort.shortBadge {
+                                Text(badge)
+                                    .font(.caption2.weight(.semibold))
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .foregroundStyle(isCustom ? accent : .secondary)
+                        .background(isCustom ? accent.opacity(0.14) : Color(.tertiarySystemFill), in: Capsule())
+                    }
+                    .accessibilityLabel("思考程度")
+
                     Button {
                         showModelPicker = true
                     } label: {
@@ -694,6 +860,7 @@ struct StudioView: View {
                             Text(store.activeProviderAndModel?.model.label ?? "选择模型")
                                 .font(.caption.weight(.medium))
                                 .lineLimit(1)
+                                .frame(maxWidth: 112)
                             Image(systemName: "chevron.down")
                                 .font(.caption2.weight(.semibold))
                         }
@@ -910,15 +1077,20 @@ struct StudioView: View {
         let placeholderId = UUID()
         current.messages.append(ChatMessage(id: placeholderId, role: .assistant, text: "…"))
         project = current
+        activePlaceholderId = placeholderId
+        liveStreamSnapshot = nil
+        isLiveReasoningExpanded = store.settings.autoExpandReasoning
         isGenerating = true
 
         defer {
+            activePlaceholderId = nil
+            liveStreamSnapshot = nil
             isGenerating = false
             generationTask = nil
         }
 
         do {
-            let finalResponse = try await OpenAICompatibleClient.sendChat(
+            let result = try await OpenAICompatibleClient.sendChatResult(
                 baseURL: sel.provider.baseURL,
                 apiKey: apiKey,
                 model: sel.model.id,
@@ -929,20 +1101,19 @@ struct StudioView: View {
                 ),
                 messages: historyForAI,
                 temperature: store.settings.temperature,
+                reasoningEffort: store.settings.reasoningEffort,
                 stream: store.settings.streamSSE,
                 onLog: { level, title, detail in
                     AppLogger.log(category: .ai, level: level, title: title, detail: detail)
                 },
-                onDelta: { partial in
+                onStream: { snapshot in
                     Task { @MainActor in
                         guard !Task.isCancelled else { return }
-                        if let idx = self.project?.messages.firstIndex(where: { $0.id == placeholderId }) {
-                            self.project?.messages[idx].text = partial
-                        }
+                        self.liveStreamSnapshot = snapshot
                     }
                 }
             )
-            try applyResponse(finalResponse, to: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix)
+            try applyResponse(result, to: &current, placeholderId: placeholderId, promptNote: displayText ?? trimmed, isFix: isFix)
             project = current
             store.updateProject(current)
             await runPreview()
@@ -969,7 +1140,8 @@ struct StudioView: View {
         }
     }
 
-    private func applyResponse(_ finalResponse: String, to current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool) throws {
+    private func applyResponse(_ result: AIChatResult, to current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool) throws {
+        let finalResponse = result.content
         var newVersion: Int?
         var diff: String?
         if let extracted = ScriptableCodeExtractor.extractJavaScript(from: finalResponse) {
@@ -991,15 +1163,26 @@ struct StudioView: View {
             current.messages[idx].text = cleaned.isEmpty ? "已更新预览。" : cleaned
             current.messages[idx].snapshotVersion = newVersion
             current.messages[idx].diffSummary = diff
+            if let reasoning = result.reasoningText, !reasoning.isEmpty {
+                current.messages[idx].reasoningText = reasoning
+                current.messages[idx].reasoningDurationSeconds = result.reasoningDurationSeconds
+            }
         }
     }
 
     private func handleCancelled(current: inout WidgetProject, placeholderId: UUID, promptNote: String, isFix: Bool) {
-        let partial = project?.messages.first(where: { $0.id == placeholderId })?.text ?? ""
+        let partialContent = liveStreamSnapshot?.contentText ?? ""
+        let partialReasoning = liveStreamSnapshot?.reasoningText ?? ""
+        let rSeconds = liveStreamSnapshot?.reasoningSeconds
+
         if let idx = current.messages.firstIndex(where: { $0.id == placeholderId }) {
-            if partial.isEmpty || partial == "…" || partial.hasPrefix("思考中…") {
+            if !partialReasoning.isEmpty {
+                current.messages[idx].reasoningText = partialReasoning
+                current.messages[idx].reasoningDurationSeconds = rSeconds
+            }
+            if partialContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 current.messages[idx].text = "已暂停生成。"
-            } else if let extracted = ScriptableCodeExtractor.extractJavaScript(from: partial) {
+            } else if let extracted = ScriptableCodeExtractor.extractJavaScript(from: partialContent) {
                 current.code = extracted
                 current.messages[idx].text = "已暂停生成（已保留已接收代码）。"
                 if store.settings.autoSnapshot {
@@ -1011,7 +1194,12 @@ struct StudioView: View {
                     current.messages[idx].snapshotVersion = nextV
                 }
             } else {
-                current.messages[idx].text = partial + "\n\n（已暂停生成）"
+                let summary = OpenAICompatibleClient.summarizeStreamingContent(partialContent)
+                if !summary.proseText.isEmpty {
+                    current.messages[idx].text = summary.proseText + "\n\n（已暂停生成）"
+                } else {
+                    current.messages[idx].text = "已暂停生成。"
+                }
             }
         }
     }

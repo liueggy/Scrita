@@ -180,6 +180,112 @@ final class ScritaCoreTests: XCTestCase {
         let settings = AppSettings()
         XCTAssertEqual(settings.accentPresetId, "coral")
         XCTAssertEqual(settings.jumpMode, .add)
+        XCTAssertEqual(settings.reasoningEffort, .auto)
+        XCTAssertEqual(settings.autoExpandReasoning, false)
         XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF7452")
+    }
+
+    func testReasoningEffortPayloadMapping() throws {
+        let msgs = [ChatMessage(role: .user, text: "Hi")]
+
+        // DeepSeek API with .high -> thinking enabled + reasoning_effort high + no temperature
+        let dsHighData = try OpenAICompatibleClient.buildChatBody(
+            baseURL: "https://api.deepseek.com/v1",
+            model: "deepseek-flash",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.4,
+            reasoningEffort: .high,
+            stream: true
+        )
+        let dsHigh = try XCTUnwrap(JSONSerialization.jsonObject(with: dsHighData) as? [String: Any])
+        XCTAssertEqual(dsHigh["reasoning_effort"] as? String, "high")
+        XCTAssertEqual((dsHigh["thinking"] as? [String: Any])?["type"] as? String, "enabled")
+        XCTAssertNil(dsHigh["temperature"])
+
+        // DeepSeek API with .none -> thinking disabled + reasoning_effort none + keeps temperature
+        let dsNoneData = try OpenAICompatibleClient.buildChatBody(
+            baseURL: "https://api.deepseek.com/v1",
+            model: "deepseek-flash",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.4,
+            reasoningEffort: .none,
+            stream: true
+        )
+        let dsNone = try XCTUnwrap(JSONSerialization.jsonObject(with: dsNoneData) as? [String: Any])
+        XCTAssertEqual(dsNone["reasoning_effort"] as? String, "none")
+        XCTAssertEqual((dsNone["thinking"] as? [String: Any])?["type"] as? String, "disabled")
+        XCTAssertEqual(dsNone["temperature"] as? Double, 0.4)
+
+        // OpenRouter with .none -> reasoning: { enabled: false }
+        let orNoneData = try OpenAICompatibleClient.buildChatBody(
+            baseURL: "https://openrouter.ai/api/v1",
+            model: "deepseek/deepseek-r1",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.4,
+            reasoningEffort: .none,
+            stream: true
+        )
+        let orNone = try XCTUnwrap(JSONSerialization.jsonObject(with: orNoneData) as? [String: Any])
+        XCTAssertEqual((orNone["reasoning"] as? [String: Any])?["enabled"] as? Bool, false)
+        XCTAssertNil(orNone["reasoning_effort"])
+
+        // OpenAI / generic with .max -> clamped to "high"
+        let oaiMaxData = try OpenAICompatibleClient.buildChatBody(
+            baseURL: "https://api.openai.com/v1",
+            model: "gpt-5",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.4,
+            reasoningEffort: .max,
+            stream: true
+        )
+        let oaiMax = try XCTUnwrap(JSONSerialization.jsonObject(with: oaiMaxData) as? [String: Any])
+        XCTAssertEqual(oaiMax["reasoning_effort"] as? String, "high")
+        XCTAssertNil(oaiMax["temperature"])
+
+        // Auto sends no reasoning fields
+        let autoData = try OpenAICompatibleClient.buildChatBody(
+            baseURL: "https://api.deepseek.com/v1",
+            model: "deepseek-flash",
+            systemPrompt: "sys",
+            messages: msgs,
+            temperature: 0.5,
+            reasoningEffort: .auto,
+            stream: true
+        )
+        let autoJson = try XCTUnwrap(JSONSerialization.jsonObject(with: autoData) as? [String: Any])
+        XCTAssertNil(autoJson["reasoning_effort"])
+        XCTAssertNil(autoJson["thinking"])
+        XCTAssertEqual(autoJson["temperature"] as? Double, 0.5)
+    }
+
+    func testLegacyAppSettingsDecodingDefaultsNewFields() throws {
+        let legacyJSON = #"{"accentPresetId":"indigo","temperature":0.8,"streamSSE":false}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: legacyJSON)
+        XCTAssertEqual(decoded.accentPresetId, "indigo")
+        XCTAssertEqual(decoded.temperature, 0.8)
+        XCTAssertEqual(decoded.streamSSE, false)
+        XCTAssertEqual(decoded.reasoningEffort, .auto)
+        XCTAssertEqual(decoded.autoExpandReasoning, false)
+    }
+
+    func testSummarizeStreamingContent() {
+        let proseOnly = OpenAICompatibleClient.summarizeStreamingContent("正在准备组件代码。")
+        XCTAssertEqual(proseOnly.proseText, "正在准备组件代码。")
+        XCTAssertNil(proseOnly.codeLineCount)
+
+        let partial = OpenAICompatibleClient.summarizeStreamingContent("给你做一个渐变时钟：\n```javascript\nconst w = new ListWidget();\nw.addText('hi');")
+        XCTAssertEqual(partial.proseText, "给你做一个渐变时钟：")
+        XCTAssertEqual(partial.codeLineCount, 2)
+        XCTAssertFalse(partial.isCodeFenceClosed)
+
+        let closed = OpenAICompatibleClient.summarizeStreamingContent("已完成：\n```javascript\nconst a = 1;\nconst b = 2;\nconst c = 3;\n```\n已适配深浅色。")
+        XCTAssertTrue(closed.proseText.contains("已完成："))
+        XCTAssertTrue(closed.proseText.contains("已适配深浅色。"))
+        XCTAssertEqual(closed.codeLineCount, 4)
+        XCTAssertTrue(closed.isCodeFenceClosed)
     }
 }

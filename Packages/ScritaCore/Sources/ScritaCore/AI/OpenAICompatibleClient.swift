@@ -24,6 +24,42 @@ public enum OpenAIClientError: LocalizedError, Sendable {
     }
 }
 
+public struct AIChatStreamSnapshot: Equatable, Sendable {
+    public let reasoningText: String
+    public let contentText: String
+    public let reasoningSeconds: Int
+
+    public init(reasoningText: String, contentText: String, reasoningSeconds: Int) {
+        self.reasoningText = reasoningText
+        self.contentText = contentText
+        self.reasoningSeconds = reasoningSeconds
+    }
+}
+
+public struct AIChatResult: Equatable, Sendable {
+    public let content: String
+    public let reasoningText: String?
+    public let reasoningDurationSeconds: Int?
+
+    public init(content: String, reasoningText: String? = nil, reasoningDurationSeconds: Int? = nil) {
+        self.content = content
+        self.reasoningText = reasoningText
+        self.reasoningDurationSeconds = reasoningDurationSeconds
+    }
+}
+
+public struct StreamingContentSummary: Equatable, Sendable {
+    public let proseText: String
+    public let codeLineCount: Int?
+    public let isCodeFenceClosed: Bool
+
+    public init(proseText: String, codeLineCount: Int?, isCodeFenceClosed: Bool) {
+        self.proseText = proseText
+        self.codeLineCount = codeLineCount
+        self.isCodeFenceClosed = isCodeFenceClosed
+    }
+}
+
 public enum OpenAICompatibleClient {
     public static func normalizeBaseURL(_ raw: String) -> String {
         let zeroWidth = Set<UInt32>([0x200B, 0x200C, 0x200D, 0xFEFF])
@@ -80,6 +116,48 @@ public enum OpenAICompatibleClient {
         return trimmed.isEmpty ? "服务未返回错误详情" : String(trimmed.prefix(240))
     }
 
+    /// Separates prose from fenced code blocks during streaming so chat bubbles never jump wildly with raw code.
+    public static func summarizeStreamingContent(_ raw: String) -> StreamingContentSummary {
+        guard let openRange = raw.range(of: "```") else {
+            return StreamingContentSummary(
+                proseText: raw.trimmingCharacters(in: .whitespacesAndNewlines),
+                codeLineCount: nil,
+                isCodeFenceClosed: false
+            )
+        }
+
+        let beforeFence = String(raw[..<openRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let afterOpen = raw[openRange.upperBound...]
+
+        // Skip optional language identifier line (e.g. `javascript\n`)
+        let codeStart: String.Index
+        if let nl = afterOpen.firstIndex(of: "\n") {
+            codeStart = afterOpen.index(after: nl)
+        } else {
+            return StreamingContentSummary(proseText: beforeFence, codeLineCount: 1, isCodeFenceClosed: false)
+        }
+
+        let bodyRegion = afterOpen[codeStart...]
+        if let closeRange = bodyRegion.range(of: "```") {
+            let codeInside = bodyRegion[..<closeRange.lowerBound]
+            let lines = max(1, codeInside.split(separator: "\n", omittingEmptySubsequences: false).count)
+            let afterClose = String(bodyRegion[closeRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let proseParts = [beforeFence, afterClose].filter { !$0.isEmpty }
+            return StreamingContentSummary(
+                proseText: proseParts.joined(separator: "\n\n"),
+                codeLineCount: lines,
+                isCodeFenceClosed: true
+            )
+        } else {
+            let linesSoFar = max(1, bodyRegion.split(separator: "\n", omittingEmptySubsequences: false).count)
+            return StreamingContentSummary(
+                proseText: beforeFence,
+                codeLineCount: linesSoFar,
+                isCodeFenceClosed: false
+            )
+        }
+    }
+
     /// Relaxed decoder supporting `{ "data": [{ "id": ... }] }`, `{ "models": [...] }`, or plain arrays.
     public static func decodeModels(from data: Data) throws -> [AIModelItem] {
         guard let obj = try? JSONSerialization.jsonObject(with: data) else {
@@ -119,13 +197,14 @@ public enum OpenAICompatibleClient {
         return result.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
     }
 
-    /// Sanitizes chat history: drops placeholder/error assistant bubbles and merges consecutive same-role messages
-    /// so strict OpenAI-compatible gateways (e.g. DeepSeek reasoner) always receive alternating user/assistant turns.
+    /// Sanitizes chat history and injects provider-aware reasoning parameters (`reasoning_effort` / `thinking` / `reasoning`).
     public static func buildChatBody(
+        baseURL: String = "",
         model: String,
         systemPrompt: String,
         messages: [ChatMessage],
         temperature: Double,
+        reasoningEffort: ReasoningEffort = .auto,
         stream: Bool
     ) throws -> Data {
         var payloadMessages: [[String: Any]] = [
@@ -187,9 +266,53 @@ public enum OpenAICompatibleClient {
             "messages": payloadMessages,
             "stream": stream
         ]
-        if !model.lowercased().contains("reasoner") {
+
+        let hostLower = baseURL.lowercased()
+        let modelLower = model.lowercased()
+        let isDeepSeekAPI = hostLower.contains("deepseek.com")
+        let isDeepSeekModel = modelLower.contains("deepseek")
+        let isOpenRouter = hostLower.contains("openrouter.ai")
+        let isPureReasoner = modelLower.contains("reasoner") ||
+            modelLower.hasPrefix("o1") || modelLower.hasPrefix("o3") || modelLower.hasPrefix("o4") ||
+            modelLower.contains("/o1") || modelLower.contains("/o3") || modelLower.contains("/o4") ||
+            modelLower.contains("qwq")
+
+        switch reasoningEffort {
+        case .auto:
+            break
+        case .none:
+            if isOpenRouter {
+                body["reasoning"] = ["enabled": false]
+            } else if (isDeepSeekAPI || isDeepSeekModel) && !modelLower.contains("reasoner") {
+                body["thinking"] = ["type": "disabled"]
+                if isDeepSeekAPI {
+                    body["reasoning_effort"] = "none"
+                }
+            } else if !isPureReasoner {
+                body["reasoning_effort"] = "none"
+            }
+        case .low, .medium, .high, .max:
+            if isDeepSeekAPI {
+                body["thinking"] = ["type": "enabled"]
+                body["reasoning_effort"] = reasoningEffort.rawValue
+            } else if isOpenRouter {
+                body["reasoning_effort"] = reasoningEffort.rawValue
+            } else {
+                body["reasoning_effort"] = (reasoningEffort == .max) ? "high" : reasoningEffort.rawValue
+                if isDeepSeekModel && !modelLower.contains("reasoner") {
+                    body["thinking"] = ["type": "enabled"]
+                }
+            }
+        }
+
+        let isThinkingEnabled = reasoningEffort != .auto && reasoningEffort != .none
+        let omitTemperature = isPureReasoner ||
+            ((isDeepSeekAPI || isDeepSeekModel) && isThinkingEnabled) ||
+            ((modelLower.contains("gpt-5") || modelLower.contains("gpt-6")) && isThinkingEnabled)
+        if !omitTemperature {
             body["temperature"] = temperature
         }
+
         return try JSONSerialization.data(withJSONObject: body)
     }
 
@@ -223,7 +346,7 @@ public enum OpenAICompatibleClient {
         let cleanKey = AIKeySanitizer.cleanKey(apiKey)
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.httpMethod = "GET"
-        req.setValue("Scrita/1.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("Scrita/1.1.1", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         if !cleanKey.isEmpty {
@@ -274,35 +397,102 @@ public enum OpenAICompatibleClient {
         systemPrompt: String,
         messages: [ChatMessage],
         temperature: Double,
+        reasoningEffort: ReasoningEffort = .auto,
         stream: Bool,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)? = nil,
         onDelta: @escaping @Sendable (String) -> Void
     ) async throws -> String {
+        let res = try await sendChatResult(
+            baseURL: baseURL,
+            apiKey: apiKey,
+            model: model,
+            systemPrompt: systemPrompt,
+            messages: messages,
+            temperature: temperature,
+            reasoningEffort: reasoningEffort,
+            stream: stream,
+            onLog: onLog,
+            onStream: { snap in
+                if !snap.contentText.isEmpty {
+                    onDelta(snap.contentText)
+                }
+            }
+        )
+        return res.content
+    }
+
+    public static func sendChatResult(
+        baseURL: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        messages: [ChatMessage],
+        temperature: Double,
+        reasoningEffort: ReasoningEffort = .auto,
+        stream: Bool,
+        onLog: (@Sendable (AppLogLevel, String, String?) -> Void)? = nil,
+        onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
+    ) async throws -> AIChatResult {
         let url = try chatCompletionsURL(baseURL: baseURL)
         let cleanKey = AIKeySanitizer.cleanKey(apiKey)
         let start = Date()
-        onLog?(.network, "POST \(url.absoluteString) · \(model)", "stream=\(stream) · msgs=\(messages.count) · key=\(AIKeySanitizer.maskKey(cleanKey))")
+        onLog?(
+            .network,
+            "POST \(url.absoluteString) · \(model)",
+            "stream=\(stream) · effort=\(reasoningEffort.rawValue) · msgs=\(messages.count) · key=\(AIKeySanitizer.maskKey(cleanKey))"
+        )
 
         do {
-            let result = try await performSingleChat(
+            let result = try await performSingleChatResult(
+                baseURL: baseURL,
                 url: url,
                 cleanKey: cleanKey,
                 model: model,
                 systemPrompt: systemPrompt,
                 messages: messages,
                 temperature: temperature,
+                reasoningEffort: reasoningEffort,
                 stream: stream,
                 forceCloseConnection: false,
                 onLog: onLog,
-                onDelta: onDelta
+                onStream: onStream
             )
             let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
-            onLog?(.network, "POST /chat/completions HTTP 200 (\(ms)ms)", "model=\(model) · chars=\(result.count)")
+            onLog?(
+                .network,
+                "POST /chat/completions HTTP 200 (\(ms)ms)",
+                "model=\(model) · chars=\(result.content.count) · reasoning=\(result.reasoningText?.count ?? 0)"
+            )
             return result
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
                 onLog?(.info, "已手动暂停 AI 生成", "model=\(model)")
                 throw CancellationError()
+            }
+
+            // Fallback when model/gateway does not accept reasoning parameters (HTTP 400 / 422)
+            if reasoningEffort != .auto,
+               let clientErr = error as? OpenAIClientError,
+               case .httpError(let code, let msg) = clientErr,
+               (code == 400 || code == 422) {
+                onLog?(.warning, "模型不兼容思考参数 (\(reasoningEffort.label))，已回退默认参数重试", msg)
+                let compatResult = try await performSingleChatResult(
+                    baseURL: baseURL,
+                    url: url,
+                    cleanKey: cleanKey,
+                    model: model,
+                    systemPrompt: systemPrompt,
+                    messages: messages,
+                    temperature: temperature,
+                    reasoningEffort: .auto,
+                    stream: stream,
+                    forceCloseConnection: false,
+                    onLog: onLog,
+                    onStream: onStream
+                )
+                let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+                onLog?(.network, "兼容回退成功 HTTP 200 (\(ms)ms)", "model=\(model) · chars=\(compatResult.content.count)")
+                return compatResult
             }
 
             let shouldFallback: Bool
@@ -317,20 +507,22 @@ public enum OpenAICompatibleClient {
             if shouldFallback {
                 let nsErr = error as NSError
                 onLog?(.warning, "流式连接中断，正在使用独立连接回退重试…", "[\(nsErr.domain) \(nsErr.code)] \(error.localizedDescription)")
-                let retryResult = try await performSingleChat(
+                let retryResult = try await performSingleChatResult(
+                    baseURL: baseURL,
                     url: url,
                     cleanKey: cleanKey,
                     model: model,
                     systemPrompt: systemPrompt,
                     messages: messages,
                     temperature: temperature,
+                    reasoningEffort: reasoningEffort,
                     stream: false,
                     forceCloseConnection: true,
                     onLog: onLog,
-                    onDelta: onDelta
+                    onStream: onStream
                 )
                 let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
-                onLog?(.network, "回退非流式成功 HTTP 200 (\(ms)ms)", "model=\(model) · chars=\(retryResult.count)")
+                onLog?(.network, "回退非流式成功 HTTP 200 (\(ms)ms)", "model=\(model) · chars=\(retryResult.content.count)")
                 return retryResult
             }
 
@@ -341,24 +533,26 @@ public enum OpenAICompatibleClient {
         }
     }
 
-    private static func performSingleChat(
+    private static func performSingleChatResult(
+        baseURL: String,
         url: URL,
         cleanKey: String,
         model: String,
         systemPrompt: String,
         messages: [ChatMessage],
         temperature: Double,
+        reasoningEffort: ReasoningEffort,
         stream: Bool,
         forceCloseConnection: Bool,
         onLog: (@Sendable (AppLogLevel, String, String?) -> Void)?,
-        onDelta: @escaping @Sendable (String) -> Void
-    ) async throws -> String {
+        onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void
+    ) async throws -> AIChatResult {
         var req = URLRequest(url: url, timeoutInterval: 180)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(stream ? "text/event-stream" : "application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        req.setValue("Scrita/1.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("Scrita/1.1.1", forHTTPHeaderField: "User-Agent")
         if forceCloseConnection {
             req.setValue("close", forHTTPHeaderField: "Connection")
         }
@@ -366,10 +560,12 @@ public enum OpenAICompatibleClient {
             req.setValue("Bearer \(cleanKey)", forHTTPHeaderField: "Authorization")
         }
         req.httpBody = try buildChatBody(
+            baseURL: baseURL,
             model: model,
             systemPrompt: systemPrompt,
             messages: messages,
             temperature: temperature,
+            reasoningEffort: reasoningEffort,
             stream: stream
         )
 
@@ -389,8 +585,20 @@ public enum OpenAICompatibleClient {
                 let msg = extractAPIErrorMessage(from: rawData, fallbackText: body)
                 throw OpenAIClientError.httpError(http.statusCode, msg)
             }
+
             var accumulatedContent = ""
             var accumulatedReasoning = ""
+            var reasoningStart: Date?
+            var reasoningEnd: Date?
+            var lastEmit = Date.distantPast
+            var didEmitFirstReasoning = false
+            var didEmitFirstContent = false
+
+            func currentReasoningSeconds() -> Int {
+                guard let reasoningStart else { return 0 }
+                return max(1, Int((reasoningEnd ?? Date()).timeIntervalSince(reasoningStart)))
+            }
+
             for try await line in bytes.lines {
                 try Task.checkCancellation()
                 guard let event = SSEParser.parseLine(line) else { continue }
@@ -398,23 +606,62 @@ public enum OpenAICompatibleClient {
                     throw OpenAIClientError.httpError(200, errMsg)
                 }
                 if let reasoning = event.reasoningDelta {
+                    if reasoningStart == nil { reasoningStart = Date() }
                     accumulatedReasoning += reasoning
-                    if accumulatedContent.isEmpty {
-                        onDelta("思考中…\n" + String(accumulatedReasoning.suffix(240)))
+                    let now = Date()
+                    if !didEmitFirstReasoning || now.timeIntervalSince(lastEmit) >= 0.16 {
+                        didEmitFirstReasoning = true
+                        lastEmit = now
+                        onStream(AIChatStreamSnapshot(
+                            reasoningText: accumulatedReasoning,
+                            contentText: accumulatedContent,
+                            reasoningSeconds: currentReasoningSeconds()
+                        ))
                     }
                 }
                 if let delta = event.deltaContent {
+                    if reasoningStart != nil && reasoningEnd == nil {
+                        reasoningEnd = Date()
+                    }
                     accumulatedContent += delta
-                    onDelta(accumulatedContent)
+                    let now = Date()
+                    if !didEmitFirstContent || now.timeIntervalSince(lastEmit) >= 0.16 {
+                        didEmitFirstContent = true
+                        lastEmit = now
+                        onStream(AIChatStreamSnapshot(
+                            reasoningText: accumulatedReasoning,
+                            contentText: accumulatedContent,
+                            reasoningSeconds: currentReasoningSeconds()
+                        ))
+                    }
                 }
                 if event.isDone { break }
             }
+
+            if reasoningStart != nil && reasoningEnd == nil {
+                reasoningEnd = Date()
+            }
+            let rSeconds = reasoningStart == nil ? nil : currentReasoningSeconds()
+            onStream(AIChatStreamSnapshot(
+                reasoningText: accumulatedReasoning,
+                contentText: accumulatedContent,
+                reasoningSeconds: rSeconds ?? 0
+            ))
+
             if accumulatedContent.isEmpty && !accumulatedReasoning.isEmpty {
                 onLog?(.warning, "模型仅返回 reasoning 内容", "model=\(model)")
-                return accumulatedReasoning
+                return AIChatResult(
+                    content: accumulatedReasoning,
+                    reasoningText: nil,
+                    reasoningDurationSeconds: rSeconds
+                )
             }
             guard !accumulatedContent.isEmpty else { throw OpenAIClientError.emptyResponse }
-            return accumulatedContent
+            return AIChatResult(
+                content: accumulatedContent,
+                reasoningText: accumulatedReasoning.isEmpty ? nil : accumulatedReasoning,
+                reasoningDurationSeconds: rSeconds
+            )
         }
         #endif
 
@@ -430,9 +677,15 @@ public enum OpenAICompatibleClient {
               let message = choices.first?["message"] as? [String: Any] else {
             throw OpenAIClientError.emptyResponse
         }
-        let content = (message["content"] as? String) ?? (message["reasoning_content"] as? String) ?? ""
-        guard !content.isEmpty else { throw OpenAIClientError.emptyResponse }
-        onDelta(content)
-        return content
+        let rawContent = message["content"] as? String ?? ""
+        let rawReasoning = (message["reasoning_content"] as? String) ?? (message["reasoning"] as? String) ?? ""
+        let finalContent = rawContent.isEmpty ? rawReasoning : rawContent
+        guard !finalContent.isEmpty else { throw OpenAIClientError.emptyResponse }
+        onStream(AIChatStreamSnapshot(reasoningText: rawReasoning, contentText: rawContent, reasoningSeconds: 0))
+        return AIChatResult(
+            content: finalContent,
+            reasoningText: rawContent.isEmpty || rawReasoning.isEmpty ? nil : rawReasoning,
+            reasoningDurationSeconds: nil
+        )
     }
 }
