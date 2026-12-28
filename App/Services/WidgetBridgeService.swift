@@ -29,7 +29,7 @@ final class WidgetBridgeService {
             storage.pruneDeletedWidgets(keeping: keepIds)
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
-            AppLogger.log(category: .system, level: .warn, title: "桌面组件同步失败", detail: error.localizedDescription)
+            AppLogger.log(category: .system, level: .warning, title: "桌面组件同步失败", detail: error.localizedDescription)
         }
     }
 
@@ -50,7 +50,7 @@ final class WidgetBridgeService {
             try storage.saveSnapshot(snapshot, widgetId: project.id.uuidString, family: family, isDark: isDark)
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
-            AppLogger.log(category: .system, level: .warn, title: "桌面快照写入失败", detail: error.localizedDescription)
+            AppLogger.log(category: .system, level: .warning, title: "桌面快照写入失败", detail: error.localizedDescription)
         }
     }
 
