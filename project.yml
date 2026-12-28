@@ -11,8 +11,8 @@ settings:
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
-    MARKETING_VERSION: "3.0.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "3.1.0"
+    CURRENT_PROJECT_VERSION: "8"
 
 packages:
   ScritaCore:
@@ -34,6 +34,7 @@ targets:
         excludes:
           - "**/*.md"
           - "Resources/Info.plist"
+          - "Resources/*.entitlements"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.liueggy.scrita
@@ -41,6 +42,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: App/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Resources/Scrita.entitlements
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
@@ -51,9 +53,38 @@ targets:
         product: Runestone
       - package: TreeSitterLanguages
         product: TreeSitterJavaScriptRunestone
+      - target: ScritaWidget
+        embed: true
     scheme:
       testTargets:
         - ScritaUITests
+
+  ScritaWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: WidgetExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: App/DesignSystem/Color+Hex.swift
+      - path: App/Runtime/DrawContextRenderer.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.liueggy.scrita.Widget
+        PRODUCT_NAME: ScritaWidget
+        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: WidgetExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WidgetExtension/ScritaWidget.entitlements
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+    dependencies:
+      - package: ScritaCore
+        product: ScritaCore
 
   ScritaUITests:
     type: bundle.ui-testing

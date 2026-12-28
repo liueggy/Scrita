@@ -103,6 +103,8 @@ jobs:
             CODE_SIGN_IDENTITY=""
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Scrita.app Payload/
+          test -d Payload/Scrita.app/PlugIns/ScritaWidget.appex
+          ls -la Payload/Scrita.app/PlugIns/
           zip -qry Scrita-unsigned.ipa Payload
           ls -lh Scrita-unsigned.ipa
 

@@ -350,6 +350,17 @@ struct WidgetsListView: View {
             } message: {
                 Text(importNotice ?? "")
             }
+            .onAppear {
+                if let targetId = store.pendingDeepLinkProjectId {
+                    navigationPath = [targetId]
+                    store.pendingDeepLinkProjectId = nil
+                }
+            }
+            .onChange(of: store.pendingDeepLinkProjectId) { _, targetId in
+                guard let targetId else { return }
+                navigationPath = [targetId]
+                store.pendingDeepLinkProjectId = nil
+            }
         }
     }
 }

@@ -28,6 +28,19 @@
     <string>仅在你确认后，向本次脚本预览提供一次大致位置。</string>
     <key>NSLocationDefaultAccuracyReduced</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>CFBundleURLName</key>
+            <string>com.liueggy.scrita</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>scrita</string>
+            </array>
+        </dict>
+    </array>
     <key>LSApplicationQueriesSchemes</key>
     <array>
         <string>scriptable</string>

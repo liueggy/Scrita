@@ -92,6 +92,36 @@ struct ExportSheet: View {
                     }
                 }
 
+                Section("Scrita 桌面组件") {
+                    let groupStatus = WidgetBridgeService.shared.status()
+                    HStack(spacing: 8) {
+                        Image(systemName: groupStatus.isConnected ? "checkmark.circle.fill" : "info.circle")
+                            .foregroundStyle(groupStatus.isConnected ? Color.green : Color.orange)
+                        Text(groupStatus.isConnected ? "App Group 已连通 · 可直接添加到桌面" : "未检测到 App Group · 桌面仅运行内置模板")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        WidgetBridgeService.shared.syncCatalog(
+                            projects: store.projects,
+                            allowLiveNetwork: store.settings.allowLiveNetwork
+                        )
+                        toastMessage = groupStatus.isConnected
+                            ? "已同步至桌面并刷新组件"
+                            : "已刷新桌面组件（当前仅内置模板可用）"
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "apps.iphone")
+                            Text("同步并刷新桌面组件")
+                                .fontWeight(.semibold)
+                        }
+                        .foregroundStyle(accent)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .center)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Section {
                     Button {
                         ScriptableExporter.shared.copyAndOpenNew(code: project.code, projectName: project.name)

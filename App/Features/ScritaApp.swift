@@ -9,6 +9,9 @@ struct ScritaApp: App {
             RootTabView()
                 .environment(store)
                 .preferredColorScheme(store.preferredColorScheme)
+                .onOpenURL { url in
+                    store.handleDeepLink(url)
+                }
         }
     }
 }

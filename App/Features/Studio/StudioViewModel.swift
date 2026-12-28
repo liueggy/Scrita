@@ -257,6 +257,9 @@ final class StudioViewModel {
             if let idx = store.projects.firstIndex(where: { $0.id == updated.id }) {
                 store.projects[idx].lastRenderMs = output.result.durationMs
             }
+            if !output.containsPrivateData, output.result.errorMessage == nil, output.result.widget != nil {
+                WidgetBridgeService.shared.syncSnapshot(project: updated, family: family, isDark: isDark, result: output.result)
+            }
         }
     }
 

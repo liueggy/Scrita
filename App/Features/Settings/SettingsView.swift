@@ -18,6 +18,7 @@ struct SettingsView: View {
         case generation = "生成与提示词"
         case defaults = "功能开关"
         case system = "系统接口"
+        case homeWidget = "桌面组件"
         case editor = "编辑器与预览"
         case appearance = "外观与主题"
         case export = "Scriptable 导出"
@@ -28,7 +29,7 @@ struct SettingsView: View {
         var section: String {
             switch self {
             case .account, .providers, .generation: return "账户与模型"
-            case .defaults, .system, .editor, .appearance, .export: return "工作区"
+            case .defaults, .system, .homeWidget, .editor, .appearance, .export: return "工作区"
             case .diagnostics, .storage: return "诊断与数据"
             }
         }
@@ -39,6 +40,7 @@ struct SettingsView: View {
             case .generation: return "sparkles"
             case .defaults: return "switch.2"
             case .system: return "iphone.gen3"
+            case .homeWidget: return "apps.iphone"
             case .editor: return "curlybraces"
             case .appearance: return "paintpalette"
             case .export: return "arrow.up.right.square"
@@ -53,6 +55,7 @@ struct SettingsView: View {
             case .generation: return "温度 思考 推理 流式 省 Token 系统提示词"
             case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私"
             case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
+            case .homeWidget: return "桌面 锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
             case .editor: return "字号 换行 代码 对比度 默认尺寸 锁屏 网络 联网 超时 快照 触感 自动离线预览"
             case .appearance: return "配色 颜色 浅色 深色 跟随系统"
             case .export: return "跳转 文件名 复制 分享 脚本"
@@ -77,6 +80,7 @@ struct SettingsView: View {
         case .generation: GenerationSettingsView()
         case .defaults: FeatureDefaultsView()
         case .system: SystemAccessView()
+        case .homeWidget: HomeWidgetSettingsView()
         case .editor: EditorPreviewSettingsView()
         case .appearance: AppearanceSettingsView()
         case .export: ScriptableSettingsView()
@@ -91,6 +95,7 @@ struct SettingsView: View {
         case .providers: return store.activeProviderAndModel?.model.label ?? "未选择"
         case .generation: return store.settings.reasoningEffort.label
         case .system: return "\(store.settings.studio.system.count) / \(SystemCapability.allCases.count)"
+        case .homeWidget: return WidgetBridgeService.shared.status().isConnected ? "已同步 \(store.projects.count)" : "内置模式"
         case .appearance: return store.settings.accentDisplayName
         case .diagnostics: return logger.errorCount > 0 ? "\(logger.errorCount) 个错误" : "\(logger.entries.count)"
         case .storage: return store.cacheSizeLabel

@@ -15,6 +15,7 @@ final class ScritaStore {
     var activeProjectId: UUID?
     var pendingInitialPromptProjectId: UUID?
     var pendingInitialPromptText: String?
+    var pendingDeepLinkProjectId: UUID?
     var cacheSizeLabel: String = "0 KB"
 
     private let repository = WorkspaceRepository.shared
@@ -86,6 +87,7 @@ final class ScritaStore {
         }
 
         refreshCacheSize()
+        WidgetBridgeService.shared.syncCatalog(projects: projects, allowLiveNetwork: settings.allowLiveNetwork)
     }
 
     func accentColor(isDark: Bool) -> Color {
@@ -336,7 +338,29 @@ final class ScritaStore {
         }
     }
 
+    func handleDeepLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "scrita",
+              url.host?.lowercased() == "widget" else { return }
+        let rawId = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .removingPercentEncoding ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !rawId.isEmpty else { return }
+
+        if let uuid = UUID(uuidString: rawId), projects.contains(where: { $0.id == uuid }) {
+            selectedTab = 0
+            pendingDeepLinkProjectId = uuid
+            return
+        }
+        if rawId.hasPrefix("template:") {
+            let tplName = String(rawId.dropFirst("template:".count))
+            if let match = projects.first(where: { $0.name == tplName }) {
+                selectedTab = 0
+                pendingDeepLinkProjectId = match.id
+            }
+        }
+    }
+
     func persist() {
         repository.save(projects: projects, providers: providers, settings: settings, selection: activeSelection)
+        WidgetBridgeService.shared.syncCatalog(projects: projects, allowLiveNetwork: settings.allowLiveNetwork)
     }
 }

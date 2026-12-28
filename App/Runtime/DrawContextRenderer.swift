@@ -2,11 +2,11 @@ import UIKit
 import ScritaCore
 
 enum DrawContextRenderer {
-    static func render(canvas: DrawCanvasPayload, isDark: Bool) -> UIImage {
+    static func render(canvas: DrawCanvasPayload, isDark: Bool, scale: CGFloat = 3.0) -> UIImage {
         let size = CGSize(width: max(1, canvas.width), height: max(1, canvas.height))
         let format = UIGraphicsImageRendererFormat()
         format.opaque = canvas.opaque
-        format.scale = 3.0
+        format.scale = scale
 
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.image { rendererCtx in
