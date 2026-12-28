@@ -114,6 +114,7 @@ public enum ExportFilenameMode: String, CaseIterable, Codable, Sendable, Identif
 /// Note: Liquid Glass vs Classic material is strictly determined by the host iOS version
 /// (`#available(iOS 26.0, *)`), never by an in-app preference.
 public struct AppSettings: Codable, Equatable, Sendable {
+    public var studio = StudioPreferences()
     public var accentPresetId: String
     public var customAccentHex: String
     public var appearance: AppearancePreference
@@ -183,6 +184,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case studio
         case accentPresetId
         case customAccentHex
         case appearance
@@ -209,6 +211,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
+        self.studio = try c.decodeIfPresent(StudioPreferences.self, forKey: .studio) ?? d.studio
         self.accentPresetId = try c.decodeIfPresent(String.self, forKey: .accentPresetId) ?? d.accentPresetId
         self.customAccentHex = try c.decodeIfPresent(String.self, forKey: .customAccentHex) ?? d.customAccentHex
         self.appearance = try c.decodeIfPresent(AppearancePreference.self, forKey: .appearance) ?? d.appearance

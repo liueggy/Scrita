@@ -20,6 +20,14 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>仅在你确认后，读取所选时段的日程标题和时间，用于本次脚本预览。</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>仅在你确认后，读取提醒标题和到期时间，用于本次脚本预览。</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>仅在你确认后，向本次脚本预览提供一次大致位置。</string>
+    <key>NSLocationDefaultAccuracyReduced</key>
+    <true/>
     <key>LSApplicationQueriesSchemes</key>
     <array>
         <string>scriptable</string>

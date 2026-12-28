@@ -698,6 +698,13 @@ public enum ScriptableBridgeJS {
     iCloud: () => FileManager.local()
   };
 
+  function systemRequest(operation, parameters, offline) {
+    if (!global.config?.runsInApp || typeof global.__scritaSystem !== "function") return offline();
+    const reply = JSON.parse(global.__scritaSystem(JSON.stringify({ ...parameters, operation })));
+    if (reply.error) throw new Error(reply.error);
+    return reply.data;
+  }
+
   class CalendarEvent {
     static _mockList() {
       const now = Date.now();
@@ -718,9 +725,16 @@ public enum ScriptableBridgeJS {
         }
       ];
     }
-    static today() { return Promise.resolve(CalendarEvent._mockList()); }
-    static tomorrow() { return Promise.resolve(CalendarEvent._mockList().slice(0, 1)); }
-    static between() { return Promise.resolve(CalendarEvent._mockList()); }
+    static async _events(operation, parameters = {}) {
+      const rows = systemRequest(operation, parameters, () => CalendarEvent._mockList().slice(0, operation === "calendarTomorrow" ? 1 : 2));
+      return rows.map(item => ({
+        ...item, startDate: new Date(item.startDate), endDate: new Date(item.endDate),
+        calendar: { title: item.calendar.title, color: typeof item.calendar.color === "string" ? new Color(item.calendar.color) : item.calendar.color }
+      }));
+    }
+    static today() { return CalendarEvent._events("calendarToday"); }
+    static tomorrow() { return CalendarEvent._events("calendarTomorrow"); }
+    static between(start, end) { return CalendarEvent._events("calendarBetween", { start: +start, end: +end }); }
   }
 
   class Reminder {
@@ -731,22 +745,29 @@ public enum ScriptableBridgeJS {
         { title: "整理组件模板", isCompleted: false, dueDate: new Date(now + 14400000) }
       ];
     }
-    static allIncomplete() { return Promise.resolve(Reminder._mockList()); }
-    static allDueToday() { return Promise.resolve(Reminder._mockList().slice(0, 1)); }
+    static async _items(operation) {
+      const rows = systemRequest(operation, {}, () => Reminder._mockList().slice(0, operation === "remindersToday" ? 1 : 2));
+      return rows.map(item => ({ ...item, dueDate: item.dueDate == null ? null : new Date(item.dueDate) }));
+    }
+    static allIncomplete() { return Reminder._items("remindersIncomplete"); }
+    static allDueToday() { return Reminder._items("remindersToday"); }
   }
 
+  const device = global.__scritaDevice || {};
   const Device = {
-    name: () => "iPhone",
-    model: () => "iPhone",
-    systemName: () => "iOS",
-    systemVersion: () => "26.0",
+    name: () => device.model || "iPhone",
+    model: () => device.model || "iPhone",
+    systemName: () => device.systemName || "iOS",
+    systemVersion: () => device.systemVersion || "26.0",
     isUsingDarkAppearance: () => !!global.__scritaIsDark,
-    screenSize: () => new Size(393, 852),
-    screenScale: () => 3,
-    batteryLevel: () => 0.86,
-    isCharging: () => false,
-    locale: () => "zh_CN",
-    language: () => "zh-Hans"
+    screenSize: () => new Size(+(device.width || 393), +(device.height || 852)),
+    screenScale: () => +(device.scale || 3),
+    batteryLevel: () => +(device.battery ?? 0.86),
+    isCharging: () => device.charging === "1",
+    isFullyCharged: () => device.full === "1",
+    isInLowPowerMode: () => device.lowPower === "1",
+    locale: () => device.locale || "zh_CN",
+    language: () => device.language || "zh-Hans"
   };
 
   class DateFormatter {
@@ -839,10 +860,10 @@ public enum ScriptableBridgeJS {
   }
 
   const Pasteboard = {
-    copy: () => {},
-    copyString: () => {},
-    paste: () => "",
-    pasteString: () => ""
+    copy: text => Pasteboard.copyString(text),
+    copyString: text => systemRequest("clipboardWrite", { text: String(text) }, () => false),
+    paste: () => Pasteboard.pasteString(),
+    pasteString: () => systemRequest("clipboardRead", {}, () => "")
   };
   function openPage(url) {
     if (!global.__scritaPresent) return false;
@@ -862,7 +883,10 @@ public enum ScriptableBridgeJS {
   }
   class Notification {
     constructor() { this.title = ""; this.body = ""; }
-    schedule() { return Promise.resolve(); }
+    setTriggerDate(date) { this._date = +date; }
+    async schedule() {
+      return systemRequest("notification", { title: String(this.title), text: String(this.body), trigger: this._date }, () => false);
+    }
     static allPending() { return Promise.resolve([]); }
     static removeAllPending() { return Promise.resolve(); }
   }
@@ -870,10 +894,10 @@ public enum ScriptableBridgeJS {
     schedule: (interval, repeats, fn) => { return { invalidate: () => {} }; }
   };
   const Location = {
-    current: () => Promise.resolve({ latitude: 35.68, longitude: 139.77, altitude: 12 }),
+    current: async () => systemRequest("location", {}, () => ({ latitude: 35.68, longitude: 139.77, altitude: 12 })),
     setAccuracyToBest: () => {},
     setAccuracyToKilometer: () => {},
-    reverseGeocode: () => Promise.resolve([{ locality: "Tokyo", country: "Japan" }])
+    reverseGeocode: () => Promise.resolve(global.config?.runsInApp && global.__scritaSystem ? [] : [{ locality: "Tokyo", country: "Japan" }])
   };
   const ScriptableUUID = {
     string: () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
@@ -913,6 +937,7 @@ public enum ScriptableBridgeJS {
   global.UITableRow = UITableRow;
   global.UITableCell = UITableCell;
   global.Pasteboard = Pasteboard;
+  global.HapticFeedback = { light: () => systemRequest("haptic", {}, () => false) };
   global.Safari = Safari;
   global.WebView = WebView;
   global.Notification = Notification;

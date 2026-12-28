@@ -164,6 +164,10 @@ final class StudioViewModel {
         self.isDark = isDark
         guard !hasBound else { return }
         hasBound = true
+        shareToolSummary = store.settings.studio.shareSummary
+        useFunctionCalling = store.settings.studio.functionCalling
+        preview.actionsEnabled = store.settings.studio.interactions
+        preview.dialogsEnabled = store.settings.studio.dialogs
 
         guard let found = store.projects.first(where: { $0.id == projectId }) else { return }
         self.project = found
@@ -446,14 +450,15 @@ final class StudioViewModel {
 
         guard let sel = store.activeProviderAndModel else {
             current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
-            current.messages.append(ChatMessage(role: .assistant, text: "尚未选择可用模型，请先在「设置 → AI 服务商」拉取并启用模型。"))
+            current.messages.append(ChatMessage(role: .assistant, text: "尚未选择可用模型。请在「设置 → ChatGPT」登录并授权套餐，或在「AI 服务商」配置模型。"))
             project = current
             store.updateProject(current)
             return
         }
 
-        let apiKey = KeychainStore.load(for: sel.provider.id)
-        if apiKey.isEmpty {
+        let isChatGPT = store.chatGPT.active?.id == sel.provider.id
+        let apiKey = isChatGPT ? "" : KeychainStore.load(for: sel.provider.id)
+        if !isChatGPT && apiKey.isEmpty {
             current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
             current.messages.append(ChatMessage(role: .assistant, text: "当前服务商（\(sel.provider.name)）尚未填写 API Key，请前往「设置 → AI 服务商」配置。"))
             project = current
@@ -502,27 +507,30 @@ final class StudioViewModel {
         let estInTokens = TokenEstimator.estimateRequestTokens(systemPrompt: sysPrompt, messages: historyForAI, maxHistory: maxHistory) + (toolbox?.estimatedDefinitionTokens ?? 0)
 
         do {
-            let result = try await OpenAICompatibleClient.sendChatResult(
-                baseURL: sel.provider.baseURL,
-                apiKey: apiKey,
-                model: sel.model.id,
-                systemPrompt: sysPrompt,
-                messages: historyForAI,
-                temperature: store.settings.temperature,
-                reasoningEffort: store.settings.reasoningEffort,
-                stream: store.settings.streamSSE,
-                maxHistoryMessages: maxHistory,
-                toolbox: toolbox,
-                onLog: { level, title, detail in
-                    AppLogger.log(category: .ai, level: level, title: title, detail: detail)
-                },
-                onStream: { snapshot in
-                    Task { @MainActor in
-                        guard self.activePlaceholderId == placeholderId, self.generationTask != nil else { return }
-                        self.liveStreamSnapshot = snapshot
-                    }
+            let onStream: @Sendable (AIChatStreamSnapshot) -> Void = { [weak self] snapshot in
+                Task { @MainActor in
+                    guard let self, self.activePlaceholderId == placeholderId, self.generationTask != nil else { return }
+                    self.liveStreamSnapshot = snapshot
                 }
-            )
+            }
+            let result: AIChatResult
+            if isChatGPT {
+                result = try await store.chatGPT.send(
+                    id: sel.provider.id, model: sel.model.id, instructions: sysPrompt,
+                    messages: Array(historyForAI.suffix(maxHistory)), effort: store.settings.reasoningEffort,
+                    toolbox: toolbox, onStream: onStream
+                )
+            } else {
+                result = try await OpenAICompatibleClient.sendChatResult(
+                    baseURL: sel.provider.baseURL, apiKey: apiKey, model: sel.model.id,
+                    systemPrompt: sysPrompt, messages: historyForAI,
+                    temperature: store.settings.temperature, reasoningEffort: store.settings.reasoningEffort,
+                    stream: store.settings.streamSSE, maxHistoryMessages: maxHistory, toolbox: toolbox,
+                    onLog: { level, title, detail in
+                        AppLogger.log(category: .ai, level: level, title: title, detail: detail)
+                    }, onStream: onStream
+                )
+            }
             try Task.checkCancellation()
             guard let latest = project, latest.messages.contains(where: { $0.id == placeholderId }) else { return }
             let baseCode = current.code
@@ -561,7 +569,8 @@ final class StudioViewModel {
                 store.updateProject(current)
                 return
             }
-            var message = "请求失败（\(sel.provider.name) · \(sel.model.label)）：\(error.localizedDescription)"
+            let detail = isChatGPT ? ((error as? ChatGPTError) ?? .service).localizedDescription : error.localizedDescription
+            var message = "请求失败（\(sel.provider.name) · \(sel.model.label)）：\(detail)"
             if let clientErr = error as? OpenAIClientError, let code = clientErr.statusCode, (code == 401 || code == 403) {
                 message += "\n请检查该服务商的 API Key 是否正确。"
             }

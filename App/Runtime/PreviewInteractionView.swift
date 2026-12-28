@@ -14,7 +14,12 @@ private struct PreviewInteractions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $session.prompt, onDismiss: session.didDismiss) { prompt in
-                if let url = prompt.url {
+                if let request = prompt.system {
+                    SystemApprovalView(request: request) { result in
+                        guard session.prompt?.id == prompt.id else { return }
+                        session.complete(index: result == nil ? -1 : 0, values: result.map { [$0] } ?? [])
+                    }
+                } else if let url = prompt.url {
                     PreviewBrowser(url: url, dataStore: session.websiteData) { accepted in
                         session.complete(index: accepted ? 0 : -1)
                     }

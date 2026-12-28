@@ -323,7 +323,7 @@ struct StudioChatPane: View {
                         }
                         .buttonStyle(.plain)
 
-                        if msg.text.contains("服务商") || msg.text.contains("可用模型") {
+                        if msg.text.contains("服务商") || msg.text.contains("可用模型") || msg.text.contains("ChatGPT") {
                             Button {
                                 onOpenSettings()
                             } label: {
@@ -453,76 +453,64 @@ struct StudioChatPane: View {
         .scritaCardSurface(cornerRadius: 16)
     }
 
+    /// Keep the three decision actions visible even on a narrow phone.
     private var quickActionChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    vm.toggleCard(.direction)
-                } label: {
-                    Label("选方向", systemImage: "list.bullet.circle")
-                        .scritaChipSurface(active: vm.localCard == .direction, height: 32)
+        HStack(spacing: 5) {
+            Button { vm.toggleCard(.direction) } label: {
+                choiceChip("选方向", symbol: "list.bullet.circle", active: vm.localCard == .direction)
+            }
+            .accessibilityIdentifier("assistant.direction")
+            Button { vm.toggleCard(.lockLayout) } label: {
+                choiceChip("锁屏布局", symbol: "lock", active: vm.localCard == .lockLayout)
+            }
+            .accessibilityIdentifier("assistant.lockLayout")
+            Button { vm.showAITools = true } label: {
+                choiceChip("AI 工具", symbol: "wrench.and.screwdriver")
+            }
+            .accessibilityIdentifier("assistant.tools")
+            Menu {
+                Button("精简排版", systemImage: "text.alignleft") {
+                    vm.appendDraft("请精简排版，保留最重要的信息，检查每种尺寸是否溢出。")
+                    isPromptFocused.wrappedValue = true
                 }
-                .buttonStyle(.plain)
-                .disabled(vm.isGenerating)
-                .accessibilityIdentifier("assistant.direction")
-                Button { vm.showAITools = true } label: {
-                    Label("AI 工具", systemImage: "wrench.and.screwdriver")
-                        .scritaChipSurface(active: false, height: 32)
-                }
-                .buttonStyle(.plain)
-                .disabled(vm.isGenerating)
-                .accessibilityIdentifier("assistant.tools")
-                Button { vm.toggleCard(.lockLayout) } label: {
-                    Label("锁屏布局", systemImage: "lock")
-                        .scritaChipSurface(active: vm.localCard == .lockLayout, height: 32)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("assistant.lockLayout")
-                Menu {
+                Menu("换配色", systemImage: "paintpalette") {
                     ForEach(ThemePreset.all) { preset in
-                        Button("\(preset.name) · 0 tok") {
-                            vm.applyThemePreset(preset)
-                        }
+                        Button(preset.name) { vm.applyThemePreset(preset) }
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.lefthalf.filled")
-                            .font(.caption2)
-                        Text("换配色")
-                    }
-                    .scritaChipSurface(active: false, height: 30)
                 }
-                .buttonStyle(.plain)
-                .disabled(vm.isGenerating)
-
-                Menu {
+                Section("补充参考") {
                     ForEach(lazyHints, id: \.title) { item in
                         Button(item.title) {
-                            let cur = vm.promptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            vm.promptText = cur.isEmpty ? item.hint : "\(cur)\n\(item.hint)"
+                            vm.appendDraft(item.hint)
                             isPromptFocused.wrappedValue = true
                         }
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                            .font(.caption2.weight(.bold))
-                        Text("参考")
-                    }
-                    .scritaChipSurface(active: false, height: 30)
                 }
-                .buttonStyle(.plain)
-                .disabled(vm.isGenerating)
-
-                Button {
-                    vm.appendDraft("请精简排版，保留最重要的信息，检查每种尺寸是否溢出。")
-                    isPromptFocused.wrappedValue = true
-                } label: {
-                    Text("精简排版").scritaChipSurface(active: false, height: 30)
-                }
-                .buttonStyle(.plain)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.subheadline.weight(.medium))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("配色与参考")
         }
+        .buttonStyle(.plain)
+        .disabled(vm.isGenerating)
+    }
+
+    private func choiceChip(_ title: String, symbol: String, active: Bool = false) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: symbol).fixedSize()
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 5)
+        .frame(maxWidth: .infinity, minHeight: 34)
+        .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
+        .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+        .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: active ? 0 : 0.75))
+        .frame(minHeight: 40)
+        .contentShape(Rectangle())
     }
 
     private var composerBar: some View {
@@ -570,6 +558,16 @@ struct StudioChatPane: View {
                 .padding(.horizontal, 12)
             }
 
+            if store.chatGPT.usingPlan {
+                HStack {
+                    Text(store.chatGPT.limited ? "ChatGPT · 已达限制" : "使用 ChatGPT 套餐")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Link("管理用量", destination: ChatGPTAuthorization.usage)
+                }
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+            }
             let hasAttachment = vm.attachedImageData != nil
             HStack(alignment: .center, spacing: 6) {
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
@@ -640,7 +638,9 @@ struct StudioChatPane: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("选择模型")
+                .frame(maxWidth: 106)
                 .layoutPriority(1)
+                .disabled(vm.isGenerating)
 
                 if vm.isGenerating {
                     Button {

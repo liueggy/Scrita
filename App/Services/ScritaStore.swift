@@ -10,6 +10,7 @@ final class ScritaStore {
     var providers: [AIProvider]
     var settings: AppSettings
     var activeSelection: AIModelSelection?
+    let chatGPT = ChatGPTAccounts()
     var selectedTab: Int = 0
     var activeProjectId: UUID?
     var pendingInitialPromptProjectId: UUID?
@@ -101,6 +102,8 @@ final class ScritaStore {
 
     /// Returns only explicitly visible models; never falls back to hidden or placeholder models.
     var activeProviderAndModel: (provider: AIProvider, model: AIModelItem)? {
+        // Never silently charge a different provider if a connection lacks a plan or model.
+        if chatGPT.active != nil { return chatGPT.selection }
         if let sel = activeSelection,
            let provider = providers.first(where: { $0.id == sel.providerId }),
            let model = provider.models.first(where: { $0.id == sel.modelId && $0.isVisible }) {
@@ -115,6 +118,7 @@ final class ScritaStore {
     }
 
     func selectModel(providerId: UUID, modelId: String) {
+        if chatGPT.active != nil { chatGPT.useAPIKey() }
         activeSelection = AIModelSelection(providerId: providerId, modelId: modelId)
         persist()
     }

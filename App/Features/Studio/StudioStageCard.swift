@@ -49,9 +49,6 @@ struct StudioStageCard: View {
                         HStack(spacing: 5) {
                             Image(systemName: "slider.horizontal.3")
                             Text(vm.preview.networkEnabled && store.settings.allowLiveNetwork ? (vm.preview.mode == .automatic ? "可联网" : "联网") : "离线")
-                            if let ms = vm.runtimeOutput?.result.durationMs, !vm.isRunning {
-                                Text("· \(ms)ms").monospacedDigit().foregroundStyle(.secondary)
-                            }
                         }
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 10)
@@ -71,8 +68,12 @@ struct StudioStageCard: View {
                     }
                     .accessibilityLabel(vm.focusPreview ? "返回编辑" : "放大预览")
                     .accessibilityIdentifier("studio.focus")
+                    Button { vm.showMatrixSheet = true } label: {
+                        Image(systemName: "square.grid.2x2").frame(width: 32, height: 36)
+                    }
+                    .accessibilityLabel("对比尺寸")
+                    .accessibilityIdentifier("studio.matrix")
                     Menu {
-                        Button("多尺寸矩阵", systemImage: "square.grid.2x2") { vm.showMatrixSheet = true }
                         Button("分享预览图", systemImage: "square.and.arrow.up") { vm.exportPosterPNG() }
                             .disabled(vm.runtimeOutput?.result.widget == nil)
                         Picker("外观", selection: $vm.finish) {
@@ -81,7 +82,7 @@ struct StudioStageCard: View {
                     } label: {
                         Image(systemName: "ellipsis.circle").frame(width: 34, height: 34)
                     }
-                    .accessibilityLabel("更多预览选项")
+                    .accessibilityLabel("外观与分享")
                     Button {
                         if vm.isRunning {
                             vm.preview.stop()
@@ -143,7 +144,7 @@ struct StudioStageCard: View {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                     vm.selectFamily(choice)
                                 } label: {
-                                    Text(choice.shortLabel)
+                                    Text(choice == .small ? "小" : (choice == .medium ? "中" : "大"))
                                         .font(.caption.weight(.semibold))
                                         .padding(.horizontal, 9)
                                         .frame(height: 28, alignment: .center)

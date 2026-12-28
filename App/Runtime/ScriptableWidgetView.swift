@@ -665,15 +665,22 @@ struct WidgetLiveThumbnailView: View {
         ZStack {
             ScriptableStageView.wallpaperView(for: wallpaper)
             if let widget = output?.result.widget {
-                RenderedWidgetCard(
-                    widget: widget,
-                    canvasImages: output?.canvasImages ?? [:],
-                    family: family,
-                    finish: .standard,
-                    isDark: isDark,
-                    accessoryInk: ScriptableStageView.ink(for: wallpaper)
-                )
-                .scaleEffect(thumbnailScale(for: family))
+                GeometryReader { geometry in
+                    let size = family.previewSize
+                    let inset: CGFloat = geometry.size.height < 80 ? 5 : 12
+                    let fit = min((geometry.size.width - inset * 2) / CGFloat(size.width),
+                                  (geometry.size.height - inset * 2) / CGFloat(size.height))
+                    RenderedWidgetCard(
+                        widget: widget,
+                        canvasImages: output?.canvasImages ?? [:],
+                        family: family,
+                        finish: .standard,
+                        isDark: isDark,
+                        accessoryInk: ScriptableStageView.ink(for: wallpaper)
+                    )
+                    .scaleEffect(max(0.05, min(family.isLockScreen ? 1.2 : 0.95, fit)))
+                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                }
                 .allowsHitTesting(false)
             } else {
                 VStack(spacing: 4) {
@@ -692,13 +699,4 @@ struct WidgetLiveThumbnailView: View {
         }
     }
 
-    private func thumbnailScale(for family: WidgetFamily) -> CGFloat {
-        switch family {
-        case .small: return 0.56
-        case .medium: return 0.44
-        case .large: return 0.28
-        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 0.68
-        }
-    }
 }
-

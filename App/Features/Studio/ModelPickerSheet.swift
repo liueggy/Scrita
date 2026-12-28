@@ -27,13 +27,36 @@ struct ModelPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if groupedProviders.isEmpty {
+                Section {
+                    NavigationLink {
+                        ChatGPTAccountsView()
+                    } label: {
+                        LabeledContent("ChatGPT", value: store.chatGPT.connectionLabel)
+                    }
+                    .accessibilityIdentifier("models.chatgpt")
+                    if let account = store.chatGPT.active, account.enabled {
+                        ForEach(account.models.filter { query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) }) { model in
+                            Button {
+                                store.chatGPT.selectModel(model.id)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(model.label)
+                                    Spacer()
+                                    if model.id == account.selectedModel { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                        Link("管理用量", destination: ChatGPTAuthorization.usage)
+                    }
+                }
+                if groupedProviders.isEmpty && store.chatGPT.selection == nil {
                     ContentUnavailableView("暂无可见模型", systemImage: "cpu")
                 } else {
                     ForEach(groupedProviders, id: \.provider.id) { group in
                         Section(group.provider.name) {
                             ForEach(group.models) { model in
-                                let isActive = store.activeSelection?.providerId == group.provider.id &&
+                                let isActive = store.chatGPT.active == nil && store.activeSelection?.providerId == group.provider.id &&
                                     store.activeSelection?.modelId == model.id
                                 Button {
                                     store.selectModel(providerId: group.provider.id, modelId: model.id)

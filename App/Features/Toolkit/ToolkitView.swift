@@ -51,6 +51,8 @@ struct ToolkitView: View {
             }
             .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("工具")
+            .navigationBarTitleDisplayMode(.inline)
+            .scritaEntrance()
             .navigationDestination(for: UUID.self) { id in
                 StudioView(projectId: id)
             }

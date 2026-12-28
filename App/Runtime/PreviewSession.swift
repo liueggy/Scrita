@@ -70,6 +70,10 @@ final class PreviewSession {
 
     func handleLink(_ raw: String, allowNetwork: Bool) -> [String: String]? {
         guard actionsEnabled, !isRunning else { return nil }
+        guard output?.containsPrivateData != true else {
+            notice = "本次预览包含私人数据，请先刷新离线预览再打开链接。"
+            return nil
+        }
         switch PreviewLink(raw) {
         case .run(let params): return params
         case .web(let url):
@@ -106,11 +110,17 @@ final class PreviewSession {
             }
         }
         active = run
+        var allowed = settings.studio.system
+        if !settings.enableHaptics { allowed.remove(.haptics) }
+        let online = mode != .automatic && settings.allowLiveNetwork && networkEnabled
+        let policy = PreviewSystemPolicy(allowed: allowed, interactive: canPresent && mode == .app, online: online)
+        let device = mode != .automatic && allowed.contains(.device) ? NativeSystem.deviceSnapshot() : [:]
         let result = await engine.execute(
             code: project.code, scriptName: project.name, family: family,
             parameter: project.widgetParameter, queryParameters: query, widgetAction: action,
-            isDark: isDark, allowLiveNetwork: mode != .automatic && settings.allowLiveNetwork && networkEnabled,
-            timeoutSeconds: settings.scriptTimeoutSeconds, runsInApp: mode == .app, run: run
+            isDark: isDark, allowLiveNetwork: online,
+            timeoutSeconds: settings.scriptTimeoutSeconds, runsInApp: mode == .app,
+            device: device, systemPolicy: policy, run: run
         )
         guard generation == token else { return nil }
         stop()

@@ -111,6 +111,8 @@ struct TemplatesView: View {
             }
             .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("模板")
+            .navigationBarTitleDisplayMode(.inline)
+            .scritaEntrance()
             .navigationDestination(for: UUID.self) { id in
                 StudioView(projectId: id)
             }
@@ -128,7 +130,7 @@ struct TemplatesView: View {
     }
 }
 
-private struct TemplatePreviewSheet: View {
+struct TemplatePreviewSheet: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -277,6 +279,8 @@ private struct TemplatePreviewSheet: View {
             .previewInteractions(session)
             .onDisappear { session.reset() }
             .onAppear {
+                session.dialogsEnabled = store.settings.studio.dialogs
+                session.actionsEnabled = store.settings.studio.interactions
                 family = template.preferredFamily
                 Task { await render() }
             }
@@ -297,7 +301,7 @@ private struct TemplatePreviewSheet: View {
     }
 
     private func handleWidgetAction(id: String, isOn: Bool?) async {
-        guard !session.isRunning else { return }
+        guard session.actionsEnabled, !session.isRunning else { return }
         ScritaHaptics.light(enabled: store.settings.enableHaptics)
         var action: [String: Any] = ["id": id]
         if let isOn { action["isOn"] = isOn }

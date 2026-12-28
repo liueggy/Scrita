@@ -60,35 +60,109 @@ struct WidgetsListView: View {
         return list
     }
 
+    private var libraryControls: some View {
+        VStack(spacing: 5) {
+            HStack(spacing: 8) {
+                ScritaSearchBar(text: $searchText, prompt: "搜索组件", id: "library.search")
+                Menu {
+                    Picker("排序", selection: $sortMode) {
+                        ForEach(SortMode.allCases) { mode in Text(mode.rawValue).tag(mode) }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .scritaIconCircle(size: 44, active: sortMode != .pinnedFirst, accent: accent)
+                }
+                .accessibilityLabel("排序")
+                .accessibilityValue(sortMode.rawValue)
+
+                Button {
+                    store.settings.studio.compactLibrary.toggle()
+                    store.persist()
+                } label: {
+                    Image(systemName: store.settings.studio.compactLibrary ? "rectangle.grid.1x2" : "list.bullet")
+                        .scritaIconCircle(size: 44, active: false, accent: accent)
+                }
+                .accessibilityLabel(store.settings.studio.compactLibrary ? "切换到卡片" : "切换到紧凑列表")
+                .accessibilityIdentifier("library.density")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(filters, id: \.self) { chip in
+                        let active = selectedFilter == chip
+                        Button {
+                            ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                            selectedFilter = chip
+                        } label: {
+                            HStack(spacing: 4) {
+                                if chip == "置顶" { Image(systemName: "pin.fill").font(.caption2) }
+                                Text(chip)
+                            }
+                            .font(.subheadline.weight(active ? .semibold : .regular))
+                            .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : .secondary)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 31)
+                            .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : Color.clear, in: Capsule())
+                            .frame(minHeight: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func projectRow(_ project: WidgetProject) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            Button {
+                navigationPath.append(project.id)
+            } label: {
+                WidgetRowCard(project: project, accent: accent, compact: store.settings.studio.compactLibrary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(project.name)
+            .contextMenu { projectActions(project) }
+            Menu {
+                projectActions(project)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(project.name + "的操作")
+            .accessibilityIdentifier("library.actions." + project.name)
+            .padding(.bottom, store.settings.studio.compactLibrary ? 18 : 8)
+            .padding(.trailing, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func projectActions(_ project: WidgetProject) -> some View {
+        Button(project.isPinned ? "取消置顶" : "置顶", systemImage: project.isPinned ? "pin.slash" : "pin") {
+            store.togglePin(projectId: project.id)
+        }
+        Button("重命名", systemImage: "pencil") {
+            renameTarget = project
+            renameDraft = project.name
+        }
+        Button("创建副本", systemImage: "doc.on.doc") { store.duplicateProject(project) }
+        Button("导出至 Scriptable", systemImage: "arrow.up.right.square") { exportProject = project }
+        Divider()
+        Button("删除", systemImage: "trash", role: .destructive) { deleteTarget = project }
+    }
+
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
-                ScritaSearchBar(text: $searchText, prompt: "搜索组件", id: "library.search")
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(filters, id: \.self) { chip in
-                            let active = selectedFilter == chip
-                            Button {
-                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                selectedFilter = chip
-                            } label: {
-                                HStack(spacing: 4) {
-                                    if chip == "置顶" {
-                                        Image(systemName: "pin.fill")
-                                            .font(.system(size: 9))
-                                    }
-                                    Text(chip)
-                                }
-                                .scritaChipSurface(active: active, height: 30)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                }
+                libraryControls.scritaEntrance()
 
                 if filteredProjects.isEmpty {
                     ContentUnavailableView {
@@ -96,20 +170,18 @@ struct WidgetsListView: View {
                     } description: {
                         Text(selectedFilter == "置顶" ? "长按或左滑组件即可置顶。" : "点击右上角 + 创建新组件或切换筛选。")
                     } actions: {
-                        Button("新建组件") { showNewSheet = true }
-                            .scritaPrimaryButton(tint: accent)
+                        if !searchText.isEmpty || selectedFilter != "全部" {
+                            Button("清空筛选") { searchText = ""; selectedFilter = "全部" }
+                        } else {
+                            Button("新建组件") { showNewSheet = true }
+                                .scritaPrimaryButton(tint: accent)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         ForEach(filteredProjects) { project in
-                            Button {
-                                navigationPath.append(project.id)
-                            } label: {
-                                WidgetRowCard(project: project, accent: accent)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(project.name)
+                            projectRow(project)
                             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
@@ -136,41 +208,14 @@ struct WidgetsListView: View {
                                 }
                                 .tint(.indigo)
                             }
-                            .contextMenu {
-                                Button {
-                                    store.togglePin(projectId: project.id)
-                                } label: {
-                                    Label(project.isPinned ? "取消置顶" : "置顶", systemImage: project.isPinned ? "pin.slash" : "pin")
-                                }
-                                Button {
-                                    renameTarget = project
-                                    renameDraft = project.name
-                                } label: {
-                                    Label("重命名", systemImage: "pencil")
-                                }
-                                Button {
-                                    store.duplicateProject(project)
-                                } label: {
-                                    Label("创建副本", systemImage: "doc.on.doc")
-                                }
-                                Button {
-                                    exportProject = project
-                                } label: {
-                                    Label("导出至 Scriptable", systemImage: "arrow.up.right.square")
-                                }
-                                Divider()
-                                Button(role: .destructive) {
-                                    deleteTarget = project
-                                } label: {
-                                    Label("删除", systemImage: "trash")
-                                }
-                            }
+
                         }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .scrollDismissesKeyboard(.interactively)
                     .accessibilityIdentifier("library.projects")
+                    .scritaEntrance(delay: 0.05)
                 }
             }
             .background(ScritaTheme.canvasBackground(isDark: isDark))
@@ -179,25 +224,6 @@ struct WidgetsListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        Picker("排序", selection: $sortMode) {
-                            ForEach(SortMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .accessibilityLabel("排序")
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showNewSheet = true
-                        } label: {
-                            Label("新建组件", systemImage: "sparkles")
-                        }
                         Button {
                             store.selectedTab = 1
                         } label: {
@@ -225,10 +251,22 @@ struct WidgetsListView: View {
                             Label("导入备份 JSON", systemImage: "archivebox")
                         }
                     } label: {
-                        Image(systemName: "plus")
-                            .fontWeight(.semibold)
+                        Label("导入", systemImage: "square.and.arrow.down")
+                            .labelStyle(.titleAndIcon)
+                            .font(.subheadline.weight(.medium))
                     }
+                    .accessibilityLabel("导入组件")
+                    .accessibilityIdentifier("library.import")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showNewSheet = true } label: {
+                        Label("新建", systemImage: "plus")
+                            .labelStyle(.titleAndIcon)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .scritaPrimaryButton(tint: accent)
                     .accessibilityLabel("新建组件")
+                    .accessibilityIdentifier("library.new")
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -318,70 +356,62 @@ struct WidgetsListView: View {
 private struct WidgetRowCard: View {
     let project: WidgetProject
     let accent: Color
+    let compact: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "zh_Hans_CN")
         f.unitsStyle = .short
         return f
     }()
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            WidgetLiveThumbnailView(
-                project: project,
-                family: project.preferredFamily == .large ? .medium : project.preferredFamily,
-                wallpaper: .minimal
-            )
-            .frame(height: 128)
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                HStack(spacing: 5) {
-                    if project.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(5)
-                            .background(Color(hex: "#181817").opacity(0.75), in: Circle())
-                    }
-                    if let ms = project.lastRenderMs {
-                        Text("\(ms)ms")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color(hex: "#181817").opacity(0.72), in: Capsule())
-                    }
-                }
-                .padding(8)
-            }
+    private var thumbnail: some View {
+        WidgetLiveThumbnailView(project: project, family: project.preferredFamily,
+                                wallpaper: colorScheme == .dark ? .obsidian : .minimal)
+            .clipShape(RoundedRectangle(cornerRadius: compact ? 11 : 15, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(project.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text("v\(project.currentVersion)")
-                            .font(.caption2.monospaced().weight(.semibold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(accent.opacity(0.12), in: Capsule())
-                    }
-                    Text("\(project.category) · \(project.supportedFamilies.map(\.shortLabel).joined(separator: " ")) · \(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                if project.isPinned {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(accent)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Text(project.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Text("v\(project.currentVersion)")
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(accent.opacity(0.10), in: Capsule())
             }
-            .padding(.horizontal, 4)
+            Text("\(project.category) · \(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 40)
+    }
+
+    var body: some View {
+        Group {
+            if compact {
+                HStack(spacing: 12) {
+                    thumbnail.frame(width: 102, height: 60)
+                    caption
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    thumbnail.frame(height: project.preferredFamily == .large ? 184 : 136)
+                    caption.padding(.horizontal, 5).padding(.bottom, 3)
+                }
+            }
         }
         .padding(10)
         .scritaCardSurface(cornerRadius: 20)
+        .contentShape(Rectangle())
     }
 }

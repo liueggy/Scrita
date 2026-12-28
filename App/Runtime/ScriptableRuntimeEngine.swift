@@ -7,6 +7,7 @@ struct ExecutedWidgetOutput {
     let result: RuntimeExecutionResult
     let canvasImages: [String: UIImage]
     var requests: [PreviewTrace] = []
+    var containsPrivateData = false
 }
 
 final class ScriptableRuntimeEngine: @unchecked Sendable {
@@ -45,6 +46,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         allowLiveNetwork: Bool,
         timeoutSeconds: Int,
         runsInApp: Bool = false,
+        device: [String: String] = [:],
+        systemPolicy: PreviewSystemPolicy = PreviewSystemPolicy(),
         run: PreviewRun = PreviewRun()
     ) async -> ExecutedWidgetOutput {
         let actionCopy = widgetAction.map { dict -> [String: String] in
@@ -72,6 +75,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                     allowLiveNetwork: allowLiveNetwork,
                     timeoutSeconds: timeoutSeconds,
                     runsInApp: runsInApp,
+                    device: device,
+                    systemPolicy: systemPolicy,
                     run: run
                 )
                 continuation.resume(returning: output)
@@ -90,12 +95,15 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         allowLiveNetwork: Bool,
         timeoutSeconds: Int,
         runsInApp: Bool,
+        device: [String: String],
+        systemPolicy: PreviewSystemPolicy,
         run: PreviewRun
     ) -> ExecutedWidgetOutput {
         guard !run.isCancelled else {
             return ExecutedWidgetOutput(result: RuntimeExecutionResult(errorMessage: "已停止"), canvasImages: [:])
         }
         let start = Date()
+        var access = systemPolicy
         var logs: [RuntimeLogEntry] = []
         var requests: [PreviewTrace] = []
         var interactionDuration: TimeInterval = 0
@@ -104,7 +112,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
             secrets.reduce(text) { $0.replacingOccurrences(of: $1, with: "••••••") }
         }
         func appendLog(_ level: RuntimeLogLevel, _ message: String) {
-            guard logs.count < 300 else { return }
+            guard !access.privateRead, logs.count < 300 else { return }
             let safe = String(redacted(message).prefix(2048))
             logs.append(RuntimeLogEntry(level: level, timestamp: Self.timeFormatter.string(from: Date()), message: safe))
         }
@@ -140,6 +148,34 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         context.setObject(isDark, forKeyedSubscript: "__scritaIsDark" as NSString)
         context.setObject(scriptName, forKeyedSubscript: "__scritaScriptName" as NSString)
 
+        context.setObject(device, forKeyedSubscript: "__scritaDevice" as NSString)
+        let system: @convention(block) (String) -> String = { json in
+            func failure(_ text: String) -> String {
+                let data = try? JSONEncoder().encode(["error": text])
+                return data.map { String(decoding: $0, as: UTF8.self) } ?? #"{"error":"系统操作未完成"}"#
+            }
+            guard runsInApp, !run.isCancelled, let request = PreviewSystemRequest.parse(json) else {
+                return failure("请使用应用运行，并检查系统接口参数。")
+            }
+            if let error = access.check(request) { return failure(error) }
+            guard !request.readsPrivateData || !allowLiveNetwork else { return failure("请关闭实时网络。") }
+            let began = Date()
+            let reply = run.ask(PreviewPrompt(system: request))
+            interactionDuration += Date().timeIntervalSince(began)
+            guard let answer = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+                  answer["index"] as? Int == 0, let payload = (answer["values"] as? [String])?.first,
+                  let envelope = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else {
+                return failure("已取消系统请求。")
+            }
+            if envelope["data"] != nil {
+                appendLog(.log, "已允许一次 · " + request.accessTitle)
+                if request.readsPrivateData { appendLog(.log, "本次私人数据不会写入控制台或脚本沙盒。") }
+                access.markDelivered(request)
+            }
+            return payload
+        }
+        context.setObject(system, forKeyedSubscript: "__scritaSystem" as NSString)
+
         // JS waits on the worker while SwiftUI presents a form on the main actor.
         let present: @convention(block) (String) -> String = { json in
             guard let prompt = PreviewPrompt.parse(json, allowWeb: allowLiveNetwork) else {
@@ -161,7 +197,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
 
         let fetchBlock: @convention(block) (String) -> String = { json in
             let remaining = Double(timeoutSeconds) - Date().timeIntervalSince(start) + interactionDuration
-            guard remaining > 0, requests.count < 24, !run.isCancelled else {
+            guard remaining > 0, requests.count < 24, !run.isCancelled, !access.privateRead else {
                 return #"{"statusCode":0,"error":"已停止或超过本次运行的请求预算"}"#
             }
             return self.http.fetch(json, enabled: allowLiveNetwork, timeout: remaining, run: run) { trace in
@@ -185,6 +221,9 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         let configDict: [String: Any] = [
             "runsInApp": runsInApp,
             "scritaNetworkEnabled": allowLiveNetwork,
+            "scritaSystemAvailable": runsInApp && access.interactive,
+            "scritaDeviceLive": !device.isEmpty,
+            "scritaSystemCapabilities": access.allowed.map(\.rawValue).sorted(),
             "runsInWidget": !runsInApp,
             "runsInActionExtension": false,
             "runsWithSiri": false,
@@ -267,7 +306,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                 } else {
                     capturedError = "绘图尺寸过大，请缩小 DrawContext"
                 }
-                if retainState && capturedError == nil && !run.isCancelled {
+                if retainState && capturedError == nil && !run.isCancelled && !access.privateRead {
                     let safeFiles = (decoded.files ?? [:]).mapValues { redacted(String($0.prefix(2048))) }
                     stateLock.lock()
                     maskedFiles = safeFiles
@@ -282,7 +321,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
 
         let elapsedMs = max(1, Int((Date().timeIntervalSince(start) - interactionDuration) * 1000))
         if let failure = capturedError {
-            capturedError = redacted(failure)
+            capturedError = access.privateRead ? "脚本读取私人数据后发生错误，详情已隐藏。" : redacted(failure)
             if !run.isCancelled {
                 // Do not persist JS exception text, query parameters, form fields or response bodies.
                 AppLogger.log(category: .runtime, level: .error, title: "脚本运行错误：\(scriptName)",
@@ -302,7 +341,8 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
                 durationMs: elapsedMs
             ),
             canvasImages: images,
-            requests: requests
+            requests: requests,
+            containsPrivateData: access.privateRead
         )
     }
 }

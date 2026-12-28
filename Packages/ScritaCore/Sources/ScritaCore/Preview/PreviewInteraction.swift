@@ -17,6 +17,18 @@ public struct PreviewPrompt: Decodable, Identifiable, Sendable {
     public let actions: [Action]
     public let cancel: String?
     public let url: URL?
+    // Never decoded from JS alert fields. Only native code can request this sheet.
+    public private(set) var system: PreviewSystemRequest?
+
+    public init(system: PreviewSystemRequest) {
+        self.system = system
+        title = system.accessTitle
+        message = ""
+        fields = []
+        actions = []
+        cancel = nil
+        url = nil
+    }
 
     public init(web: URL) {
         title = ""
@@ -120,7 +132,12 @@ public final class PreviewRun: @unchecked Sendable {
         condition.lock()
         defer { condition.unlock() }
         guard !stopped, pending == prompt.id, answer == nil else { return }
-        let valid = (prompt.actions.indices.contains(index) || (prompt.url != nil && index == 0)) && values.count == prompt.fields.count
+        let valid: Bool
+        if prompt.system != nil {
+            valid = index == 0 && values.count == 1
+        } else {
+            valid = (prompt.actions.indices.contains(index) || (prompt.url != nil && index == 0)) && values.count == prompt.fields.count
+        }
         let response: [String: Any] = ["index": valid ? index : -1, "values": valid ? values : []]
         if let data = try? JSONSerialization.data(withJSONObject: response) {
             answer = String(decoding: data, as: UTF8.self)

@@ -423,6 +423,17 @@ public enum OpenAICompatibleClient {
             )
         }
         let first = try await request(toolbox.map(AssistantToolRound.offer) ?? .disabled)
+        return try await resolveCalls(first, toolbox: toolbox, onLog: onLog, onStream: onStream) { exchange in
+            try await request(.finish(exchange))
+        }
+    }
+
+    static func resolveCalls(
+        _ first: AIChatResult, toolbox: AssistantToolbox?,
+        onLog: (@Sendable (AppLogLevel, String, String?) -> Void)?,
+        onStream: @escaping @Sendable (AIChatStreamSnapshot) -> Void,
+        finish: (AssistantToolExchange) async throws -> AIChatResult
+    ) async throws -> AIChatResult {
         guard !first.calls.isEmpty else { return first }
         try Task.checkCancellation()
         guard let toolbox else { throw OpenAIClientError.decodingError("本次会话未开启函数调用。") }
@@ -441,7 +452,7 @@ public enum OpenAICompatibleClient {
             activity.toolLabel = "查阅 " + labels.joined(separator: "、")
             onStream(activity)
             onLog?(.info, "已读取本地资料", labels.joined(separator: "、"))
-            let second = try await request(.finish(exchange))
+            let second = try await finish(exchange)
             guard second.calls.isEmpty else {
                 throw OpenAIClientError.decodingError("已完成一轮工具读取，不再继续调用。")
             }

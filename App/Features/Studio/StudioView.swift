@@ -4,7 +4,9 @@ import ScritaCore
 struct StudioView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showSettings = false
+    @State private var manageFromPicker = false
 
     let projectId: UUID
 
@@ -48,6 +50,7 @@ struct StudioView: View {
                 ProgressView()
             }
         }
+        .scritaEntrance()
         .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -73,12 +76,12 @@ struct StudioView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    store.selectedTab = 3
-                    dismiss()
+                    showSettings = true
                 } label: {
                     Image(systemName: "gearshape")
                 }
                 .accessibilityLabel("设置")
+                .accessibilityIdentifier("studio.settings")
 
                 Button {
                     vm.showHistorySheet = true
@@ -104,6 +107,12 @@ struct StudioView: View {
         .onAppear {
             vm.bind(store: store, projectId: projectId, isDark: isDark)
         }
+        .onChange(of: store.settings.allowLiveNetwork) { _, allowed in
+            if !allowed {
+                vm.preview.networkEnabled = false
+                vm.preview.stop()
+            }
+        }
         .onChange(of: colorScheme) { _, newScheme in
             vm.updateColorScheme(isDark: newScheme == .dark)
         }
@@ -111,7 +120,7 @@ struct StudioView: View {
             vm.cleanup()
         }
         .onChange(of: isPromptFocused) { _, focused in
-            withAnimation(.spring(duration: 0.28)) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.28)) {
                 vm.isStageCollapsed = focused
             }
         }
@@ -127,11 +136,16 @@ struct StudioView: View {
         .sheet(isPresented: $vm.showRunSettings) {
             RunSettingsSheet(vm: vm)
         }
-        .sheet(isPresented: $vm.showModelPicker) {
-            ModelPickerSheet {
-                store.selectedTab = 3
-                dismiss()
+        .sheet(isPresented: $showSettings) {
+            SettingsView(presented: true)
+        }
+        .sheet(isPresented: $vm.showModelPicker, onDismiss: {
+            if manageFromPicker {
+                manageFromPicker = false
+                showSettings = true
             }
+        }) {
+            ModelPickerSheet { manageFromPicker = true }
         }
         .sheet(isPresented: $vm.showExportSheet) {
             if let project = vm.project {
@@ -183,7 +197,7 @@ struct StudioView: View {
 
     private var stage: some View {
         StudioStageCard(vm: vm, accent: accent) {
-            withAnimation(.spring(duration: 0.28)) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.28)) {
                 vm.isStageCollapsed = false
                 isPromptFocused = false
             }
@@ -242,8 +256,7 @@ struct StudioView: View {
                         accent: accent,
                         isPromptFocused: $isPromptFocused,
                         onOpenSettings: {
-                            store.selectedTab = 3
-                            dismiss()
+                            showSettings = true
                         }
                     )
                 case .code:

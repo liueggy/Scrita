@@ -212,3 +212,32 @@ enum ScritaHaptics {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
 }
+
+/// Reveal content in place. No splash overlay, delayed input or layout reflow.
+private struct ScritaEntrance: ViewModifier {
+    @Environment(ScritaStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    let delay: Double
+
+    func body(content: Content) -> some View {
+        let animate = store.settings.studio.animatedEntrance && !reduceMotion
+        let ready = appeared || !animate
+        content
+            .opacity(ready ? 1 : 0)
+            .offset(y: ready ? 0 : 12)
+            .scaleEffect(ready ? 1 : 0.985, anchor: .top)
+            .onAppear {
+                guard !appeared else { return }
+                withAnimation(animate ? .spring(duration: 0.44, bounce: 0.12).delay(delay) : nil) {
+                    appeared = true
+                }
+            }
+    }
+}
+
+extension View {
+    func scritaEntrance(delay: Double = 0) -> some View {
+        modifier(ScritaEntrance(delay: delay))
+    }
+}

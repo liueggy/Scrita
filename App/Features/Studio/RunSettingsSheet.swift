@@ -32,6 +32,10 @@ struct RunSettingsSheet: View {
                          : "全局实时网络已关闭。可在设置的编辑器与预览页面开启。")
                 }
 
+                Section("默认设置") {
+                    NavigationLink("系统接口") { SystemAccessView() }
+                    NavigationLink("功能开关") { FeatureDefaultsView() }
+                }
                 Section("预览偏好") {
                     Toggle("编辑时自动离线预览", isOn: Binding(
                         get: { store.settings.autoPreviewOnEdit },

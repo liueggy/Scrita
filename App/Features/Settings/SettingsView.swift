@@ -2,128 +2,203 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ScritaCore
 
+/// The same settings tree is embedded in the editor so opening it never
+/// discards code, conversations, temporary credentials or the user's scroll.
 struct SettingsView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
+    var presented = false
+    @State private var query = ""
     private let logger = AppLogger.shared
 
-    private var isDark: Bool { colorScheme == .dark }
-    private var accent: Color { store.accentColor(isDark: isDark) }
+    private enum Destination: String, Identifiable, CaseIterable {
+        case account = "ChatGPT"
+        case providers = "AI 服务商"
+        case generation = "生成与提示词"
+        case defaults = "功能开关"
+        case system = "系统接口"
+        case editor = "编辑器与预览"
+        case appearance = "外观与主题"
+        case export = "Scriptable 导出"
+        case diagnostics = "运行与网络日志"
+        case storage = "备份与缓存"
+
+        var id: String { rawValue }
+        var section: String {
+            switch self {
+            case .account, .providers, .generation: return "账户与模型"
+            case .defaults, .system, .editor, .appearance, .export: return "工作区"
+            case .diagnostics, .storage: return "诊断与数据"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .account: return "person.crop.circle"
+            case .providers: return "cpu"
+            case .generation: return "sparkles"
+            case .defaults: return "switch.2"
+            case .system: return "iphone.gen3"
+            case .editor: return "curlybraces"
+            case .appearance: return "paintpalette"
+            case .export: return "arrow.up.right.square"
+            case .diagnostics: return "doc.text.magnifyingglass"
+            case .storage: return "externaldrive"
+            }
+        }
+        var keywords: String {
+            switch self {
+            case .account: return "登录 认证 账号 OpenAI 用量 订阅 授权 注销"
+            case .providers: return "API Key 密钥 模型 选择 地址 测试"
+            case .generation: return "温度 思考 推理 流式 省 Token 系统提示词"
+            case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私"
+            case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
+            case .editor: return "字号 换行 代码 对比度 默认尺寸 锁屏 网络 联网 超时 快照 触感 自动离线预览"
+            case .appearance: return "配色 颜色 浅色 深色 跟随系统"
+            case .export: return "跳转 文件名 复制 分享 脚本"
+            case .diagnostics: return "错误 报错 请求 诊断 调试"
+            case .storage: return "空间 数据 导入 清除 恢复 迁移 JSON"
+            }
+        }
+    }
+
+    private var filtered: [Destination] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Destination.allCases.filter {
+            term.isEmpty || ($0.rawValue + " " + $0.keywords).localizedCaseInsensitiveContains(term)
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ entry: Destination) -> some View {
+        switch entry {
+        case .account: ChatGPTAccountsView()
+        case .providers: ProvidersSettingsView()
+        case .generation: GenerationSettingsView()
+        case .defaults: FeatureDefaultsView()
+        case .system: SystemAccessView()
+        case .editor: EditorPreviewSettingsView()
+        case .appearance: AppearanceSettingsView()
+        case .export: ScriptableSettingsView()
+        case .diagnostics: AppLogsView()
+        case .storage: StorageSettingsView()
+        }
+    }
+
+    private func summary(_ entry: Destination) -> String {
+        switch entry {
+        case .account: return store.chatGPT.connectionLabel
+        case .providers: return store.activeProviderAndModel?.model.label ?? "未选择"
+        case .generation: return store.settings.reasoningEffort.label
+        case .system: return "\(store.settings.studio.system.count) / \(SystemCapability.allCases.count)"
+        case .appearance: return store.settings.accentDisplayName
+        case .diagnostics: return logger.errorCount > 0 ? "\(logger.errorCount) 个错误" : "\(logger.entries.count)"
+        case .storage: return store.cacheSizeLabel
+        default: return ""
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 12) {
-                        Image("ScritaLogo")
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Scrita")
-                                .font(.headline)
-                            Text(ScritaBuild.displayVersion)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical, 2)
-                }
-
-                Section("AI") {
-                    NavigationLink {
-                        ProvidersSettingsView()
-                    } label: {
-                        HStack {
-                            Label("AI 服务商", systemImage: "cpu")
-                            Spacer()
-                            Text(store.activeProviderAndModel?.model.label ?? "未选择")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    NavigationLink {
-                        GenerationSettingsView()
-                    } label: {
-                        Label("生成与提示词", systemImage: "sparkles")
-                    }
-                }
-
-                Section("工作区") {
-                    NavigationLink {
-                        AppearanceSettingsView()
-                    } label: {
-                        HStack {
-                            Label("外观与主题", systemImage: "paintpalette")
-                            Spacer()
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(accent)
-                                    .frame(width: 12, height: 12)
-                                Text(store.settings.accentDisplayName)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                ScritaSearchBar(text: $query, prompt: "查找设置、权限或功能", id: "settings.search")
+                    .padding(.horizontal, 16).padding(.top, 6)
+                if filtered.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    List {
+                        ForEach(["账户与模型", "工作区", "诊断与数据"], id: \.self) { section in
+                            let entries = filtered.filter { $0.section == section }
+                            if !entries.isEmpty {
+                                Section(section) {
+                                    ForEach(entries) { item in
+                                        NavigationLink {
+                                            destination(item)
+                                        } label: {
+                                            HStack(spacing: 10) {
+                                                Image(systemName: item.icon)
+                                                    .foregroundStyle(.tint).frame(width: 23)
+                                                Text(item.rawValue)
+                                                    .layoutPriority(1)
+                                                Spacer(minLength: 2)
+                                                Text(summary(item))
+                                                    .font(.subheadline).foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(minHeight: 32)
+                                        }
+                                        .accessibilityIdentifier("settings." + item.id)
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    NavigationLink {
-                        EditorPreviewSettingsView()
-                    } label: {
-                        Label("编辑器与预览", systemImage: "curlybraces")
-                    }
-
-                    NavigationLink {
-                        ScriptableSettingsView()
-                    } label: {
-                        Label("Scriptable 导出", systemImage: "arrow.up.right.square")
-                    }
-                }
-
-                Section("诊断与数据") {
-                    NavigationLink {
-                        AppLogsView()
-                    } label: {
-                        HStack {
-                            Label("运行与网络日志", systemImage: "doc.text.magnifyingglass")
-                            Spacer()
-                            if logger.errorCount > 0 {
-                                Text("\(logger.errorCount) 错误")
-                                    .font(.caption.monospaced().weight(.semibold))
-                                    .foregroundStyle(.red)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Color.red.opacity(0.12), in: Capsule())
-                            } else {
-                                Text("\(logger.entries.count)")
-                                    .font(.subheadline.monospaced())
-                                    .foregroundStyle(.secondary)
+                        if query.isEmpty {
+                            HStack(spacing: 10) {
+                                Image("ScritaLogo").resizable().frame(width: 32, height: 32)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                Text("Scrita").font(.headline)
+                                Spacer()
+                                Text(ScritaBuild.displayVersion).font(.caption.monospaced()).foregroundStyle(.secondary)
                             }
+                            .listRowBackground(Color.clear)
                         }
                     }
-
-                    NavigationLink {
-                        StorageSettingsView()
-                    } label: {
-                        HStack {
-                            Label("备份与缓存", systemImage: "externaldrive")
-                            Spacer()
-                            Text(store.cacheSizeLabel)
-                                .font(.subheadline.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
+                    .scrollDismissesKeyboard(.interactively)
+                    .scrollContentBackground(.hidden)
+                }
+            }
+            .scritaEntrance()
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if presented {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }.accessibilityIdentifier("settings.done")
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(ScritaTheme.canvasBackground(isDark: isDark))
-            .navigationTitle("设置")
         }
-        .tint(accent)
+        .tint(store.accentColor(isDark: colorScheme == .dark))
+    }
+}
+
+struct FeatureDefaultsView: View {
+    @Environment(ScritaStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func binding(_ property: WritableKeyPath<StudioPreferences, Bool>) -> Binding<Bool> {
+        Binding(get: { store.settings.studio[keyPath: property] }, set: {
+            store.settings.studio[keyPath: property] = $0
+            store.persist()
+        })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("进入动画", isOn: binding(\.animatedEntrance))
+                    .accessibilityIdentifier("features.motion")
+                Toggle("组件页使用紧凑列表", isOn: binding(\.compactLibrary))
+                    .accessibilityIdentifier("features.compact")
+            } header: { Text("界面") } footer: {
+                if reduceMotion { Text("当前已按系统的「减弱动态效果」暂停进入动画。") }
+            }
+            Section {
+                Toggle("组件点击与开关", isOn: binding(\.interactions))
+                Toggle("脚本表单与网页", isOn: binding(\.dialogs))
+                Toggle("允许共享检查摘要", isOn: binding(\.shareSummary))
+                Toggle("启用模型函数调用", isOn: binding(\.functionCalling))
+            } header: { Text("新会话默认值") } footer: {
+                Text("新打开的工作室使用这些设置，当前会话可独立调整。摘要不包含凭据或原始日志。函数调用查阅资料可能增加一次模型请求。实时网络每次都从关闭开始。")
+            }
+            Section {
+                NavigationLink("系统接口授权与示例") { SystemAccessView() }
+                NavigationLink("网络、自动预览与快照") { EditorPreviewSettingsView() }
+            }
+        }
+        .navigationTitle("功能开关")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
