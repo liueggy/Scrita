@@ -83,6 +83,7 @@ struct WidgetsListView: View {
                         .scritaIconCircle(size: 44, active: false, accent: accent)
                 }
                 .accessibilityLabel(store.settings.studio.compactLibrary ? "切换到卡片" : "切换到紧凑列表")
+                .accessibilityValue(store.settings.studio.compactLibrary ? "紧凑" : "卡片")
                 .accessibilityIdentifier("library.density")
             }
             .padding(.horizontal, 16)

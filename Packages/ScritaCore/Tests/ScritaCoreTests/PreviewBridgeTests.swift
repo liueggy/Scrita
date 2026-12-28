@@ -18,6 +18,7 @@ final class PreviewBridgeTests: XCTestCase {
         XCTAssertNil(RequestRecipe(address: "https://a:b@example.org", method: "GET", header: ""))
         let input: [String: Any] = [
             "recipe": recipe.code,
+            "examples": SystemCapability.allCases.map { ["id": $0.id, "code": $0.example] },
             "starter": ThemePreset.makeStarterWidgetCode(name: "测试🤗\r\n新组件 · 很长很长的名称", preset: .system),
             "templates": templates.map { ["name": $0.name, "code": $0.code, "parameter": $0.widgetParameter] },
             "families": WidgetFamily.allCases.map(\.rawValue),

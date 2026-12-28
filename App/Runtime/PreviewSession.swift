@@ -68,12 +68,19 @@ final class PreviewSession {
         active?.respond(to: form, index: result?.index ?? -1, values: result?.values ?? [])
     }
 
-    func handleLink(_ raw: String, allowNetwork: Bool) -> [String: String]? {
-        guard actionsEnabled, !isRunning else { return nil }
+    // Widget action IDs and links originate in script-rendered content
+    // and can carry data into the next, potentially online, invocation.
+    func canPerformAction() -> Bool {
+        guard actionsEnabled, !isRunning else { return false }
         guard output?.containsPrivateData != true else {
-            notice = "本次预览包含私人数据，请先刷新离线预览再打开链接。"
-            return nil
+            notice = "预览包含私人数据。请先刷新离线预览再使用链接或控件。"
+            return false
         }
+        return true
+    }
+
+    func handleLink(_ raw: String, allowNetwork: Bool) -> [String: String]? {
+        guard canPerformAction() else { return nil }
         switch PreviewLink(raw) {
         case .run(let params): return params
         case .web(let url):

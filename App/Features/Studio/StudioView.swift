@@ -136,6 +136,16 @@ struct StudioView: View {
         .sheet(isPresented: $vm.showRunSettings) {
             RunSettingsSheet(vm: vm)
         }
+        .sheet(isPresented: $vm.showSystemSettings) {
+            NavigationStack {
+                SystemAccessView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { vm.showSystemSettings = false }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(presented: true)
         }

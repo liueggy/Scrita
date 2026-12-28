@@ -203,6 +203,10 @@ public enum ScriptablePromptBuilder {
         if q.contains("接口") || q.contains("api") || q.contains("请求") || q.contains("天气") || q.contains("汇率") || q.contains("股票") || q.contains("weather") || q.contains("json") {
             hints.append("Network: try { const r=new Request(url); r.timeoutInterval=6; const j=await r.loadJSON(); } catch {} with cached/mock offline fallback via FileManager.local().")
         }
+        if ["系统", "电量", "充电", "日历", "待办", "日程", "提醒", "触感", "定位", "位置", "通知", "剪贴板",
+            "clipboard", "haptic", "location", "notification", "device", "battery"].contains(where: q.contains) {
+            hints.append("Scrita: " + SystemCapability.allCases.map(\.api).joined(separator: ", ") + ". Use config.scritaDeviceLive === false for sample devices. In app check config.scritaSystemCapabilities when present. Never request live data or side effects in automatic preview.")
+        }
         if q.contains("图标") || q.contains("icon") || q.contains("symbol") {
             hints.append("Verified SF Symbols: bolt.fill, sun.max.fill, cpu, calendar, checkmark.circle.fill, chart.bar.fill, battery.100, flame.fill, terminal.fill, globe.")
         }

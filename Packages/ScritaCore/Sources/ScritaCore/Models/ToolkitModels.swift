@@ -542,8 +542,58 @@ Script.complete();
             id: "calendar-reminder",
             name: "CalendarEvent & Reminder",
             signature: "await CalendarEvent.today()",
-            summary: "读取系统今日日程与未完成提醒事项；Scrita 预览提供本地示例数据。",
-            example: "const events = await CalendarEvent.today();\nconst todos = await Reminder.allIncomplete();\nconsole.log(events.length, todos.length);"
+            summary: "在系统接口中开启日历或提醒事项。关闭网络并点应用运行，确认后最多返回 20 条。自动预览使用示例数据。",
+            example: """
+            if (config.runsInApp) {
+              try {
+                const events = await CalendarEvent.today()
+                const todos = await Reminder.allIncomplete()
+                w.addText(events.length + " 项日程 · " + todos.length + " 项待办")
+              } catch { w.addText("请检查日历与提醒权限") }
+            }
+            """
+        ),
+        ScriptableAPIDocItem(
+            id: "device-state", name: "设备状态", signature: "Device.batteryLevel() / Device.isCharging()",
+            summary: "手动预览可以读取本机状态。关闭接口或自动预览时使用示例值，设备无法提供电量时返回 -1。",
+            example: "const level = Device.batteryLevel()\nw.addText(level < 0 ? \"电量不可用\" : Math.round(level * 100) + \"%\")"
+        ),
+        ScriptableAPIDocItem(
+            id: "system-access", name: "系统接口", signature: "config.runsInApp / config.scritaSystemCapabilities",
+            summary: "在设置中启用需要的接口和脚本表单。应用运行时，除设备状态外每次请求都要确认。日历、提醒、大致位置及剪贴板读取仅允许离线使用。",
+            example: """
+            const enabled = config.scritaSystemCapabilities
+            if (config.runsInApp && (!enabled || enabled.includes("location"))) {
+              try {
+                const point = await Location.current()
+                w.addText(point.latitude.toFixed(2) + "°, " + point.longitude.toFixed(2) + "°")
+              } catch { w.addText("未获取位置") }
+            }
+            """
+        ),
+        ScriptableAPIDocItem(
+            id: "clipboard", name: "剪贴板", signature: "Pasteboard.copyString(text) / Pasteboard.pasteString()",
+            summary: "应用运行时一次可读或写 4,000 字以内的文本。读取私人数据后本次运行不能再复制、发送通知或触发反馈。",
+            example: """
+            if (config.runsInApp) {
+              try { Pasteboard.copyString("来自 Scrita") }
+              catch { w.addText("未复制") }
+            }
+            """
+        ),
+        ScriptableAPIDocItem(
+            id: "local-notification", name: "本地通知与触感", signature: "await n.schedule() / HapticFeedback.light()",
+            summary: "通知限 30 天内，每次应用运行限一条，可在设置中撤销待发送的通知。Scrita 触感扩展需要 HapticFeedback 可用。",
+            example: """
+            if (config.runsInApp) {
+              try {
+                const n = new Notification()
+                n.title = "休息片刻"
+                n.setTriggerDate(new Date(Date.now() + 60000))
+                await n.schedule()
+              } catch { w.addText("未安排通知") }
+            }
+            """
         ),
         ScriptableAPIDocItem(
             id: "request",

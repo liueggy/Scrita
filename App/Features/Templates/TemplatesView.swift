@@ -242,6 +242,7 @@ struct TemplatePreviewSheet: View {
                         }
                         if let error = session.output?.result.errorMessage {
                             Text(error).foregroundStyle(.red)
+                                .accessibilityIdentifier("template.error")
                         }
                         if let last = session.output?.requests.last {
                             Text(last.summary).font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -273,7 +274,7 @@ struct TemplatePreviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { dismiss() }
+                    Button("关闭") { dismiss() }.accessibilityIdentifier("template.close")
                 }
             }
             .previewInteractions(session)
@@ -301,7 +302,7 @@ struct TemplatePreviewSheet: View {
     }
 
     private func handleWidgetAction(id: String, isOn: Bool?) async {
-        guard session.actionsEnabled, !session.isRunning else { return }
+        guard session.canPerformAction() else { return }
         ScritaHaptics.light(enabled: store.settings.enableHaptics)
         var action: [String: Any] = ["id": id]
         if let isOn { action["isOn"] = isOn }

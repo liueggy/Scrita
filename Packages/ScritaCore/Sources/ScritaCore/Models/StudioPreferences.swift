@@ -11,6 +11,26 @@ public struct StudioPreferences: Codable, Equatable, Sendable {
     public var system: Set<SystemCapability> = [.device]
 
     public init() {}
+
+    // Each field migrates independently. In particular, an empty permission
+    // list stays empty and unknown future capabilities never grant access.
+    private enum CodingKeys: String, CodingKey {
+        case animatedEntrance, compactLibrary, interactions, dialogs, shareSummary, functionCalling, system
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        animatedEntrance = try c.decodeIfPresent(Bool.self, forKey: .animatedEntrance) ?? animatedEntrance
+        compactLibrary = try c.decodeIfPresent(Bool.self, forKey: .compactLibrary) ?? compactLibrary
+        interactions = try c.decodeIfPresent(Bool.self, forKey: .interactions) ?? interactions
+        dialogs = try c.decodeIfPresent(Bool.self, forKey: .dialogs) ?? dialogs
+        shareSummary = try c.decodeIfPresent(Bool.self, forKey: .shareSummary) ?? shareSummary
+        functionCalling = try c.decodeIfPresent(Bool.self, forKey: .functionCalling) ?? functionCalling
+        if let ids = try c.decodeIfPresent([String].self, forKey: .system) {
+            system = Set(ids.compactMap(SystemCapability.init(rawValue:)))
+        }
+    }
 }
 
 public enum SystemCapability: String, CaseIterable, Codable, Identifiable, Sendable {

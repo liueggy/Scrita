@@ -883,7 +883,10 @@ public enum ScriptableBridgeJS {
   }
   class Notification {
     constructor() { this.title = ""; this.body = ""; }
-    setTriggerDate(date) { this._date = +date; }
+    setTriggerDate(date) {
+      if (!Number.isFinite(+date)) throw new Error("通知时间无效");
+      this._date = +date;
+    }
     async schedule() {
       return systemRequest("notification", { title: String(this.title), text: String(this.body), trigger: this._date }, () => false);
     }

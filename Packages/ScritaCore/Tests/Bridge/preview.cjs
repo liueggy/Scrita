@@ -12,17 +12,21 @@ async function run(code, options = {}) {
     action = null,
     previous = {},
     respond,
+    device,
+    system,
     fetch,
   } = options;
   const context = vm.createContext({
     __scritaScriptName: "Demo",
     __scritaIsDark: true,
+    __scritaDevice: device,
+    __scritaSystem: system ? raw => JSON.stringify(system(JSON.parse(raw))) : undefined,
     __scritaInitialFiles: previous.files,
     __scritaInitialKV: previous.kv,
     __scritaLog() {},
     __scritaPresent: (raw) => JSON.stringify(respond ? respond(JSON.parse(raw)) : { index: -1, values: [] }),
     __scritaFetch: (raw) => JSON.stringify(fetch ? fetch(JSON.parse(raw)) : { error: "Offline" }),
-    config: { widgetFamily: family, runsInApp: app, runsInWidget: !app },
+    config: { widgetFamily: family, runsInApp: app, runsInWidget: !app, scritaDeviceLive: !!device },
     args: { widgetParameter: parameter, widgetAction: action, queryParameters: query },
   });
   vm.runInContext(input.bridge, context);
@@ -73,6 +77,73 @@ async function test() {
       if (family === "accessoryInline") assert.match(widget.children[0].payload.text, /… · 1/);
     }
   }
+  const device = { battery: "0.25", systemName: "iOS", systemVersion: "18.2", charging: "1" };
+  const calendarItem = { title: "Meeting", calendar: { title: "Home", color: "#000000" }, startDate: 1000, endDate: 2000 };
+  const calls = [];
+  function system(req) {
+    calls.push(req.operation);
+    switch (req.operation) {
+      case "calendarBetween":
+        assert.equal(req.start, 1000);
+        assert.equal(req.end, 2000);
+        // falls through
+      case "calendarTomorrow":
+      case "calendarToday": return { data: [calendarItem] };
+      case "remindersIncomplete":
+      case "remindersToday": return { data: [{ title: "A", dueDate: 3000 }, { title: "B" }] };
+      case "location": return { data: { latitude: 1.25, longitude: -2.5 } };
+      case "clipboardRead": return { data: "ABC" };
+      case "clipboardWrite":
+        assert.equal(req.text, "来自 Scrita 的一段文字");
+        return { data: true };
+      case "notification":
+        assert.equal(req.title, "休息片刻");
+        assert.equal(req.text, "起来走动一下吧。");
+        assert.ok(Math.abs(req.trigger - Date.now() - 60000) < 2000);
+        return { data: true };
+      case "haptic": return { data: true };
+      default: assert.fail("Unknown system request");
+    }
+  }
+  const expected = {
+    device: [null, "25% · iOS 18.2"], calendar: ["calendarToday", "1 项日程"],
+    reminders: ["remindersIncomplete", "2 项待办"], location: ["location", "1.25°, -2.50°"],
+    clipboard: ["clipboardWrite", "已复制文字"], notification: ["notification", "已安排，1 分钟后提醒"],
+    haptics: ["haptic", "已请求轻触反馈"]
+  };
+  assert.equal(input.examples.length, Object.keys(expected).length);
+  for (const { code, id } of input.examples) {
+    calls.length = 0;
+    const preview = await run(code, { system });
+    assert.deepEqual(calls, []);
+    assert.ok(JSON.stringify(preview.widget).includes(id === "device" ? "示例" : "点应用运行"));
+    const applied = await run(code, { app: true, system, device });
+    const [operation, body] = expected[id];
+    assert.deepEqual(calls, operation ? [operation] : []);
+    assert.ok(JSON.stringify(applied.widget).includes(body), body);
+    if (operation) {
+      await assert.rejects(run(code, { app: true, system: () => ({ error: "已取消系统请求。" }) }), /已取消/);
+    } else {
+      const unavailable = await run(code, { app: true, system, device: { ...device, battery: "-1" } });
+      assert.ok(JSON.stringify(unavailable.widget).includes("电量不可用"));
+    }
+  }
+  calls.length = 0;
+  await run(`
+    const [event] = await CalendarEvent.between(new Date(1000), new Date(2000))
+    const [tomorrow] = await CalendarEvent.tomorrow()
+    const [task, missing] = await Reminder.allDueToday()
+    const text = Pasteboard.pasteString()
+    if (+event.startDate !== 1000 || +tomorrow.endDate !== 2000 || event.calendar.title !== "Home" ||
+        !(event.startDate instanceof Date) || +task.dueDate !== 3000 || missing.dueDate !== null ||
+        !Device.isCharging() || text !== "ABC") throw new Error("system data types")
+    const w = new ListWidget()
+    w.addText(text)
+    Script.setWidget(w)
+    Script.complete()
+  `, { app: true, system, device });
+  assert.deepEqual(calls, ["calendarBetween", "calendarTomorrow", "remindersToday", "clipboardRead"]);
+  await assert.rejects(run('new Notification().setTriggerDate(new Date(NaN))', { app: true, system }), /通知时间无效/);
   const template = (name) => input.templates.find((t) => t.name === name).code;
   const inc = await run(template("专注计数"), {
     family: "accessoryCircular",

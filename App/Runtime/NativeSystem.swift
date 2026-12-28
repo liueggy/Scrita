@@ -22,7 +22,8 @@ enum NativeSystem {
             "full": device.batteryState == .full ? "1" : "0",
             "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled ? "1" : "0"
         ]
-        if device.batteryLevel >= 0 { fields["battery"] = String(device.batteryLevel) }
+        // iOS returns -1 for unknown battery state, including on simulators.
+        fields["battery"] = String(device.batteryLevel)
         if let screen {
             fields["width"] = String(Double(screen.bounds.width))
             fields["height"] = String(Double(screen.bounds.height))

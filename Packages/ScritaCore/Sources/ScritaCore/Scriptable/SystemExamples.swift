@@ -7,8 +7,8 @@ extension SystemCapability {
         switch self {
         case .device:
             operation = #"""
-            const level = Math.round(Device.batteryLevel() * 100)
-            value = level + "% · " + Device.systemName() + " " + Device.systemVersion()
+            const level = Device.batteryLevel()
+            value = (level < 0 ? "电量不可用" : Math.round(level * 100) + "%") + " · " + Device.systemName() + " " + Device.systemVersion()
             if (config.scritaDeviceLive === false) value += " · 示例"
             """#
         case .calendar:
@@ -48,13 +48,16 @@ extension SystemCapability {
             """#
         }
 
+        let action = self == .device ? operation : """
+        if (config.runsInApp) {
+          \(operation.replacingOccurrences(of: "\n", with: "\n  "))
+        }
+        """
         return """
         const w = new ListWidget()
         const name = "\(title)"
         let value = "点应用运行"
-        if (config.runsInApp || \(self == .device ? "true" : "false")) {
-          \(operation.replacingOccurrences(of: "\n", with: "\n  "))
-        }
+        \(action)
         w.setPadding(12, 14, 12, 14)
         const heading = w.addText(name)
         heading.font = Font.mediumSystemFont(13)

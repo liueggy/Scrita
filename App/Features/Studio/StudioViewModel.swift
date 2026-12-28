@@ -30,7 +30,8 @@ final class StudioViewModel {
     var pendingAssistantAction: StudioAction?
 
     var toolSummary: String {
-        AssistantTools.summary(family: family, diagnostics: diagnostics, result: runtimeOutput?.result,
+        guard runtimeOutput?.containsPrivateData != true else { return "私人预览已隐藏。请先刷新离线预览。" }
+        return AssistantTools.summary(family: family, diagnostics: diagnostics, result: runtimeOutput?.result,
                                statuses: runtimeOutput?.requests.map(\.status) ?? [],
                                network: store?.settings.allowLiveNetwork == true && preview.networkEnabled,
                                dialogs: preview.dialogsEnabled, interactions: preview.actionsEnabled)
@@ -38,7 +39,7 @@ final class StudioViewModel {
 
     var toolbox: AssistantToolbox? {
         guard useFunctionCalling else { return nil }
-        guard shareToolSummary else { return AssistantToolbox() }
+        guard shareToolSummary, runtimeOutput?.containsPrivateData != true else { return AssistantToolbox() }
         return AssistantToolbox(family: family, diagnostics: diagnostics, result: runtimeOutput?.result,
                                 statuses: runtimeOutput?.requests.map(\.status) ?? [],
                                 network: store?.settings.allowLiveNetwork == true && preview.networkEnabled,
@@ -85,6 +86,7 @@ final class StudioViewModel {
             inspectorTab = action == .preflight ? .preflight : (action == .requests ? .network : .console)
             workspaceTab = .inspector
         case .settings: showRunSettings = true
+        case .system: showSystemSettings = true
         case .code: workspaceTab = .code
         case .report: appendDraft(toolSummary)
         }
@@ -102,6 +104,7 @@ final class StudioViewModel {
     var isRunning: Bool { preview.isRunning }
     var runtimeOutput: ExecutedWidgetOutput? { preview.output }
     var showRunSettings = false
+    var showSystemSettings = false
 
     var promptText = ""
     var isGenerating = false
@@ -217,7 +220,7 @@ final class StudioViewModel {
     }
 
     func handleWidgetAction(id: String, isOn: Bool?) async {
-        guard preview.actionsEnabled, !isRunning else { return }
+        guard preview.canPerformAction() else { return }
         ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
         var action: [String: Any] = ["id": id]
         if let isOn { action["isOn"] = isOn }
@@ -364,6 +367,10 @@ final class StudioViewModel {
 
     func exportPosterPNG() {
         guard let output = runtimeOutput, let current = project else { return }
+        guard !output.containsPrivateData else {
+            preview.notice = "预览包含私人数据。请先刷新离线预览再分享。"
+            return
+        }
         if let url = WidgetThumbnailCache.shared.renderPosterPNG(
             output: output,
             projectName: current.name,
@@ -418,7 +425,7 @@ final class StudioViewModel {
             errorLine: line,
             family: family,
             recentLogs: runtimeOutput?.result.logs ?? [],
-            includeLogs: store.settings.autoAttachLogsOnFix,
+            includeLogs: store.settings.autoAttachLogsOnFix && runtimeOutput?.containsPrivateData != true,
             tokenSaver: store.settings.tokenSaverMode,
             includeCode: false
         )

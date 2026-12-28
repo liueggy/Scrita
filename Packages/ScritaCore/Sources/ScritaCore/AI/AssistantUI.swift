@@ -3,7 +3,7 @@ import Foundation
 /// The model may suggest a fixed local action. Only a tap dispatches it.
 /// Labels, symbols and execution semantics always come from the app.
 public enum StudioAction: String, Codable, CaseIterable, Sendable, Identifiable {
-    case preview, runApp, matrix, preflight, console, requests, settings, code, circular, rectangular, inline, report
+    case preview, runApp, matrix, preflight, console, requests, settings, system, code, circular, rectangular, inline, report
 
     public var id: String { rawValue }
     public var label: String {
@@ -15,6 +15,7 @@ public enum StudioAction: String, Codable, CaseIterable, Sendable, Identifiable 
         case .preflight: return "检查代码"
         case .requests: return "查看请求"
         case .settings: return "运行设置"
+        case .system: return "系统接口"
         case .code: return "查看代码"
         case .circular: return "圆形锁屏"
         case .rectangular: return "矩形锁屏"
@@ -216,6 +217,7 @@ public enum AssistantTools {
         let actions = StudioAction.allCases.map { "\($0.rawValue)=\($0.label)" }.joined(separator: ",")
         return """
         Scrita supports runsInApp Alert (secure/text fields, cancel=-1), widgetAction.id/isOn, scriptable:///run links, temporary Keychain/FileManager, HTTPS Request (JSON/string/image, headers, statusCode, same-origin cookies), Safari.openInApp/WebView.loadURL (isolated cookies, no web JS). Automatic preview is offline. Only users can enable network, open pages, submit credentials or execute actions. Never ask for secrets in chat. Do not claim an operation succeeded without its actual result. For login or form scripts, suggest settings and runApp. These require a user tap. For a code example use a fenced example block; javascript and patch blocks are project edits.
+        iOS: Device has live non-identifying status on enabled manual runs. CalendarEvent, Reminder, Location, Pasteboard, Notification and HapticFeedback.light() require user-enabled interfaces, config.runsInApp, dialogs and one-time approval in Scrita. Suggest system and runApp buttons. Use try/catch for denial. Keep personal reads offline, never log, store or transmit the data. The assistant can suggest code or open settings only by user tap. It cannot grant access or read private results.
         Reply in concise Chinese. For questions answer directly. When direction is ambiguous, ask ONE question via a scrita-ui fenced JSON block and wait without changing code. For concrete edits provide code immediately; optionally append a single card with relevant next steps. Never output HTML. Card format:
         ```scrita-ui
         {"title":"想保留哪些信息？","choices":["实时数值","变化趋势","更新时间"],"multiple":true,"actions":["matrix","preflight"]}

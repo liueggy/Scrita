@@ -320,6 +320,7 @@ final class ScriptableRuntimeEngine: @unchecked Sendable {
         }
 
         let elapsedMs = max(1, Int((Date().timeIntervalSince(start) - interactionDuration) * 1000))
+        if access.privateRead { capturedLine = nil }
         if let failure = capturedError {
             capturedError = access.privateRead ? "脚本读取私人数据后发生错误，详情已隐藏。" : redacted(failure)
             if !run.isCancelled {

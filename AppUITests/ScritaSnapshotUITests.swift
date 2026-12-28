@@ -249,6 +249,80 @@ final class ScritaSnapshotUITests: XCTestCase {
         wait(for: [populated], timeout: 6)
         XCTAssertTrue(app.buttons["发送"].isEnabled)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
+        // Opening global settings from the editor must preserve unsent text.
+        app.buttons["studio.settings"].tap()
+        let done = app.buttons["settings.done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        done.tap()
+        XCTAssertTrue(draft.waitForExistence(timeout: 8))
+        XCTAssertTrue((draft.value as? String)?.contains("优化锁屏信息层级、添加点击与开关") == true)
+    }
+
+    @MainActor
+    func testLibraryDensityAndAccountDiscovery() {
+        let app = XCUIApplication()
+        app.launch()
+        let density = app.buttons["library.density"]
+        XCTAssertTrue(density.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["library.new"].isHittable)
+        XCTAssertTrue(app.buttons["library.import"].isHittable)
+        density.tap()
+        let compact = expectation(for: NSPredicate(format: "value == %@", "紧凑"), evaluatedWith: density)
+        wait(for: [compact], timeout: 6)
+        XCTAssertTrue(app.buttons["服务器监控"].isHittable)
+        saveScreenshot(name: "17_CompactLibrary")
+        density.tap()
+        let expanded = expectation(for: NSPredicate(format: "value == %@", "卡片"), evaluatedWith: density)
+        wait(for: [expanded], timeout: 6)
+        app.tabBars.buttons["设置"].tap()
+        let search = app.textFields["settings.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap()
+        search.typeText("chatgpt")
+        let account = app.buttons["settings.ChatGPT"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.系统接口"].exists)
+        account.tap()
+        let login = app.buttons["chatgpt.login"].firstMatch
+        XCTAssertTrue(login.waitForExistence(timeout: 8))
+        XCTAssertTrue(login.isHittable)
+        // Never start a real login or make a model request in automation.
+        saveScreenshot(name: "18_ChatGPT")
+    }
+
+    @MainActor
+    func testSystemConsentAndCancellation() {
+        let app = XCUIApplication()
+        app.launch()
+        let settings = app.tabBars.buttons["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let access = app.buttons["settings.系统接口"].firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 8))
+        access.tap()
+        let calendar = app.switches["system.toggle.calendar"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 8))
+        XCTAssertEqual(calendar.value as? String, "0")
+        XCTAssertEqual(app.switches["system.toggle.device"].firstMatch.value as? String, "1")
+        saveScreenshot(name: "19_SystemSettings")
+        tapListSwitch(calendar, expecting: "1")
+        app.buttons["system.demo.calendar"].firstMatch.tap()
+        let run = app.buttons["template.run"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 8))
+        let ready = expectation(for: NSPredicate(format: "label == %@", "应用运行"), evaluatedWith: run)
+        wait(for: [ready], timeout: 8)
+        run.tap()
+        let cancel = app.buttons["system.cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["system.allow"].isHittable)
+        saveScreenshot(name: "20_SystemConsent")
+        cancel.tap()
+        let error = app.staticTexts["template.error"].firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 8))
+        XCTAssertTrue(error.label.contains("已取消系统请求"))
+        app.buttons["template.close"].firstMatch.tap()
+        XCTAssertTrue(calendar.waitForExistence(timeout: 8))
+        tapListSwitch(calendar, expecting: "0")
     }
 
     @MainActor
