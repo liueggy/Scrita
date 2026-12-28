@@ -85,6 +85,32 @@ final class ScritaSnapshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testLibraryTopTapKeepsSearchBelowTitle() {
+        let app = XCUIApplication()
+        app.launch()
+        let nav = app.navigationBars["组件"]
+        let search = app.textFields["library.search"]
+        XCTAssertTrue(nav.waitForExistence(timeout: 15))
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        let server = app.buttons["服务器监控"].firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 8))
+        server.swipeUp()
+        // Tap the status bar, then the navigation title as in a scroll-to-top gesture.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.032)).tap()
+        nav.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
+        XCTAssertTrue(search.isHittable)
+        search.tap()
+        search.typeText("no-such-widget-475")
+        XCTAssertTrue(app.staticTexts["未找到组件"].waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
+        app.buttons["library.search.cancel"].tap()
+        XCTAssertTrue(server.waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
+        saveScreenshot(name: "16_LibraryAfterTopTap")
+    }
+
+    @MainActor
     func testInteractiveRunAndStudioSettings() {
         let app = XCUIApplication()
         app.launch()

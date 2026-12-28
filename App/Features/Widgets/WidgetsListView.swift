@@ -63,6 +63,9 @@ struct WidgetsListView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
+                ScritaSearchBar(text: $searchText, prompt: "搜索组件", id: "library.search")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(filters, id: \.self) { chip in
@@ -165,11 +168,14 @@ struct WidgetsListView: View {
                         }
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
+                    .accessibilityIdentifier("library.projects")
                 }
             }
             .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("组件")
-            .searchable(text: $searchText, prompt: "搜索组件")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
