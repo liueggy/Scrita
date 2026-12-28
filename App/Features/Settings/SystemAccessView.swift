@@ -4,10 +4,14 @@ import UIKit
 
 struct SystemAccessView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var demo: WidgetProject?
     @State private var notice: String?
     @State private var pending = 0
     @State private var confirmCancel = false
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
 
     private func allowed(_ item: SystemCapability) -> Binding<Bool> {
         Binding(get: { store.settings.studio.system.contains(item) }, set: { enabled in
@@ -30,7 +34,7 @@ struct SystemAccessView: View {
             }
             Section("允许脚本请求") {
                 ForEach(SystemCapability.allCases) { item in
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Toggle(isOn: allowed(item)) {
                             Label(item.title, systemImage: item.symbol)
                         }
@@ -39,20 +43,34 @@ struct SystemAccessView: View {
                         if item == .haptics && !store.settings.enableHaptics {
                             Text("应用的触感反馈已在编辑器与预览中关闭。").font(.caption).foregroundStyle(.orange)
                         }
-                        HStack(spacing: 8) {
-                            Text(item.api).font(.caption.monospaced()).lineLimit(2)
-                            Spacer(minLength: 0)
+                        HStack(spacing: 10) {
+                            Text(item.api)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.primary.opacity(0.85))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             Button {
                                 demo = WidgetProject(name: item.title + "示例", category: "工具", code: item.example)
                             } label: {
-                                Label("试运行", systemImage: "play.fill").font(.caption.weight(.medium))
+                                HStack(spacing: 5) {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text("试运行")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30, alignment: .center)
+                                .background(accent.opacity(0.12), in: Capsule())
+                                .contentShape(Capsule())
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.plain)
                             .fixedSize()
                             .accessibilityIdentifier("system.demo." + item.id)
                         }
                     }
                     .padding(.vertical, 6)
+                    .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
                 }
             }
             Section {
@@ -66,6 +84,8 @@ struct SystemAccessView: View {
                 Text("这里的开关控制 Scrita 脚本。关闭开关不会更改 iOS 权限，也不会撤销已安排的通知。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationTitle("系统接口")
         .navigationBarTitleDisplayMode(.inline)
         .task { pending = await NativeSystem.pending().count }

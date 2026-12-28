@@ -165,6 +165,7 @@ struct SettingsView: View {
 
 struct FeatureDefaultsView: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func binding(_ property: WritableKeyPath<StudioPreferences, Bool>) -> Binding<Bool> {
@@ -197,6 +198,8 @@ struct FeatureDefaultsView: View {
                 NavigationLink("网络、自动预览与快照") { EditorPreviewSettingsView() }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("功能开关")
         .navigationBarTitleDisplayMode(.inline)
     }

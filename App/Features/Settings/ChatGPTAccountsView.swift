@@ -106,6 +106,8 @@ struct ChatGPTAccountsView: View {
                 Text("由 OpenAI 完成授权。可用性取决于账户和工作区。退出时会尝试撤销续期凭据，并在本机保留账户标记以便重新登录。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ScritaTheme.canvasBackground(isDark: scheme == .dark))
         .navigationTitle("ChatGPT")
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(login.busy)
