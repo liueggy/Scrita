@@ -156,6 +156,23 @@ struct WidgetsListView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(project.name + "的操作")
             .accessibilityIdentifier("library.actions." + project.name)
+            .confirmationDialog(
+                "确认删除「\(project.name)」？",
+                isPresented: Binding(
+                    get: { deleteTarget?.id == project.id },
+                    set: { if !$0 && deleteTarget?.id == project.id { deleteTarget = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    ScritaHaptics.warning(enabled: store.settings.enableHaptics)
+                    withAnimation(.spring(duration: 0.28, bounce: 0.1)) {
+                        store.deleteProject(id: project.id)
+                    }
+                    deleteTarget = nil
+                }
+                Button("取消", role: .cancel) { deleteTarget = nil }
+            }
             .padding(.trailing, 8)
             .padding(.bottom, isCompact ? 0 : 8)
         }
@@ -211,9 +228,12 @@ struct WidgetsListView: View {
                                 }
                                 .tint(.orange)
                             }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
-                                    deleteTarget = project
+                                    ScritaHaptics.warning(enabled: store.settings.enableHaptics)
+                                    withAnimation(.spring(duration: 0.28, bounce: 0.1)) {
+                                        store.deleteProject(id: project.id)
+                                    }
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
@@ -346,20 +366,6 @@ struct WidgetsListView: View {
                     }
                     renameTarget = nil
                 }
-            }
-            .confirmationDialog(
-                "确认删除「\(deleteTarget?.name ?? "")」？",
-                isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
-                titleVisibility: .visible
-            ) {
-                Button("删除", role: .destructive) {
-                    if let target = deleteTarget {
-                        store.deleteProject(id: target.id)
-                        ScritaHaptics.warning(enabled: store.settings.enableHaptics)
-                    }
-                    deleteTarget = nil
-                }
-                Button("取消", role: .cancel) { deleteTarget = nil }
             }
             .alert("提示", isPresented: Binding(get: { importNotice != nil }, set: { if !$0 { importNotice = nil } })) {
                 Button("好", role: .cancel) {}
