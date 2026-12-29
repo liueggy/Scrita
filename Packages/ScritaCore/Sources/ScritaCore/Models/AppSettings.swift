@@ -11,11 +11,11 @@ public struct AccentPreset: Identifiable, Equatable, Sendable {
     }
 
     public static let all: [AccentPreset] = [
+        AccentPreset(id: "system-blue", name: "系统蓝", lightHex: "#007AFF", darkHex: "#0A84FF"),
         AccentPreset(id: "nothing-red", name: "Nothing 红", lightHex: "#D71921", darkHex: "#FF3B30"),
         AccentPreset(id: "ink", name: "炭墨", lightHex: "#1C1C1C", darkHex: "#F2F0E8"),
         AccentPreset(id: "terracotta", name: "赤陶", lightHex: "#C2410C", darkHex: "#FB923C"),
         AccentPreset(id: "moss", name: "苔绿", lightHex: "#15803D", darkHex: "#4ADE80"),
-        AccentPreset(id: "cobalt", name: "钴蓝", lightHex: "#2563EB", darkHex: "#60A5FA"),
         AccentPreset(id: "amber", name: "琥珀", lightHex: "#B45309", darkHex: "#FBBF24")
     ]
 }
@@ -139,8 +139,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var knowledgeItems: [KnowledgeItem]
 
     public init(
-        accentPresetId: String = "nothing-red",
-        customAccentHex: String = "#D71921",
+        accentPresetId: String = "system-blue",
+        customAccentHex: String = "#007AFF",
         appearance: AppearancePreference = .system,
         temperature: Double = 0.4,
         reasoningEffort: ReasoningEffort = .auto,

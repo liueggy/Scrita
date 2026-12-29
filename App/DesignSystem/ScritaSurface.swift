@@ -1,57 +1,58 @@
 import SwiftUI
 
-/// Nothing × Lovable Editorial palette: warm archival paper light mode, matte OLED carbon dark mode, zero gradients.
+/// Authentic native iOS semantic palette.
+/// Nothing / Lovable styling is preserved exclusively for generated widgets, not the app chrome.
 enum ScritaTheme {
     static func canvasBackground(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#0B0B0A") : Color(hex: "#F6F3EC")
+        Color(.systemGroupedBackground)
     }
 
     static func elevatedCanvas(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#131311") : Color(hex: "#ECE8DE")
+        Color(.tertiarySystemFill)
     }
 
     static func cardBackground(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#171715") : Color(hex: "#FFFFFF")
+        Color(.secondarySystemGroupedBackground)
     }
 
     static func subtleFill(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#232320") : Color(hex: "#EBE6DA")
+        Color(.tertiarySystemFill)
     }
 
     static func border(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#2C2C27") : Color(hex: "#E1DBD0")
+        Color(.separator).opacity(isDark ? 0.5 : 0.35)
     }
 
     static func strongBorder(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#3C3C35") : Color(hex: "#CFC8B8")
+        Color(.separator)
     }
 
     static func inkPrimary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#F5F3EE") : Color(hex: "#161615")
+        Color(.label)
     }
 
     static func inkSecondary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#A19E95") : Color(hex: "#666259")
+        Color(.secondaryLabel)
     }
 
     static func inkTertiary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#6D6A62") : Color(hex: "#969084")
+        Color(.tertiaryLabel)
     }
 
     static func inkOnPrimary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#121211") : Color(hex: "#FFFFFF")
+        Color(.systemBackground)
     }
 
     static func signalGreen(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#22C55E") : Color(hex: "#15803D")
+        Color(.systemGreen)
     }
 
     static func signalAmber(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#F59E0B") : Color(hex: "#D97706")
+        Color(.systemOrange)
     }
 
     static func signalRed(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#FF453A") : Color(hex: "#D71921")
+        Color(.systemRed)
     }
 }
 
@@ -121,12 +122,12 @@ struct ScritaCardSurfaceModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                    .strokeBorder(ScritaTheme.border(isDark: isDark).opacity(isDark ? 0.55 : 0.25), lineWidth: 0.5)
             )
             .shadow(
-                color: elevated ? .black.opacity(isDark ? 0.24 : 0.035) : .clear,
-                radius: elevated ? 8 : 0,
-                y: elevated ? 2 : 0
+                color: elevated ? .black.opacity(isDark ? 0.18 : 0.03) : .clear,
+                radius: elevated ? 6 : 0,
+                y: elevated ? 1.5 : 0
             )
     }
 }
@@ -145,12 +146,8 @@ struct ScritaChipSurfaceModifier: ViewModifier {
             .padding(.horizontal, 12)
             .frame(height: height, alignment: .center)
             .background(
-                active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.cardBackground(isDark: isDark),
+                active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.subtleFill(isDark: isDark),
                 in: Capsule()
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(active ? Color.clear : ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
             )
     }
 }

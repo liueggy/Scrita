@@ -145,72 +145,21 @@ struct StudioChatPane: View {
     // MARK: - Editorial Empty State & Zero-Token Theme Switcher
 
     private var emptyStudioBlueprints: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Instant 0-Token Theme Switcher Strip
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("即刻换肤")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                    Spacer()
-                    Text("0 TOKEN")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(accent.opacity(0.11), in: Capsule())
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(ThemePreset.all) { preset in
-                            Button {
-                                vm.applyThemePreset(preset)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(Color(hex: preset.background))
-                                            .frame(width: 16, height: 16)
-                                        Circle()
-                                            .fill(Color(hex: preset.accent))
-                                            .frame(width: 6, height: 6)
-                                    }
-                                    .overlay(Circle().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
-                                    Text(preset.name)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                }
-                                .padding(.horizontal, 10)
-                                .frame(height: 30)
-                                .scritaCardSurface(cornerRadius: 15, elevated: false)
-                            }
-                            .buttonStyle(.scritaPressable)
-                        }
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("快速开始")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                .padding(.horizontal, 2)
 
-            // 2×2 AI Blueprint Cards
-            HStack {
-                Text("AI 改造蓝图")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                Spacer()
-            }
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(starters, id: \.title) { item in
                     Button {
                         vm.startPromptTask(item.prompt)
                     } label: {
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                ScritaIconBadge(symbol: item.icon, tint: accent, size: 28)
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
-                            }
+                            Image(systemName: item.icon)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title)
                                     .font(.subheadline.weight(.semibold))
@@ -223,15 +172,15 @@ struct StudioChatPane: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(11)
-                        .scritaCardSurface(cornerRadius: 16)
+                        .padding(12)
+                        .scritaCardSurface(cornerRadius: 14, elevated: false)
                     }
                     .buttonStyle(.scritaPressable)
                     .disabled(vm.isGenerating)
                 }
             }
         }
-        .padding(.top, 2)
+        .padding(.top, 6)
     }
 
     // MARK: - Message Bubbles
@@ -583,7 +532,7 @@ struct StudioChatPane: View {
     // MARK: - Quick Decision Chips
 
     private var quickActionChips: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Button { vm.toggleCard(.direction) } label: {
                 choiceChip("选方向", symbol: "list.bullet.circle", active: vm.localCard == .direction)
             }
@@ -601,32 +550,6 @@ struct StudioChatPane: View {
             }
             .buttonStyle(.scritaPressable)
             .accessibilityIdentifier("assistant.tools")
-
-            Menu {
-                Button("精简排版", systemImage: "text.alignleft") {
-                    vm.appendDraft("请精简排版，保留最重要的信息，检查每种尺寸是否溢出。")
-                    isPromptFocused.wrappedValue = true
-                }
-                Menu("换配色 · 0 Token", systemImage: "paintpalette") {
-                    ForEach(ThemePreset.all) { preset in
-                        Button(preset.name) { vm.applyThemePreset(preset) }
-                    }
-                }
-                Section("按需注入参考") {
-                    ForEach(lazyHints, id: \.title) { item in
-                        Button(item.title) {
-                            vm.appendDraft(item.hint)
-                            isPromptFocused.wrappedValue = true
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.caption.weight(.bold))
-                    .scritaIconCircle(size: 32, active: false, accent: accent)
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityLabel("配色与参考")
         }
         .disabled(vm.isGenerating)
     }

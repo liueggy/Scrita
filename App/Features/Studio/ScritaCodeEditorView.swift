@@ -34,30 +34,30 @@ final class ScritaRunestoneTheme: Runestone.Theme {
         self.lineNumberFont = .monospacedSystemFont(ofSize: max(10, cgSize - 1.5), weight: .regular)
 
         if isDark {
-            self.textColor = highContrast ? .white : UIColor(hex: "#F3F1EC")
-            let editorBg = highContrast ? UIColor.black : UIColor(hex: "#131311")
-            let gutterBg = highContrast ? UIColor(hex: "#0A0A09") : UIColor(hex: "#191916")
+            self.textColor = highContrast ? .white : .label
+            let editorBg = highContrast ? UIColor.black : UIColor.secondarySystemGroupedBackground
+            let gutterBg = highContrast ? UIColor(hex: "#0A0A0C") : UIColor(hex: "#232325")
             self.editorBackgroundColor = editorBg
             self.gutterBackgroundColor = gutterBg
-            self.gutterHairlineColor = UIColor(hex: "#2C2C27")
-            self.lineNumberColor = UIColor(hex: "#6D6A62")
+            self.gutterHairlineColor = UIColor.separator.withAlphaComponent(0.5)
+            self.lineNumberColor = UIColor.tertiaryLabel
             self.selectedLineBackgroundColor = UIColor.white.withAlphaComponent(0.055)
-            self.selectedLinesLineNumberColor = UIColor(hex: "#F3F1EC")
+            self.selectedLinesLineNumberColor = UIColor.label
             self.selectedLinesGutterBackgroundColor = gutterBg
             self.invisibleCharactersColor = UIColor.white.withAlphaComponent(0.16)
             self.pageGuideHairlineColor = UIColor.white.withAlphaComponent(0.08)
             self.pageGuideBackgroundColor = editorBg
             self.markedTextBackgroundColor = UIColor.white.withAlphaComponent(0.16)
         } else {
-            self.textColor = highContrast ? UIColor(hex: "#0A0A09") : UIColor(hex: "#181816")
-            let editorBg = highContrast ? UIColor.white : UIColor(hex: "#FCFBF7")
-            let gutterBg = highContrast ? UIColor(hex: "#F5F4EF") : UIColor(hex: "#F3EFE6")
+            self.textColor = highContrast ? .black : .label
+            let editorBg = UIColor.secondarySystemGroupedBackground
+            let gutterBg = UIColor.tertiarySystemGroupedBackground
             self.editorBackgroundColor = editorBg
             self.gutterBackgroundColor = gutterBg
-            self.gutterHairlineColor = UIColor(hex: "#E1DBD0")
-            self.lineNumberColor = UIColor(hex: "#969084")
-            self.selectedLineBackgroundColor = UIColor(hex: "#EBE6DA").withAlphaComponent(0.6)
-            self.selectedLinesLineNumberColor = UIColor(hex: "#181816")
+            self.gutterHairlineColor = UIColor.separator.withAlphaComponent(0.4)
+            self.lineNumberColor = UIColor.tertiaryLabel
+            self.selectedLineBackgroundColor = UIColor.systemFill.withAlphaComponent(0.45)
+            self.selectedLinesLineNumberColor = UIColor.label
             self.selectedLinesGutterBackgroundColor = gutterBg
             self.invisibleCharactersColor = UIColor.black.withAlphaComponent(0.16)
             self.pageGuideHairlineColor = UIColor.black.withAlphaComponent(0.08)

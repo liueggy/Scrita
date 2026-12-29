@@ -179,14 +179,14 @@ final class ScritaCoreTests: XCTestCase {
             XCTAssertTrue(tpl.code.contains("refreshAfterDate"), "\(tpl.name) should configure refreshAfterDate")
         }
         let settings = AppSettings()
-        XCTAssertEqual(settings.accentPresetId, "nothing-red")
+        XCTAssertEqual(settings.accentPresetId, "system-blue")
         XCTAssertEqual(settings.tokenSaverMode, true)
         XCTAssertEqual(settings.jumpMode, .add)
         XCTAssertEqual(settings.reasoningEffort, .auto)
         XCTAssertEqual(settings.autoExpandReasoning, false)
         XCTAssertEqual(settings.autoPreviewOnEdit, true)
         XCTAssertEqual(settings.enableHaptics, true)
-        XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#FF3B30")
+        XCTAssertEqual(settings.resolvedAccentHex(isDark: true), "#0A84FF")
         XCTAssertFalse(settings.systemPromptExtra.contains("渐变背景"))
         // Legacy coral remains readable for existing users
         var legacy = AppSettings()

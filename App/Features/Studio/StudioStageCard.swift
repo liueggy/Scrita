@@ -162,7 +162,7 @@ struct StudioStageCard: View {
 
             Spacer(minLength: 4)
 
-            // Grouped precision tools capsule (Ruler / Matrix / Showcase / Finish)
+            // Minimal native tool capsule (Grid / Showcase / More)
             HStack(spacing: 2) {
                 Button {
                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
@@ -181,18 +181,6 @@ struct StudioStageCard: View {
                 .accessibilityIdentifier("studio.grid")
 
                 Button {
-                    vm.showMatrixSheet = true
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("对比尺寸")
-                .accessibilityIdentifier("studio.matrix")
-
-                Button {
                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1)) {
                         vm.focusPreview.toggle()
@@ -208,6 +196,17 @@ struct StudioStageCard: View {
                 .accessibilityIdentifier("studio.focus")
 
                 Menu {
+                    Button("对比全部尺寸", systemImage: "square.grid.2x2") {
+                        vm.showMatrixSheet = true
+                    }
+                    .accessibilityIdentifier("studio.matrix")
+
+                    Button(vm.showParameterBar ? "隐藏参数栏" : "组件参数", systemImage: "slider.horizontal.3") {
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
+                            vm.showParameterBar.toggle()
+                        }
+                    }
+
                     Button("分享预览海报", systemImage: "square.and.arrow.up") {
                         vm.exportPosterPNG()
                     }
@@ -223,6 +222,12 @@ struct StudioStageCard: View {
 
                     Divider()
 
+                    Menu("组件主题 · 0 Token", systemImage: "paintpalette") {
+                        ForEach(ThemePreset.all) { preset in
+                            Button(preset.name) { vm.applyThemePreset(preset) }
+                        }
+                    }
+
                     Picker("材质外观", selection: $vm.finish) {
                         ForEach(WidgetFinish.allCases) { item in
                             Text(item.label).tag(item)
@@ -235,7 +240,7 @@ struct StudioStageCard: View {
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("外观与分享")
+                .accessibilityLabel("更多预览选项")
             }
             .padding(.horizontal, 3)
             .frame(height: 32)
@@ -334,9 +339,7 @@ struct StudioStageCard: View {
     }
 
     private var bottomControlDock: some View {
-        let hasParam = !(vm.project?.widgetParameter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-
-        return ScritaGlassContainer(spacing: 6) {
+        ScritaGlassContainer(spacing: 6) {
             HStack(spacing: 6) {
                 // Animated matchedGeometryEffect family switcher
                 HStack(spacing: 2) {
@@ -434,29 +437,6 @@ struct StudioStageCard: View {
                         }
                     }
                 }
-
-                // Parameter drawer toggle with active dot
-                Button {
-                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
-                        vm.showParameterBar.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        if hasParam {
-                            Circle()
-                                .fill(accent)
-                                .frame(width: 5, height: 5)
-                        }
-                        Text("参数")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundStyle(vm.showParameterBar ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                    .padding(.horizontal, 9)
-                    .frame(height: 32, alignment: .center)
-                    .scritaControlCapsule(interactive: true)
-                }
-                .buttonStyle(.scritaPressable)
 
                 Button {
                     ScritaHaptics.light(enabled: store.settings.enableHaptics)
