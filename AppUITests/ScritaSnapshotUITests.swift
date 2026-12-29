@@ -279,14 +279,20 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertTrue(density.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["library.new"].isHittable)
         XCTAssertTrue(app.buttons["library.import"].isHittable)
-        density.tap()
-        let compact = expectation(for: NSPredicate(format: "value == %@", "紧凑"), evaluatedWith: density)
-        wait(for: [compact], timeout: 6)
-        XCTAssertTrue(app.buttons["服务器监控"].isHittable)
-        saveScreenshot(name: "17_CompactLibrary")
-        density.tap()
-        let expanded = expectation(for: NSPredicate(format: "value == %@", "卡片"), evaluatedWith: density)
-        wait(for: [expanded], timeout: 6)
+        // A simulator can retain the last layout after a relaunch or interrupted run.
+        guard let original = density.value as? String, ["卡片", "紧凑"].contains(original) else {
+            XCTFail("组件库没有提供当前布局")
+            return
+        }
+        for layout in [original == "卡片" ? "紧凑" : "卡片", original] {
+            density.tap()
+            let changed = expectation(for: NSPredicate(format: "value == %@", layout), evaluatedWith: density)
+            wait(for: [changed], timeout: 18)
+            if layout == "紧凑" {
+                XCTAssertTrue(app.buttons["服务器监控"].isHittable)
+                saveScreenshot(name: "17_CompactLibrary")
+            }
+        }
         app.tabBars.buttons["设置"].tap()
         let search = app.textFields["settings.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))

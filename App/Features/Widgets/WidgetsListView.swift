@@ -81,7 +81,7 @@ struct WidgetsListView: View {
                     withAnimation(.spring(duration: 0.28, bounce: 0.12)) {
                         store.settings.studio.compactLibrary.toggle()
                     }
-                    store.persist()
+                    store.persistLocalSettings()
                 } label: {
                     Image(systemName: store.settings.studio.compactLibrary ? "rectangle.grid.1x2" : "list.bullet")
                         .font(.system(size: 14, weight: .semibold))

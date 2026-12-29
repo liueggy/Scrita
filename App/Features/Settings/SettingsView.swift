@@ -209,7 +209,7 @@ struct FeatureDefaultsView: View {
     private func binding(_ property: WritableKeyPath<StudioPreferences, Bool>) -> Binding<Bool> {
         Binding(get: { store.settings.studio[keyPath: property] }, set: {
             store.settings.studio[keyPath: property] = $0
-            store.persist()
+            store.persistLocalSettings()
         })
     }
 

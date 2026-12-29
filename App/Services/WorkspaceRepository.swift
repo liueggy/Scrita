@@ -128,12 +128,16 @@ final class WorkspaceRepository: Sendable {
     ) {
         writeJSON(projects, to: projectsURL)
         writeJSON(providers, to: providersURL)
-        writeJSON(settings, to: settingsURL)
+        saveSettings(settings)
         if let selection {
             writeJSON(selection, to: selectionURL)
         } else {
             try? FileManager.default.removeItem(at: selectionURL)
         }
+    }
+
+    func saveSettings(_ settings: AppSettings) {
+        writeJSON(settings, to: settingsURL)
     }
 
     func exportArchive(projects: [WidgetProject], settings: AppSettings, providers: [AIProvider]) -> URL? {

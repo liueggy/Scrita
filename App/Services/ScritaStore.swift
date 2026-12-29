@@ -359,6 +359,12 @@ final class ScritaStore {
         }
     }
 
+    /// Local display and conversation preferences don't change the WidgetKit
+    /// catalog. Network permissions and project changes still use persist().
+    func persistLocalSettings() {
+        repository.saveSettings(settings)
+    }
+
     func persist() {
         repository.save(projects: projects, providers: providers, settings: settings, selection: activeSelection)
         WidgetBridgeService.shared.syncCatalog(projects: projects, allowLiveNetwork: settings.allowLiveNetwork)
