@@ -15,6 +15,7 @@ struct StudioChatPane: View {
     @State private var followLatest = true
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
+    @State private var voice = VoiceComposer()
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -546,19 +547,7 @@ struct StudioChatPane: View {
                     .padding(.horizontal, 6)
                 }
 
-                // Deck 1: Spacious full-width prompt input
-                TextField(
-                    vm.editingMessageId != nil ? "修改指令后重新发送…" : "描述想要的组件、交互或视觉细节…",
-                    text: $vm.promptText,
-                    axis: .vertical
-                )
-                .font(.subheadline)
-                .lineLimit(1...5)
-                .focused(isPromptFocused)
-                .accessibilityIdentifier("assistant.composer")
-                .padding(.horizontal, 6)
-                .padding(.top, 2)
-                .frame(minHeight: 28, alignment: .leading)
+                VoiceInputRow(voice: voice, vm: vm, focus: isPromptFocused, accent: accent)
 
                 // Deck 2: Calm Accessory Row (+ / Model / Send)
                 HStack(spacing: 8) {
@@ -662,6 +651,7 @@ struct StudioChatPane: View {
                         .accessibilityLabel("发送")
                     }
                 }
+                .disabled(voice.busy)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

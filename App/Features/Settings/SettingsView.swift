@@ -56,7 +56,7 @@ struct SettingsView: View {
             case .providers: return "API Key 密钥 模型 选择 地址 测试"
             case .generation: return "温度 思考 推理 流式 省 Token 系统提示词"
             case .knowledge: return "Skills 技能 RAG 知识库 文档 规范 提示词"
-            case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私"
+            case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私 离线语音输入 长按 麦克风 录音 听写 TinyASR 简体 繁体"
             case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
             case .homeWidget: return "桌面 锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
             case .editor: return "字号 换行 代码 对比度 默认尺寸 锁屏 网络 联网 超时 快照 触感 自动离线预览"
@@ -231,6 +231,7 @@ struct FeatureDefaultsView: View {
             } header: { Text("新会话默认值") } footer: {
                 Text("新打开的工作室使用这些设置，当前会话可独立调整。摘要不包含凭据或原始日志。函数调用查阅资料可能增加一次模型请求。实时网络每次都从关闭开始。")
             }
+            VoiceInputSettings()
             Section {
                 NavigationLink("系统接口授权与示例") { SystemAccessView() }
                 NavigationLink("网络、自动预览与快照") { EditorPreviewSettingsView() }

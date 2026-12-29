@@ -15,3 +15,6 @@ screenshots/
 .DS_Store
 xcuserdata/
 *.xcuserdatad/
+
+# Generated locally from pinned TinyASR source
+/Vendor/TinyASR.xcframework/

@@ -1,0 +1,5 @@
+module CTinyASR {
+    header "ScritaASR.h"
+    link "z"
+    export *
+}
