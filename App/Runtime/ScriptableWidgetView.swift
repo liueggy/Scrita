@@ -113,18 +113,18 @@ struct ScriptableStageView: View {
                 VStack {
                     HStack {
                         HStack(spacing: 6) {
-                            ScritaStatusPulseDot(color: Color(hex: "#D71921"), pulsing: true, size: 6)
+                            ScritaStatusPulseDot(color: Color(.systemBlue), pulsing: true, size: 6)
                             Text("渲染中")
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color(hex: "#181817") : .white)
+                                .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color(.label) : .white)
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(
-                            (Self.isLightBackdrop(wallpaper) ? Color.white : Color(hex: "#1E1E1C")).opacity(0.92),
+                            (Self.isLightBackdrop(wallpaper) ? Color.white : Color(.secondarySystemGroupedBackground)).opacity(0.92),
                             in: Capsule()
                         )
-                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                        .overlay(Capsule().strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5))
                         Spacer()
                     }
                     Spacer()
@@ -142,7 +142,7 @@ struct ScriptableStageView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3.5)
-                            .background(Color(hex: "#D71921"), in: Capsule())
+                            .background(Color(.systemBlue), in: Capsule())
                         Spacer()
                     }
                     Spacer()
@@ -153,12 +153,12 @@ struct ScriptableStageView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: stageHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
-                    Self.isLightBackdrop(wallpaper) ? Color.black.opacity(0.09) : Color.white.opacity(0.12),
-                    lineWidth: 0.75
+                    isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.06),
+                    lineWidth: 0.5
                 )
         )
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: wallpaper)

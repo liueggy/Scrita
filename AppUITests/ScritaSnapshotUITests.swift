@@ -129,17 +129,23 @@ final class ScritaSnapshotUITests: XCTestCase {
         option.tap()
         let node = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "NODE / SGP")).firstMatch
         XCTAssertTrue(node.waitForExistence(timeout: 10))
-        let grid = app.buttons["studio.grid"].firstMatch
-        if grid.waitForExistence(timeout: 5) {
-            grid.tap()
+        let more = app.buttons["studio.more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        more.tap()
+        let gridItem = app.buttons["显示标尺网格"].firstMatch
+        if gridItem.waitForExistence(timeout: 5) {
+            gridItem.tap()
             saveScreenshot(name: "02b_BlueprintGrid")
-            grid.tap()
+            more.tap()
+            app.buttons["隐藏标尺网格"].firstMatch.tap()
         }
-        app.buttons["studio.focus"].tap()
+        more.tap()
+        app.buttons["放大预览"].firstMatch.tap()
         XCTAssertTrue(app.buttons["返回编辑"].waitForExistence(timeout: 5))
         saveScreenshot(name: "10_ExpandedPreview")
-        app.buttons["studio.focus"].tap()
-        app.buttons["studio.runSettings"].tap()
+        app.buttons["返回编辑"].firstMatch.tap()
+        more.tap()
+        app.buttons["运行与网络设置"].firstMatch.tap()
         XCTAssertTrue(app.switches["studio.network"].waitForExistence(timeout: 5))
         saveScreenshot(name: "11_RunSettings")
     }
@@ -180,9 +186,10 @@ final class ScritaSnapshotUITests: XCTestCase {
         let card = app.buttons["服务器监控"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15))
         card.tap()
-        let tools = app.buttons["assistant.tools"]
-        XCTAssertTrue(tools.waitForExistence(timeout: 10))
-        tools.tap()
+        let menu = app.buttons["assistant.menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["AI 工具与知识库"].firstMatch.tap()
         let share = app.switches["assistant.shareSummary"]
         let functions = app.switches["assistant.functionCalling"]
         XCTAssertTrue(functions.waitForExistence(timeout: 6))
@@ -197,9 +204,8 @@ final class ScritaSnapshotUITests: XCTestCase {
         saveScreenshot(name: "13_ToolPermissions")
         app.buttons["完成"].firstMatch.tap()
 
-        let guide = app.buttons["assistant.lockLayout"]
-        XCTAssertTrue(guide.waitForExistence(timeout: 6))
-        guide.tap()
+        menu.tap()
+        app.buttons["锁屏布局向导"].firstMatch.tap()
         let choose = app.buttons["assistant.choice.圆形 · 一个关键值"]
         XCTAssertTrue(choose.waitForExistence(timeout: 6))
         choose.tap()
@@ -228,7 +234,6 @@ final class ScritaSnapshotUITests: XCTestCase {
             saveScreenshot(name: family)
         }
         app.buttons["studio.family.medium"].tap()
-        guide.tap()
     }
 
     @MainActor
@@ -238,9 +243,10 @@ final class ScritaSnapshotUITests: XCTestCase {
         let card = app.buttons["服务器监控"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15))
         card.tap()
-        let directions = app.buttons["assistant.direction"]
-        XCTAssertTrue(directions.waitForExistence(timeout: 10))
-        directions.tap()
+        let menu = app.buttons["assistant.menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["方向选择卡片"].firstMatch.tap()
         let first = app.buttons["assistant.choice.优化锁屏信息层级"]
         XCTAssertTrue(first.waitForExistence(timeout: 6))
         first.tap()
@@ -256,7 +262,8 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["发送"].isEnabled)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
         // Opening global settings from the editor must preserve unsent text.
-        app.buttons["studio.settings"].tap()
+        app.buttons["studio.more"].firstMatch.tap()
+        app.buttons["全局设置"].firstMatch.tap()
         let done = app.buttons["settings.done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 8))
         done.tap()

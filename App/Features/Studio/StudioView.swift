@@ -18,38 +18,24 @@ struct StudioView: View {
 
     private var workspaceSegments: [ScritaSegmentItem<StudioViewModel.WorkspaceTab>] {
         let issueCount = vm.diagnosticIssueCount
-        let reqCount = vm.runtimeOutput?.requests.count ?? 0
-        let inspectorBadge: String? = {
-            if issueCount > 0 { return "\(issueCount)" }
-            if reqCount > 0 { return "\(reqCount)" }
-            return nil
-        }()
-        let inspectorTint: Color? = {
-            if issueCount > 0 {
-                return vm.hasDiagnosticError ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)
-            }
-            return nil
-        }()
+        let inspectorBadge: String? = issueCount > 0 ? "\(issueCount)" : nil
+        let inspectorTint: Color? = issueCount > 0
+            ? (vm.hasDiagnosticError ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark))
+            : nil
         return [
             ScritaSegmentItem(
                 id: .chat,
                 title: "对话",
-                symbol: "sparkles",
-                badge: vm.isGenerating ? "AI" : nil,
-                badgeTint: accent,
                 accessibilityID: "studio.tab.chat"
             ),
             ScritaSegmentItem(
                 id: .code,
                 title: "代码",
-                symbol: "curlybraces",
-                badge: "\(vm.codeLineCount)",
                 accessibilityID: "studio.tab.code"
             ),
             ScritaSegmentItem(
                 id: .inspector,
                 title: "检查",
-                symbol: "waveform.path.ecg",
                 badge: inspectorBadge,
                 badgeTint: inspectorTint,
                 accessibilityID: "studio.tab.inspector"
@@ -80,49 +66,103 @@ struct StudioView: View {
                 Button {
                     vm.showHistorySheet = true
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(vm.project?.name ?? "Scrita")
-                            .font(.headline)
-                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                            .lineLimit(1)
-                        Text("v\(vm.project?.currentVersion ?? 1)")
-                            .font(.caption2.monospaced().weight(.bold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(accent.opacity(0.12), in: Capsule())
-                    }
+                    Text(vm.project?.name ?? "Scrita")
+                        .font(.headline)
+                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                        .lineLimit(1)
                 }
                 .buttonStyle(.plain)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("设置")
-                .accessibilityIdentifier("studio.settings")
+                Menu {
+                    Section("预览") {
+                        Button(vm.showBlueprintGrid ? "隐藏标尺网格" : "显示标尺网格", systemImage: "ruler") {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                                vm.showBlueprintGrid.toggle()
+                            }
+                        }
+                        .accessibilityIdentifier("studio.grid")
 
-                Button {
-                    vm.showHistorySheet = true
+                        Button(vm.focusPreview ? "退出专注预览" : "放大预览", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1)) {
+                                vm.focusPreview.toggle()
+                            }
+                        }
+                        .accessibilityIdentifier("studio.focus")
+
+                        Button("对比全部尺寸", systemImage: "square.grid.2x2") {
+                            vm.showMatrixSheet = true
+                        }
+                        .accessibilityIdentifier("studio.matrix")
+
+                        Button(vm.showParameterBar ? "隐藏参数栏" : "组件参数", systemImage: "slider.horizontal.3") {
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
+                                vm.showParameterBar.toggle()
+                            }
+                        }
+
+                        Button("刷新组件", systemImage: "arrow.clockwise") {
+                            Task { await vm.runPreview(mode: .widget) }
+                        }
+                        .disabled(vm.isRunning)
+
+                        Menu("预览背景", systemImage: "circle.lefthalf.filled") {
+                            Button {
+                                vm.wallpaperManuallyChosen = false
+                                vm.wallpaper = isDark ? .obsidian : .minimal
+                            } label: {
+                                Label("跟随系统深浅色", systemImage: vm.wallpaperManuallyChosen ? "circle" : "checkmark.circle.fill")
+                            }
+                            Divider()
+                            ForEach(WidgetWallpaper.allCases) { wp in
+                                Button {
+                                    vm.wallpaperManuallyChosen = true
+                                    vm.wallpaper = wp
+                                } label: {
+                                    Label(wp.label, systemImage: (vm.wallpaperManuallyChosen && vm.wallpaper == wp) ? "checkmark.circle.fill" : "circle")
+                                }
+                            }
+                        }
+
+                        Picker("材质外观", selection: $vm.finish) {
+                            ForEach(WidgetFinish.allCases) { item in
+                                Text(item.label).tag(item)
+                            }
+                        }
+                    }
+
+                    Section("工具与记录") {
+                        Button("运行与网络设置", systemImage: "network") {
+                            vm.showRunSettings = true
+                        }
+                        .accessibilityIdentifier("studio.runSettings")
+
+                        Button("AI 工具与知识库", systemImage: "wrench.and.screwdriver") {
+                            vm.showAITools = true
+                        }
+                        .accessibilityIdentifier("assistant.tools")
+
+                        Button("版本历史", systemImage: "clock.arrow.circlepath") {
+                            vm.showHistorySheet = true
+                        }
+
+                        Button("全局设置", systemImage: "gearshape") {
+                            showSettings = true
+                        }
+                        .accessibilityIdentifier("studio.settings")
+                    }
                 } label: {
-                    Image(systemName: "clock.arrow.circlepath")
+                    Image(systemName: "ellipsis.circle")
                 }
-                .accessibilityLabel("版本历史")
+                .accessibilityLabel("更多选项")
+                .accessibilityIdentifier("studio.more")
 
                 Button {
                     vm.showExportSheet = true
                 } label: {
-                    HStack(spacing: 4) {
-                        Text("导出")
-                            .font(.subheadline.weight(.semibold))
-                        Image(systemName: "arrow.up.right")
-                            .font(.caption2.weight(.bold))
-                    }
-                    .padding(.horizontal, 4)
+                    Image(systemName: "square.and.arrow.up")
                 }
-                .scritaPrimaryButton(tint: accent)
+                .accessibilityLabel("导出")
             }
         }
         .onAppear {
@@ -372,6 +412,7 @@ private struct StudioDeviceShowcaseView: View {
                             Button {
                                 ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                    vm.wallpaperManuallyChosen = true
                                     vm.wallpaper = wp
                                 }
                             } label: {

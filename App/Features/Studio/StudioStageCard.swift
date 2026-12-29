@@ -113,7 +113,6 @@ struct StudioStageCard: View {
 
     private var expandedStage: some View {
         VStack(spacing: 8) {
-            topInstrumentBar
             stageCanvas
             bottomControlDock
             if vm.showParameterBar, vm.project != nil {
@@ -121,157 +120,6 @@ struct StudioStageCard: View {
                     .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
             }
         }
-    }
-
-    private var topInstrumentBar: some View {
-        let isLiveNet = vm.preview.networkEnabled && store.settings.allowLiveNetwork
-        let netText = isLiveNet ? (vm.preview.mode == .automatic ? "可联网" : "联网") : "离线"
-
-        return HStack(spacing: 8) {
-            Button {
-                vm.showRunSettings = true
-            } label: {
-                HStack(spacing: 5) {
-                    ScritaStatusPulseDot(
-                        color: isLiveNet ? ScritaTheme.signalGreen(isDark: isDark) : ScritaTheme.inkTertiary(isDark: isDark),
-                        pulsing: isLiveNet && vm.isRunning,
-                        size: 6
-                    )
-                    Text(netText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                    if let ms = vm.runtimeOutput?.result.durationMs {
-                        Text("· \(ms)ms")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                            .contentTransition(.numericText())
-                    }
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
-                .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityLabel("运行设置")
-            .accessibilityIdentifier("studio.runSettings")
-            .disabled(vm.isRunning)
-
-            Spacer(minLength: 4)
-
-            // Minimal native tool capsule (Grid / Showcase / More)
-            HStack(spacing: 2) {
-                Button {
-                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                        vm.showBlueprintGrid.toggle()
-                    }
-                } label: {
-                    Image(systemName: "ruler")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(vm.showBlueprintGrid ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                        .frame(width: 28, height: 28)
-                        .background(vm.showBlueprintGrid ? accent.opacity(0.14) : Color.clear, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("标尺网格")
-                .accessibilityIdentifier("studio.grid")
-
-                Button {
-                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1)) {
-                        vm.focusPreview.toggle()
-                    }
-                } label: {
-                    Image(systemName: vm.focusPreview ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(vm.focusPreview ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(vm.focusPreview ? "返回编辑" : "放大预览")
-                .accessibilityIdentifier("studio.focus")
-
-                Menu {
-                    Button("对比全部尺寸", systemImage: "square.grid.2x2") {
-                        vm.showMatrixSheet = true
-                    }
-                    .accessibilityIdentifier("studio.matrix")
-
-                    Button(vm.showParameterBar ? "隐藏参数栏" : "组件参数", systemImage: "slider.horizontal.3") {
-                        withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
-                            vm.showParameterBar.toggle()
-                        }
-                    }
-
-                    Button("分享预览海报", systemImage: "square.and.arrow.up") {
-                        vm.exportPosterPNG()
-                    }
-                    .disabled(vm.runtimeOutput?.result.widget == nil)
-
-                    Button("同步到桌面组件", systemImage: "apps.iphone") {
-                        WidgetBridgeService.shared.syncCatalog(
-                            projects: store.projects,
-                            allowLiveNetwork: store.settings.allowLiveNetwork
-                        )
-                        vm.flashStageToast("已同步并刷新桌面组件")
-                    }
-
-                    Divider()
-
-                    Menu("组件主题 · 0 Token", systemImage: "paintpalette") {
-                        ForEach(ThemePreset.all) { preset in
-                            Button(preset.name) { vm.applyThemePreset(preset) }
-                        }
-                    }
-
-                    Picker("材质外观", selection: $vm.finish) {
-                        ForEach(WidgetFinish.allCases) { item in
-                            Text(item.label).tag(item)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("更多预览选项")
-            }
-            .padding(.horizontal, 3)
-            .frame(height: 32)
-            .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
-            .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
-
-            Button {
-                ScritaHaptics.light(enabled: store.settings.enableHaptics)
-                if vm.isRunning {
-                    vm.preview.stop()
-                } else {
-                    Task { await vm.runPreview(mode: .app) }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: vm.isRunning ? "stop.fill" : "play.fill")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(vm.isRunning ? "停止" : "应用运行")
-                        .font(.caption.weight(.semibold))
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .foregroundStyle(.white)
-                .background(accent, in: Capsule())
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityLabel(vm.isRunning ? "停止" : "应用运行")
-            .accessibilityIdentifier("studio.run")
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
     }
 
     private var stageCanvas: some View {
@@ -309,7 +157,7 @@ struct StudioStageCard: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background(ScritaTheme.cardBackground(isDark: isDark).opacity(0.94), in: Capsule())
-                    .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
+                    .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.5))
                 }
                 .buttonStyle(.scritaPressable)
                 .padding(8)
@@ -329,7 +177,7 @@ struct StudioStageCard: View {
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
                 .background(ScritaTheme.cardBackground(isDark: isDark).opacity(0.95), in: Capsule())
-                .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
+                .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                 .padding(.bottom, 8)
                 .allowsHitTesting(false)
@@ -340,8 +188,8 @@ struct StudioStageCard: View {
 
     private var bottomControlDock: some View {
         ScritaGlassContainer(spacing: 6) {
-            HStack(spacing: 6) {
-                // Animated matchedGeometryEffect family switcher
+            HStack(spacing: 8) {
+                // Clean native size switcher
                 HStack(spacing: 2) {
                     ForEach([WidgetFamily.small, .medium, .large]) { choice in
                         let active = vm.family == choice
@@ -407,52 +255,29 @@ struct StudioStageCard: View {
 
                 Spacer(minLength: 4)
 
-                // Visual swatch backdrop switcher (tap cycles, long-press picks directly)
-                Button {
-                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        vm.wallpaper = vm.wallpaper.next
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(ScriptableStageView.swatchColor(for: vm.wallpaper))
-                            .frame(width: 11, height: 11)
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.6))
-                        Text(vm.wallpaper.label)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                    }
-                    .padding(.horizontal, 9)
-                    .frame(height: 32, alignment: .center)
-                    .scritaControlCapsule(interactive: true)
-                }
-                .buttonStyle(.scritaPressable)
-                .contextMenu {
-                    ForEach(WidgetWallpaper.allCases) { wp in
-                        Button {
-                            vm.wallpaper = wp
-                        } label: {
-                            Label(wp.label, systemImage: vm.wallpaper == wp ? "checkmark.circle.fill" : "circle")
-                        }
-                    }
-                }
-
+                // Single primary Run button
                 Button {
                     ScritaHaptics.light(enabled: store.settings.enableHaptics)
-                    Task { await vm.runPreview(mode: .widget) }
+                    if vm.isRunning {
+                        vm.preview.stop()
+                    } else {
+                        Task { await vm.runPreview(mode: .app) }
+                    }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                        .rotationEffect(.degrees(vm.isRunning && !reduceMotion ? 180 : 0))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: vm.isRunning)
-                        .frame(width: 32, height: 32)
-                        .scritaControlCapsule(interactive: true)
+                    HStack(spacing: 4) {
+                        Image(systemName: vm.isRunning ? "stop.fill" : "play.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(vm.isRunning ? "停止" : "运行")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .foregroundStyle(.white)
+                    .background(accent, in: Capsule())
                 }
                 .buttonStyle(.scritaPressable)
-                .accessibilityLabel("刷新组件")
-                .disabled(vm.isRunning)
+                .accessibilityLabel(vm.isRunning ? "停止" : "应用运行")
+                .accessibilityIdentifier("studio.run")
 
                 Button {
                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
@@ -463,7 +288,7 @@ struct StudioStageCard: View {
                 } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
                         .frame(width: 32, height: 32)
                         .scritaControlCapsule(interactive: true)
                 }

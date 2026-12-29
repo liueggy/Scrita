@@ -14,39 +14,19 @@ struct StudioChatPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followLatest = true
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
 
     private var isDark: Bool { colorScheme == .dark }
-
-    private let starters: [(icon: String, title: String, subtitle: String, prompt: String)] = [
-        ("circle.grid.3x3.fill", "点阵仪表", "延迟点阵与节点切换", "改造成 Nothing 点阵风系统监控，展示延迟与 CPU/内存点阵条，支持点击切换节点。"),
-        ("checkmark.circle", "每日打卡", "原生 +1 状态持久化", "改造成支持 iOS 17 原生按钮 +1 打卡的每日习惯卡片，并持久化状态。"),
-        ("calendar", "今日日程", "日历与待办双源聚合", "读取 CalendarEvent.today() 与 Reminder.allIncomplete() 展示接下来的日程和待办。"),
-        ("timer", "极简倒数", "等宽大数字与进度条", "做一个暖纸风极简倒数日，大号等宽数字显示剩余天数与点阵进度条。")
-    ]
-
-    private let lazyHints: [(title: String, hint: String)] = [
-        ("Nothing 点阵风", "使用纯黑/暖白纯色背景、点阵大数字与单个红色强调色，无渐变。"),
-        ("Lovable 暖纸风", "使用暖米白纸感底色 #F7F4ED、深炭文字 #1C1C1C 与柔和细边框，无渐变。"),
-        ("iOS 17 原生按钮", "使用 addButton / addToggle / setAction 并同时兼容 queryParameters。"),
-        ("锁屏适配", "适配 accessoryCircular / accessoryRectangular / accessoryInline。"),
-        ("离线缓存接口", "使用 Request 拉取 JSON，try/catch 后回退 FileManager 本地缓存。")
-    ]
 
     var body: some View {
         VStack(spacing: 0) {
             chatScrollView
-            if !isPromptFocused.wrappedValue && !vm.isGenerating {
-                quickActionChips
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .padding(.bottom, 2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             composerBar
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
-                .padding(.top, 4)
+                .padding(.top, 6)
         }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
         .onChange(of: selectedPhotoItem) { _, newItem in
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self) {
@@ -63,8 +43,8 @@ struct StudioChatPane: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if messages.isEmpty {
-                        emptyStudioBlueprints
+                    if messages.isEmpty && vm.localCard == nil {
+                        emptyState
                     } else {
                         ForEach(messages) { msg in
                             messageRow(msg, isLastMessage: msg.id == messages.last?.id)
@@ -142,45 +122,19 @@ struct StudioChatPane: View {
         }
     }
 
-    // MARK: - Editorial Empty State & Zero-Token Theme Switcher
+    // MARK: - Calm Empty State
 
-    private var emptyStudioBlueprints: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("快速开始")
-                .font(.caption.weight(.semibold))
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
+            Text("输入指令开始制作或修改组件")
+                .font(.subheadline)
                 .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                .padding(.horizontal, 2)
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(starters, id: \.title) { item in
-                    Button {
-                        vm.startPromptTask(item.prompt)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Image(systemName: item.icon)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                    .lineLimit(1)
-                                Text(item.subtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                                    .lineLimit(1)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .scritaCardSurface(cornerRadius: 14, elevated: false)
-                    }
-                    .buttonStyle(.scritaPressable)
-                    .disabled(vm.isGenerating)
-                }
-            }
         }
-        .padding(.top, 6)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 64)
     }
 
     // MARK: - Message Bubbles
@@ -529,49 +483,9 @@ struct StudioChatPane: View {
         .scritaCardSurface(cornerRadius: 18)
     }
 
-    // MARK: - Quick Decision Chips
-
-    private var quickActionChips: some View {
-        HStack(spacing: 8) {
-            Button { vm.toggleCard(.direction) } label: {
-                choiceChip("选方向", symbol: "list.bullet.circle", active: vm.localCard == .direction)
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityIdentifier("assistant.direction")
-
-            Button { vm.toggleCard(.lockLayout) } label: {
-                choiceChip("锁屏布局", symbol: "lock", active: vm.localCard == .lockLayout)
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityIdentifier("assistant.lockLayout")
-
-            Button { vm.showAITools = true } label: {
-                choiceChip("AI 工具", symbol: "wrench.and.screwdriver")
-            }
-            .buttonStyle(.scritaPressable)
-            .accessibilityIdentifier("assistant.tools")
-        }
-        .disabled(vm.isGenerating)
-    }
-
-    private func choiceChip(_ title: String, symbol: String, active: Bool = false) -> some View {
-        ViewThatFits(in: .horizontal) {
-            Label(title, systemImage: symbol).fixedSize()
-            Text(title).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: 32)
-        .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
-        .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
-        .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: active ? 0 : 0.75))
-        .contentShape(Capsule())
-    }
-
-    // MARK: - Two-Deck Commercial Composer Surface
+    // MARK: - Calm Native Composer Surface
 
     private var composerBar: some View {
-        let hasAttachment = vm.attachedImageData != nil
         let isEmptyPrompt = vm.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let focused = isPromptFocused.wrappedValue
         let activeModel = store.activeProviderAndModel
@@ -646,47 +560,13 @@ struct StudioChatPane: View {
                 .padding(.top, 2)
                 .frame(minHeight: 28, alignment: .leading)
 
-                // Deck 2: Precision Accessory & Action Toolbar
-                HStack(spacing: 6) {
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Image(systemName: hasAttachment ? "photo.fill" : "photo")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(hasAttachment ? accent : ScritaTheme.inkSecondary(isDark: isDark))
-                            .frame(width: 30, height: 30)
-                            .background(
-                                hasAttachment ? accent.opacity(0.14) : ScritaTheme.elevatedCanvas(isDark: isDark),
-                                in: Circle()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("附加参考图")
-
-                    Button {
-                        vm.showModelPicker = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(activeModel != nil ? ScritaTheme.signalGreen(isDark: isDark) : ScritaTheme.inkTertiary(isDark: isDark))
-                                .frame(width: 5.5, height: 5.5)
-                            Text(activeModel?.model.label ?? "选择模型")
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 8, weight: .bold))
-                                .opacity(0.65)
-                        }
-                        .padding(.horizontal, 9)
-                        .frame(height: 28)
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                        .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
-                    }
-                    .buttonStyle(.scritaPressable)
-                    .accessibilityLabel("选择模型")
-                    .frame(maxWidth: 150, alignment: .leading)
-                    .disabled(vm.isGenerating)
-
+                // Deck 2: Calm Accessory Row (+ / Model / Send)
+                HStack(spacing: 8) {
                     Menu {
+                        Button("附加参考图", systemImage: "photo") {
+                            showPhotoPicker = true
+                        }
+
                         Picker("思考程度", selection: Binding(
                             get: { store.settings.reasoningEffort },
                             set: { store.settings.reasoningEffort = $0; store.persist() }
@@ -695,36 +575,57 @@ struct StudioChatPane: View {
                                 Text(effort.menuTitle).tag(effort)
                             }
                         }
-                        Divider()
+
                         Toggle(isOn: Binding(
                             get: { store.settings.tokenSaverMode },
                             set: { store.settings.tokenSaverMode = $0; store.persist() }
                         )) {
                             Label("省 Token 模式", systemImage: "leaf")
                         }
-                    } label: {
-                        let activeEffort = store.settings.reasoningEffort
-                        let isCustom = activeEffort != .auto
-                        HStack(spacing: 3) {
-                            Image(systemName: "brain")
-                                .font(.system(size: 11, weight: .medium))
-                            if let badge = activeEffort.shortBadge {
-                                Text(badge)
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            if !isEmptyPrompt && store.settings.tokenSaverMode {
-                                Text("· ~\(vm.estimatedPromptTokens)t")
-                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                            }
+
+                        Divider()
+
+                        Button("AI 工具与知识库", systemImage: "wrench.and.screwdriver") {
+                            vm.showAITools = true
                         }
-                        .padding(.horizontal, 8)
-                        .frame(height: 28)
-                        .foregroundStyle(isCustom ? accent : ScritaTheme.inkSecondary(isDark: isDark))
-                        .background(isCustom ? accent.opacity(0.14) : ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
+                        Button("锁屏布局向导", systemImage: "lock") {
+                            vm.toggleCard(.lockLayout)
+                        }
+                        Button("方向选择卡片", systemImage: "list.bullet.circle") {
+                            vm.toggleCard(.direction)
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .frame(width: 30, height: 30)
+                            .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("思考程度")
+                    .accessibilityLabel("更多对话选项")
+                    .accessibilityIdentifier("assistant.menu")
+
+                    Button {
+                        vm.showModelPicker = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(activeModel?.model.label ?? "选择模型")
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8, weight: .bold))
+                                .opacity(0.6)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                        .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
+                    }
+                    .buttonStyle(.scritaPressable)
+                    .accessibilityLabel("选择模型")
+                    .frame(maxWidth: 180, alignment: .leading)
+                    .disabled(vm.isGenerating)
 
                     Spacer(minLength: 4)
 

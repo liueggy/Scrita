@@ -96,6 +96,7 @@ final class StudioViewModel {
     var workspaceTab: WorkspaceTab = .chat
     var family: WidgetFamily = .medium
     var wallpaper: WidgetWallpaper = .minimal
+    var wallpaperManuallyChosen = false
     var finish: WidgetFinish = .standard
     var showParameterBar = false
     var showBlueprintGrid = false
@@ -216,6 +217,9 @@ final class StudioViewModel {
         guard let found = store.projects.first(where: { $0.id == projectId }) else { return }
         self.project = found
         self.family = found.preferredFamily
+        if !wallpaperManuallyChosen {
+            self.wallpaper = isDark ? .obsidian : .minimal
+        }
         self.diagnostics = ScriptableLinter.analyze(code: found.code)
 
         Task {
@@ -228,6 +232,9 @@ final class StudioViewModel {
 
     func updateColorScheme(isDark: Bool) {
         self.isDark = isDark
+        if !wallpaperManuallyChosen {
+            self.wallpaper = isDark ? .obsidian : .minimal
+        }
         if !isRunning { Task { await runPreview() } }
     }
 
