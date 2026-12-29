@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="App/Resources/Assets.xcassets/IconPreviewPearl.imageset/Pearl.png" width="96" height="96" alt="Scrita App Icon" />
+<img src="Docs/icons/Pearl.png" width="96" height="96" alt="Scrita App Icon" />
 
 # Scrita
 
@@ -74,10 +74,10 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><img src="App/Resources/Assets.xcassets/IconPreviewPearl.imageset/Pearl.png" width="56" height="56" alt="Pearl" /><br /><sub><b>珍珠</b> · 默认</sub></td>
-    <td align="center" width="120"><img src="App/Resources/Assets.xcassets/IconPreviewDawn.imageset/Dawn.png" width="56" height="56" alt="Dawn" /><br /><sub><b>晨曦</b></sub></td>
-    <td align="center" width="120"><img src="App/Resources/Assets.xcassets/IconPreviewDusk.imageset/Dusk.png" width="56" height="56" alt="Dusk" /><br /><sub><b>暮色</b></sub></td>
-    <td align="center" width="120"><img src="App/Resources/Assets.xcassets/IconPreviewTide.imageset/Tide.png" width="56" height="56" alt="Tide" /><br /><sub><b>潮汐</b></sub></td>
+    <td align="center" width="120"><img src="Docs/icons/Pearl.png" width="56" height="56" alt="Pearl" /><br /><sub><b>珍珠</b> · 默认</sub></td>
+    <td align="center" width="120"><img src="Docs/icons/Dawn.png" width="56" height="56" alt="Dawn" /><br /><sub><b>晨曦</b></sub></td>
+    <td align="center" width="120"><img src="Docs/icons/Dusk.png" width="56" height="56" alt="Dusk" /><br /><sub><b>暮色</b></sub></td>
+    <td align="center" width="120"><img src="Docs/icons/Tide.png" width="56" height="56" alt="Tide" /><br /><sub><b>潮汐</b></sub></td>
   </tr>
 </table>
 </div>
