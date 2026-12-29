@@ -60,7 +60,7 @@ struct SettingsView: View {
             case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
             case .homeWidget: return "桌面 锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
             case .editor: return "字号 换行 代码 对比度 默认尺寸 锁屏 网络 联网 超时 快照 触感 自动离线预览"
-            case .appearance: return "配色 颜色 浅色 深色 跟随系统"
+            case .appearance: return "配色 颜色 浅色 深色 跟随系统 图标 AppIcon 珍珠 晨曦 暮色 潮汐"
             case .export: return "跳转 文件名 复制 分享 脚本"
             case .diagnostics: return "错误 报错 请求 诊断 调试"
             case .storage: return "空间 数据 导入 清除 恢复 迁移 JSON"
@@ -247,9 +247,60 @@ struct AppearanceSettingsView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
+
+    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
+    @State private var iconErrorMessage: String?
+
+    private struct AppIconOption: Identifiable {
+        let id: String
+        let alternateName: String?
+        let title: String
+        let previewAsset: String
+
+        static let all: [AppIconOption] = [
+            AppIconOption(id: "pearl", alternateName: nil, title: "珍珠", previewAsset: "IconPreviewPearl"),
+            AppIconOption(id: "dawn", alternateName: "AppIconDawn", title: "晨曦", previewAsset: "IconPreviewDawn"),
+            AppIconOption(id: "dusk", alternateName: "AppIconDusk", title: "暮色", previewAsset: "IconPreviewDusk"),
+            AppIconOption(id: "tide", alternateName: "AppIconTide", title: "潮汐", previewAsset: "IconPreviewTide"),
+        ]
+    }
 
     var body: some View {
         Form {
+            Section("应用图标") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                    ForEach(AppIconOption.all) { option in
+                        let active = currentIconName == option.alternateName
+                        Button {
+                            selectAppIcon(option)
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(option.previewAsset)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 58, height: 58)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 2.5 : 0.6)
+                                    )
+                                Text(option.title)
+                                    .font(.caption.weight(active ? .semibold : .regular))
+                                    .foregroundStyle(active ? accent : Color(.secondaryLabel))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.title + "图标")
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                        .accessibilityIdentifier("appearance.icon." + option.id)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
             Section("主题色") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -310,6 +361,29 @@ struct AppearanceSettingsView: View {
         .background(ScritaTheme.canvasBackground(isDark: isDark))
         .navigationTitle("外观与主题")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("无法切换图标", isPresented: Binding(get: { iconErrorMessage != nil }, set: { if !$0 { iconErrorMessage = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(iconErrorMessage ?? "")
+        }
+    }
+
+    private func selectAppIcon(_ option: AppIconOption) {
+        guard UIApplication.shared.supportsAlternateIcons else {
+            iconErrorMessage = "当前设备不支持切换应用图标。"
+            return
+        }
+        guard currentIconName != option.alternateName else { return }
+        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+        UIApplication.shared.setAlternateIconName(option.alternateName) { error in
+            DispatchQueue.main.async {
+                if let error {
+                    iconErrorMessage = error.localizedDescription
+                } else {
+                    currentIconName = option.alternateName
+                }
+            }
+        }
     }
 
     private var customColorBinding: Binding<Color> {
