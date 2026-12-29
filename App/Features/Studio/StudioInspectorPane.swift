@@ -55,7 +55,7 @@ struct StudioInspectorPane: View {
             HStack(spacing: 6) {
                 ScritaMetricTile(
                     label: "RENDER",
-                    value: vm.runtimeOutput?.result.durationMs.map { "\($0) ms" } ?? "--",
+                    value: (vm.runtimeOutput?.result.durationMs).map { "\($0) ms" } ?? "--",
                     statusColor: vm.runtimeOutput?.result.errorMessage == nil
                         ? ScritaTheme.signalGreen(isDark: isDark)
                         : ScritaTheme.signalRed(isDark: isDark)
