@@ -32,7 +32,7 @@ struct ScritaSearchBar: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 42)
+                            .frame(width: 32, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清空搜索")
@@ -41,7 +41,7 @@ struct ScritaSearchBar: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
-            .frame(minHeight: 42)
+            .frame(minHeight: 44)
             .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
             .overlay(
                 Capsule()
@@ -49,8 +49,15 @@ struct ScritaSearchBar: View {
                         focused ? AnyShapeStyle(.tint) : AnyShapeStyle(ScritaTheme.border(isDark: isDark)),
                         lineWidth: focused ? 1.35 : 0.75
                     )
+                    .allowsHitTesting(false)
             )
             .shadow(color: .black.opacity(isDark ? 0.2 : 0.025), radius: 5, y: 1)
+            // The text baseline occupies only half the capsule. Make the icon
+            // and padding focus the same field without taking over cursor taps.
+            .contentShape(Capsule())
+            .simultaneousGesture(TapGesture().onEnded {
+                if !focused { focused = true }
+            })
 
             if focused {
                 Button("取消") {
@@ -59,7 +66,7 @@ struct ScritaSearchBar: View {
                 }
                 .font(.subheadline.weight(.medium))
                 .fixedSize()
-                .frame(minHeight: 42)
+                .frame(minHeight: 44)
                 .accessibilityIdentifier(id + ".cancel")
                 .transition(reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity))
             }

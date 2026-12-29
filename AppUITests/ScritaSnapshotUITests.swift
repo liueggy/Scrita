@@ -101,10 +101,14 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
         XCTAssertTrue(search.isHittable)
         search.tap()
+        // This control is present only when the native field actually has focus.
+        let cancel = app.buttons["library.search.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 12))
         search.typeText("no-such-widget-475")
         XCTAssertTrue(app.staticTexts["未找到组件"].waitForExistence(timeout: 6))
         XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
-        app.buttons["library.search.cancel"].tap()
+        saveScreenshot(name: "16b_LibrarySearchFocused")
+        cancel.tap()
         XCTAssertTrue(server.waitForExistence(timeout: 8))
         XCTAssertGreaterThanOrEqual(search.frame.minY + 1, nav.frame.maxY)
         saveScreenshot(name: "16_LibraryAfterTopTap")
@@ -297,6 +301,7 @@ final class ScritaSnapshotUITests: XCTestCase {
         let search = app.textFields["settings.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap()
+        XCTAssertTrue(app.buttons["settings.search.cancel"].waitForExistence(timeout: 12))
         search.typeText("chatgpt")
         let account = app.buttons["settings.ChatGPT"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 8))
