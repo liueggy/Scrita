@@ -550,13 +550,19 @@ final class StudioViewModel {
 
         let tokenSaver = store.settings.tokenSaverMode
         let maxHistory = tokenSaver ? 6 : 24
+        let ragContext = KnowledgeRetriever.promptContext(
+            for: trimmed,
+            items: store.settings.knowledgeItems,
+            maxItems: tokenSaver ? 3 : 5,
+            maxTotalChars: tokenSaver ? 1200 : 2400
+        )
         let sysPrompt = ScriptablePromptBuilder.systemPrompt(
             extra: store.settings.systemPromptExtra,
             currentCode: current.code,
             targetFamily: family,
             tokenSaver: tokenSaver,
             userHint: trimmed
-        ) + toolContext
+        ) + (ragContext.isEmpty ? "" : "\n" + ragContext) + toolContext
         let estInTokens = TokenEstimator.estimateRequestTokens(systemPrompt: sysPrompt, messages: historyForAI, maxHistory: maxHistory) + (toolbox?.estimatedDefinitionTokens ?? 0)
 
         do {
@@ -681,6 +687,7 @@ final class StudioViewModel {
                 ? reply.displayText(applied: applyMode != nil)
                 : "生成期间代码已更改，未覆盖你的编辑。请基于最新代码重试。"
             current.messages[idx].card = canApply ? reply.card : nil
+            current.messages[idx].embeds = reply.embeds.isEmpty ? nil : reply.embeds
             current.messages[idx].toolLabels = result.toolLabels.isEmpty ? nil : result.toolLabels
             current.messages[idx].snapshotVersion = newVersion
             current.messages[idx].diffSummary = diff

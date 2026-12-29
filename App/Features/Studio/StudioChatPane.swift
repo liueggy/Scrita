@@ -378,6 +378,14 @@ struct StudioChatPane: View {
                         .textSelection(.enabled)
                 }
 
+                if let embeds = msg.embeds, !embeds.isEmpty {
+                    VStack(spacing: 8) {
+                        ForEach(embeds) { embed in
+                            AssistantEmbedCard(embed: embed, accent: accent)
+                        }
+                    }
+                }
+
                 if let card = msg.card {
                     if isLastMessage {
                         AssistantChoiceView(vm: vm, card: card, accent: accent) {

@@ -136,6 +136,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoSnapshot: Bool
     public var jumpMode: ScriptableJumpMode
     public var exportFilenameMode: ExportFilenameMode
+    public var knowledgeItems: [KnowledgeItem]
 
     public init(
         accentPresetId: String = "nothing-red",
@@ -158,7 +159,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         scriptTimeoutSeconds: Int = 10,
         autoSnapshot: Bool = true,
         jumpMode: ScriptableJumpMode = .add,
-        exportFilenameMode: ExportFilenameMode = .original
+        exportFilenameMode: ExportFilenameMode = .original,
+        knowledgeItems: [KnowledgeItem] = KnowledgeItem.builtInSkills
     ) {
         self.accentPresetId = accentPresetId
         self.customAccentHex = customAccentHex
@@ -181,6 +183,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoSnapshot = autoSnapshot
         self.jumpMode = jumpMode
         self.exportFilenameMode = exportFilenameMode
+        self.knowledgeItems = knowledgeItems
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -206,6 +209,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case autoSnapshot
         case jumpMode
         case exportFilenameMode
+        case knowledgeItems
     }
 
     public init(from decoder: Decoder) throws {
@@ -233,6 +237,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoSnapshot = try c.decodeIfPresent(Bool.self, forKey: .autoSnapshot) ?? d.autoSnapshot
         self.jumpMode = try c.decodeIfPresent(ScriptableJumpMode.self, forKey: .jumpMode) ?? d.jumpMode
         self.exportFilenameMode = try c.decodeIfPresent(ExportFilenameMode.self, forKey: .exportFilenameMode) ?? d.exportFilenameMode
+        self.knowledgeItems = try c.decodeIfPresent([KnowledgeItem].self, forKey: .knowledgeItems) ?? d.knowledgeItems
     }
 
     public func resolvedAccentHex(isDark: Bool) -> String {

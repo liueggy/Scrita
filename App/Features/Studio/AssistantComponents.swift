@@ -384,6 +384,11 @@ struct AssistantToolsSheet: View {
                 }
                 .font(.subheadline)
                 Section("可查阅的 API") {
+                    NavigationLink {
+                        KnowledgeSkillsView()
+                    } label: {
+                        Label("Skills 与本地知识库（RAG）", systemImage: "books.vertical")
+                    }
                     DisclosureGroup("内置文档 · " + String(ScriptableAPIDocItem.all.count) + " 项") {
                         ForEach(ScriptableAPIDocItem.all) { doc in
                             VStack(alignment: .leading, spacing: 4) {

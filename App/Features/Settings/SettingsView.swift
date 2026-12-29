@@ -16,6 +16,7 @@ struct SettingsView: View {
         case account = "ChatGPT"
         case providers = "AI 服务商"
         case generation = "生成与提示词"
+        case knowledge = "Skills 与知识库"
         case defaults = "功能开关"
         case system = "系统接口"
         case homeWidget = "桌面组件"
@@ -28,7 +29,7 @@ struct SettingsView: View {
         var id: String { rawValue }
         var section: String {
             switch self {
-            case .account, .providers, .generation: return "账户与模型"
+            case .account, .providers, .generation, .knowledge: return "账户与模型"
             case .defaults, .system, .homeWidget, .editor, .appearance, .export: return "工作区"
             case .diagnostics, .storage: return "诊断与数据"
             }
@@ -38,6 +39,7 @@ struct SettingsView: View {
             case .account: return "person.crop.circle"
             case .providers: return "cpu"
             case .generation: return "sparkles"
+            case .knowledge: return "books.vertical"
             case .defaults: return "switch.2"
             case .system: return "iphone.gen3"
             case .homeWidget: return "apps.iphone"
@@ -53,6 +55,7 @@ struct SettingsView: View {
             case .account: return "登录 认证 账号 OpenAI 用量 订阅 授权 注销"
             case .providers: return "API Key 密钥 模型 选择 地址 测试"
             case .generation: return "温度 思考 推理 流式 省 Token 系统提示词"
+            case .knowledge: return "Skills 技能 RAG 知识库 文档 规范 提示词"
             case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私"
             case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
             case .homeWidget: return "桌面 锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
@@ -78,6 +81,7 @@ struct SettingsView: View {
         case .account: ChatGPTAccountsView()
         case .providers: ProvidersSettingsView()
         case .generation: GenerationSettingsView()
+        case .knowledge: KnowledgeSkillsView()
         case .defaults: FeatureDefaultsView()
         case .system: SystemAccessView()
         case .homeWidget: HomeWidgetSettingsView()
@@ -94,6 +98,9 @@ struct SettingsView: View {
         case .account: return store.chatGPT.connectionLabel
         case .providers: return store.activeProviderAndModel?.model.label ?? "未选择"
         case .generation: return store.settings.reasoningEffort.label
+        case .knowledge:
+            let count = store.settings.knowledgeItems.filter(\.isEnabled).count
+            return count > 0 ? "\(count) 启用" : "\(store.settings.knowledgeItems.count)"
         case .system: return "\(store.settings.studio.system.count) / \(SystemCapability.allCases.count)"
         case .homeWidget: return WidgetBridgeService.shared.status().isConnected ? "已同步 \(store.projects.count)" : "内置模式"
         case .appearance: return store.settings.accentDisplayName

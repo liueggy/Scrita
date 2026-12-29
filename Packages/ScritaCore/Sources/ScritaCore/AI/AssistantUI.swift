@@ -105,11 +105,29 @@ public struct AssistantCard: Codable, Equatable, Sendable {
     )
 }
 
-/// Parse once per stream update. Code, prose and UI blocks have separate paths.
+public enum AssistantEmbedKind: String, Codable, Equatable, Sendable {
+    case mermaid
+    case html
+}
+
+public struct AssistantEmbed: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let kind: AssistantEmbedKind
+    public let source: String
+
+    public init(id: String? = nil, kind: AssistantEmbedKind, source: String) {
+        self.kind = kind
+        self.source = source
+        self.id = id ?? "\(kind.rawValue)-\(abs(source.hashValue))"
+    }
+}
+
+/// Parse once per stream update. Code, prose, UI cards, and rich embeds have separate paths.
 /// Only a fence on a line of its own can close the current block.
 public struct AssistantReply: Sendable {
     public let body: String
     public let card: AssistantCard?
+    public let embeds: [AssistantEmbed]
     public let hasCardFence: Bool
     public let hasOpenFence: Bool
     public let stream: StreamingContentSummary
@@ -122,6 +140,7 @@ public struct AssistantReply: Sendable {
         var payload: [String] = []
         var scripts: [String] = []
         var patches: [String] = []
+        var embeds: [AssistantEmbed] = []
         var kind: String?
         var found = false
         var decoded: AssistantCard?
@@ -130,12 +149,19 @@ public struct AssistantReply: Sendable {
         for line in normalized.components(separatedBy: "\n") {
             let tag = line.trimmingCharacters(in: .whitespaces)
             if let block = kind {
-                if block != "scrita-ui" { output.append(line) }
+                if block != "scrita-ui" && block != "mermaid" && block != "html" {
+                    output.append(line)
+                }
                 guard tag == "```" else { payload.append(line); continue }
                 let text = payload.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                 if block == "scrita-ui" {
                     if decoded == nil && text.utf8.count <= 8192 {
                         decoded = try? JSONDecoder().decode(AssistantCard.self, from: Data(text.utf8))
+                    }
+                } else if block == "mermaid" || block == "html" {
+                    if !text.isEmpty && text.utf8.count <= 16_384, embeds.count < 3 {
+                        let embedKind: AssistantEmbedKind = (block == "mermaid") ? .mermaid : .html
+                        embeds.append(AssistantEmbed(kind: embedKind, source: text))
                     }
                 } else {
                     lines += payload.count + 1
@@ -150,6 +176,8 @@ public struct AssistantReply: Sendable {
                 kind = String(tag.dropFirst(3)).trimmingCharacters(in: .whitespaces).lowercased()
                 if kind == "scrita-ui" {
                     found = true
+                } else if kind == "mermaid" || kind == "html" {
+                    // Rendered natively as rich embed cards; keep out of plain prose/code fences.
                 } else {
                     output.append(line)
                 }
@@ -160,10 +188,11 @@ public struct AssistantReply: Sendable {
         }
 
         let body = output.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let kind, kind != "scrita-ui" { lines += max(1, payload.count) }
+        if let kind, kind != "scrita-ui", kind != "mermaid", kind != "html" { lines += max(1, payload.count) }
         if !found && !body.contains("```") && Self.looksLikeScript(body) { scripts.append(body) }
         self.body = body
         self.card = decoded
+        self.embeds = embeds
         self.hasCardFence = found
         self.hasOpenFence = kind != nil
         self.scripts = scripts
@@ -171,12 +200,13 @@ public struct AssistantReply: Sendable {
         self.stream = StreamingContentSummary(
             proseText: prose.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
             codeLineCount: lines > 0 ? lines : nil,
-            isCodeFenceClosed: lines > 0 && (kind == nil || kind == "scrita-ui")
+            isCodeFenceClosed: lines > 0 && (kind == nil || kind == "scrita-ui" || kind == "mermaid" || kind == "html")
         )
     }
 
     private static func looksLikeScript(_ text: String) -> Bool {
-        guard text.contains("Script.setWidget("), text.contains("new ListWidget(") else { return false }
+        guard text.contains("Script.setWidget(") || text.contains("Widget.preview("),
+              text.contains("new ListWidget(") else { return false }
         return text.range(of: #"^\s*(?://[^\n]*\n\s*)*(?:const|let|var)\s+"#, options: .regularExpression) != nil
     }
 
@@ -191,7 +221,7 @@ public struct AssistantReply: Sendable {
         guard let script = scripts.first, !script.isEmpty else { return nil }
         // An API example is often a few lines of JavaScript. Do not treat
         // these snippets as a replacement for the whole project.
-        let terminator = #"(?m)^[\t ]*(?!//).*?(?:Script\s*\.\s*(?:setWidget|complete)|\.present(?:Accessory(?:Circular|Rectangular|Inline)|Small|Medium|Large)|await\s+show)\s*\("#
+        let terminator = #"(?m)^[\t ]*(?!//).*?(?:Script\s*\.\s*(?:setWidget|complete)|Widget\s*\.\s*preview|\.present(?:Accessory(?:Circular|Rectangular|Inline)|Small|Medium|Large)|await\s+show)\s*\("#
         guard script.range(of: terminator, options: .regularExpression) != nil else { return nil }
         return (ScriptableCodeExtractor.rehydrateKit(in: script, preservingFrom: code), "full")
     }
@@ -208,6 +238,7 @@ public struct AssistantReply: Sendable {
         if hasCardFence && card == nil { text += "\n选项未能解析，请直接输入你的想法。" }
         if !text.isEmpty { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         if applied { return "代码已更新。" }
+        if !embeds.isEmpty { return "已生成可视化预览。" }
         return card?.title ?? "模型未返回可用内容，请重试。"
     }
 }
@@ -218,7 +249,7 @@ public enum AssistantTools {
         return """
         Scrita supports runsInApp Alert (secure/text fields, cancel=-1), widgetAction.id/isOn, scriptable:///run links, temporary Keychain/FileManager, HTTPS Request (JSON/string/image, headers, statusCode, same-origin cookies), Safari.openInApp/WebView.loadURL (isolated cookies, no web JS). Automatic preview is offline. Only users can enable network, open pages, submit credentials or execute actions. Never ask for secrets in chat. Do not claim an operation succeeded without its actual result. For login or form scripts, suggest settings and runApp. These require a user tap. For a code example use a fenced example block; javascript and patch blocks are project edits.
         iOS: Device has live non-identifying status on enabled manual runs. CalendarEvent, Reminder, Location, Pasteboard, Notification and HapticFeedback.light() require user-enabled interfaces, config.runsInApp, dialogs and one-time approval in Scrita. Suggest system and runApp buttons. Use try/catch for denial. Keep personal reads offline, never log, store or transmit the data. The assistant can suggest code or open settings only by user tap. It cannot grant access or read private results.
-        Reply in concise Chinese. For questions answer directly. When direction is ambiguous, ask ONE question via a scrita-ui fenced JSON block and wait without changing code. For concrete edits provide code immediately; optionally append a single card with relevant next steps. Never output HTML. Card format:
+        Reply in concise Chinese. For questions answer directly. When direction is ambiguous, ask ONE question via a scrita-ui fenced JSON block and wait without changing code. For concrete edits provide code immediately; optionally append a single card with relevant next steps. When explaining widget architecture or layout flows, you may optionally include a fenced `mermaid` flowchart or a compact sandboxed `html` preview card (no external scripts/URLs). Scrita supports both `Script.setWidget(w)` and `Widget.preview(w)`. Card format:
         ```scrita-ui
         {"title":"想保留哪些信息？","choices":["实时数值","变化趋势","更新时间"],"multiple":true,"actions":["matrix","preflight"]}
         ```

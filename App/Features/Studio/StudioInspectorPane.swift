@@ -62,7 +62,7 @@ struct StudioInspectorPane: View {
                 )
                 ScritaMetricTile(
                     label: "TREE",
-                    value: "\(vm.runtimeOutput?.result.widget?.nodeCount ?? 0) 节点 · \(vm.runtimeOutput?.canvasImages.count ?? 0) 画布"
+                    value: "\(vm.runtimeOutput?.result.widget?.nodeCount ?? 0) 节点 / \(vm.runtimeOutput?.canvasImages.count ?? 0) 图"
                 )
                 ScritaMetricTile(
                     label: "REFRESH",

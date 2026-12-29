@@ -33,9 +33,11 @@ public enum ScriptableBridgeJS {
       this.alpha = typeof alpha === "number" ? alpha : 1;
     }
     static dynamic(light, dark) {
-      const c = new Color(light ? light.lightHex : "#FFFFFF", light ? light.alpha : 1);
-      c.lightHex = light ? light.lightHex : "#000000";
-      c.darkHex = dark ? dark.darkHex : "#FFFFFF";
+      const l = __normColor(light);
+      const d = __normColor(dark);
+      const c = new Color(l.lightHex, l.alpha);
+      c.lightHex = l.lightHex;
+      c.darkHex = d.darkHex;
       return c;
     }
     static black() { return new Color("#000000"); }
@@ -49,8 +51,12 @@ public enum ScriptableBridgeJS {
     static cyan() { return new Color("#32ADE6"); }
     static yellow() { return new Color("#FFCC00"); }
     static magenta() { return new Color("#FF2D55"); }
+    static pink() { return new Color("#FF2D55"); }
     static orange() { return new Color("#FF9500"); }
     static purple() { return new Color("#AF52DE"); }
+    static indigo() { return new Color("#5856D6"); }
+    static teal() { return new Color("#30B0C7"); }
+    static mint() { return new Color("#00C7BE"); }
     static brown() { return new Color("#A2845E"); }
     static clear() { return new Color("#000000", 0); }
   }
@@ -92,7 +98,11 @@ public enum ScriptableBridgeJS {
     static heavySystemFont(s) { return Font._make(s, "heavy"); }
     static blackSystemFont(s) { return Font._make(s, "black"); }
     static italicSystemFont(s) { return Font._make(s, "regular", "default", true); }
+    static thinMonospacedSystemFont(s) { return Font._make(s, "thin", "monospaced"); }
+    static lightMonospacedSystemFont(s) { return Font._make(s, "light", "monospaced"); }
     static boldMonospacedSystemFont(s) { return Font._make(s, "bold", "monospaced"); }
+    static heavyMonospacedSystemFont(s) { return Font._make(s, "heavy", "monospaced"); }
+    static blackMonospacedSystemFont(s) { return Font._make(s, "black", "monospaced"); }
     static regularMonospacedSystemFont(s) { return Font._make(s, "regular", "monospaced"); }
     static mediumMonospacedSystemFont(s) { return Font._make(s, "medium", "monospaced"); }
     static semiboldMonospacedSystemFont(s) { return Font._make(s, "semibold", "monospaced"); }
@@ -102,6 +112,7 @@ public enum ScriptableBridgeJS {
     static boldRoundedSystemFont(s) { return Font._make(s, "bold", "rounded"); }
     static heavyRoundedSystemFont(s) { return Font._make(s, "heavy", "rounded"); }
     static largeTitle() { return Font._make(34, "regular"); }
+    static title() { return Font._make(28, "regular"); }
     static title1() { return Font._make(28, "regular"); }
     static title2() { return Font._make(22, "regular"); }
     static title3() { return Font._make(20, "regular"); }
@@ -109,6 +120,7 @@ public enum ScriptableBridgeJS {
     static body() { return Font._make(17, "regular"); }
     static subheadline() { return Font._make(15, "regular"); }
     static footnote() { return Font._make(13, "regular"); }
+    static caption() { return Font._make(12, "regular"); }
     static caption1() { return Font._make(12, "regular"); }
     static caption2() { return Font._make(11, "regular"); }
   }
@@ -257,6 +269,10 @@ public enum ScriptableBridgeJS {
       this._lineWidth = Number(w) || 1;
       this._commands.push({ op: "setLineWidth", lineWidth: this._lineWidth });
     }
+    setLineCap() {}
+    setLineJoin() {}
+    setLineDash() {}
+    setOpacity() {}
     setFont(f) { this._font = f; }
     setTextColor(c) { this._textColor = c; }
     setTextAlignedLeft() { this._align = "left"; }
@@ -636,8 +652,10 @@ public enum ScriptableBridgeJS {
       this.headers = {};
       this.body = null;
       this.timeoutInterval = 10;
+      this.allowInsecureRequest = false;
       this.response = null;
     }
+    addParameterToMultipart() {}
     async _perform(image = false) {
       const raw = await global.__scritaFetch(JSON.stringify({
         url: String(this.url),
@@ -674,12 +692,21 @@ public enum ScriptableBridgeJS {
   const FileManager = {
     local: () => ({
       documentsDirectory: () => "/sandbox/docs",
+      allDocumentsDirectory: () => "/sandbox/docs",
+      libraryDirectory: () => "/sandbox/lib",
       cacheDirectory: () => "/sandbox/cache",
       temporaryDirectory: () => "/sandbox/tmp",
+      bookmarkedPath: (n) => "/sandbox/bookmarks/" + String(n || "default"),
       joinPath: (a, b) => String(a).replace(/\/$/, "") + "/" + String(b).replace(/^\//, ""),
       fileExists: (p) => Object.prototype.hasOwnProperty.call(__files, p),
+      isDirectory: () => false,
+      fileSize: (p) => (__files[p] ? String(__files[p]).length : 0),
       readString: (p) => __files[p] ?? "",
       writeString: (p, s) => { __files[p] = String(s); },
+      read: (p) => new ScriptableData(__files[p] ?? ""),
+      write: (p, d) => { __files[p] = d && typeof d.toRawString === "function" ? d.toRawString() : String(d ?? ""); },
+      copy: (src, dst) => { if (Object.prototype.hasOwnProperty.call(__files, src)) __files[dst] = __files[src]; },
+      move: (src, dst) => { if (Object.prototype.hasOwnProperty.call(__files, src)) { __files[dst] = __files[src]; delete __files[src]; } },
       remove: (p) => { delete __files[p]; },
       listContents: (dir) => {
         const prefix = String(dir || "").replace(/\/$/, "") + "/";
@@ -793,10 +820,30 @@ public enum ScriptableBridgeJS {
     }
   }
 
+  let __shortcutOutput = null;
   const Script = {
     setWidget: (w) => { __widgetOutput = w; },
     complete: () => { __completed = true; },
-    name: () => global.__scritaScriptName || "Widget"
+    exit: () => { __completed = true; },
+    name: () => global.__scritaScriptName || "Widget",
+    openURL: (u) => openPage(u),
+    setShortcutOutput: (v) => { __shortcutOutput = v; },
+    get shortcutOutput() { return __shortcutOutput; }
+  };
+
+  const Widget = {
+    preview: (w) => {
+      if (w) __widgetOutput = w;
+      return Promise.resolve(__widgetOutput);
+    },
+    reloadAll: () => Promise.resolve(),
+    reloadUserWidgets: () => Promise.resolve(),
+    reloadTestWidgets: () => Promise.resolve()
+  };
+
+  const ScriptableImage = {
+    fromData: (d) => new ImageRef({ remoteDataBase64: d && typeof d.toBase64String === "function" ? d.toBase64String() : null, sfSymbolName: "photo", sfSymbolSize: 24 }),
+    fromFile: () => new ImageRef({ sfSymbolName: "photo", sfSymbolSize: 24 })
   };
 
   const __emitLog = (level, items) => {
@@ -935,11 +982,14 @@ public enum ScriptableBridgeJS {
   global.DateFormatter = DateFormatter;
   global.RelativeDateTimeFormatter = RelativeDateTimeFormatter;
   global.Script = Script;
+  global.Widget = Widget;
+  global.Image = ScriptableImage;
   global.Alert = Alert;
   global.UITable = UITable;
   global.UITableRow = UITableRow;
   global.UITableCell = UITableCell;
   global.Pasteboard = Pasteboard;
+  global.Clipboard = Pasteboard;
   global.HapticFeedback = { light: () => systemRequest("haptic", {}, () => false) };
   global.Safari = Safari;
   global.WebView = WebView;

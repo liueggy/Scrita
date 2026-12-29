@@ -162,6 +162,7 @@ public enum ChatRole: String, Codable, Sendable {
 public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var id: UUID
     public var card: AssistantCard?
+    public var embeds: [AssistantEmbed]?
     public var toolLabels: [String]?
     public var role: ChatRole
     public var text: String
@@ -185,6 +186,7 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         tokenSummary: String? = nil,
         reasoningText: String? = nil,
         reasoningDurationSeconds: Int? = nil,
+        embeds: [AssistantEmbed]? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -197,17 +199,19 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         self.tokenSummary = tokenSummary
         self.reasoningText = reasoningText
         self.reasoningDurationSeconds = reasoningDurationSeconds
+        self.embeds = embeds
         self.createdAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, card, toolLabels, role, text, imageDataBase64, snapshotVersion, baseSnapshotVersion, diffSummary, tokenSummary, reasoningText, reasoningDurationSeconds, createdAt
+        case id, card, embeds, toolLabels, role, text, imageDataBase64, snapshotVersion, baseSnapshotVersion, diffSummary, tokenSummary, reasoningText, reasoningDurationSeconds, createdAt
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         self.card = try? c.decode(AssistantCard.self, forKey: .card)
+        self.embeds = try? c.decode([AssistantEmbed].self, forKey: .embeds)
         self.toolLabels = try? c.decode([String].self, forKey: .toolLabels)
         self.role = try c.decode(ChatRole.self, forKey: .role)
         self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
