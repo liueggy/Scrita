@@ -111,7 +111,7 @@ final class VoiceComposer {
         guard draft.id == token, let model, !model.isGenerating else { return }
         switch output {
         case .failed:
-            cancel(message: "听写未完成。请重试，或在功能开关中重新下载模型。")
+            cancel(message: "听写未完成。请重试，或在「语音输入」中重新下载模型。")
         case .partial(let text, let volume):
             preview = text
             level = volume

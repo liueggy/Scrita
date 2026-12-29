@@ -28,28 +28,30 @@ struct RunSettingsSheet: View {
                         Label("组件点击与开关", systemImage: "hand.tap")
                     }
                 } header: {
-                    Text("本次工作室会话")
+                    Text("仅本次会话")
                 } footer: {
                     Text(store.settings.allowLiveNetwork
-                         ? "应用运行会进入脚本的 runsInApp 分支。刷新组件会执行 runsInWidget。仅手动运行与点击允许联网，请先核对脚本。"
-                         : "全局实时网络已关闭。可在设置的编辑器与预览页面开启。")
+                         ? "联网只用于手动运行与点击。自动预览始终离线，离开工作室后会关闭本次联网。"
+                         : "已禁止脚本联网。请先在下方「运行与联网」中允许，再返回打开本次联网。")
                 }
 
-                Section("全局默认与权限") {
-                    NavigationLink("系统接口") { SystemAccessView() }
-                    NavigationLink("功能开关") { FeatureDefaultsView() }
-                }
-                Section("预览偏好") {
-                    Toggle("编辑时自动离线预览", isOn: Binding(
-                        get: { store.settings.autoPreviewOnEdit },
-                        set: { store.settings.autoPreviewOnEdit = $0; store.persist() }
-                    ))
-                    Picker("请求与等待超时", selection: Binding(
-                        get: { store.settings.scriptTimeoutSeconds },
-                        set: { store.settings.scriptTimeoutSeconds = $0; store.persist() }
-                    )) {
-                        ForEach([5, 10, 30], id: \.self) { Text("\($0) 秒").tag($0) }
+                Section {
+                    NavigationLink {
+                        RuntimePreferencesView()
+                    } label: {
+                        Label("运行与联网", systemImage: "slider.horizontal.3")
                     }
+                    .accessibilityIdentifier("studio.runtimeDefaults")
+                    NavigationLink {
+                        SystemAccessView()
+                    } label: {
+                        Label("系统接口", systemImage: "hand.raised")
+                    }
+                    .accessibilityIdentifier("studio.systemAccess")
+                } header: {
+                    Text("全局设置")
+                } footer: {
+                    Text("默认尺寸、请求超时和自动预览在「运行与联网」中调整。")
                 }
                 Section {
                     Button("清除登录与沙盒", role: .destructive) { confirmReset = true }
@@ -62,7 +64,7 @@ struct RunSettingsSheet: View {
             .navigationTitle("运行设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.accessibilityIdentifier("studio.runSettings.done") }
             }
             .confirmationDialog("清除当前会话的登录、文件和开关状态？", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("清除并离线预览", role: .destructive) { vm.resetSandbox() }

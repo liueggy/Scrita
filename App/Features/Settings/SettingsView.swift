@@ -2,193 +2,51 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ScritaCore
 
-/// The same settings tree is embedded in the editor so opening it never
-/// discards code, conversations, temporary credentials or the user's scroll.
+/// The editor presents this same hub above its current session. Navigation
+/// stays local to the sheet so backing out never recreates the editor.
 struct SettingsView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
-    var presented = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(VoiceAssets.enabledKey) private var holdEnabled = true
+    @AppStorage(VoiceAssets.languageKey) private var language = "zh-Hans"
     @State private var query = ""
-    private let logger = AppLogger.shared
+    @State private var widgetConnected = false
+    var presented = false
 
-    private enum Destination: String, Identifiable, CaseIterable {
-        case account = "ChatGPT"
-        case providers = "AI 服务商"
-        case generation = "生成与提示词"
-        case knowledge = "Skills 与知识库"
-        case defaults = "功能开关"
-        case system = "系统接口"
-        case homeWidget = "桌面组件"
-        case editor = "编辑器与预览"
-        case appearance = "外观与主题"
-        case export = "Scriptable 导出"
-        case diagnostics = "运行与网络日志"
-        case storage = "备份与缓存"
-
-        var id: String { rawValue }
-        var section: String {
-            switch self {
-            case .account, .providers, .generation, .knowledge: return "账户与模型"
-            case .defaults, .system, .homeWidget, .editor, .appearance, .export: return "工作区"
-            case .diagnostics, .storage: return "诊断与数据"
-            }
-        }
-        var icon: String {
-            switch self {
-            case .account: return "person.crop.circle"
-            case .providers: return "cpu"
-            case .generation: return "sparkles"
-            case .knowledge: return "books.vertical"
-            case .defaults: return "switch.2"
-            case .system: return "iphone.gen3"
-            case .homeWidget: return "apps.iphone"
-            case .editor: return "curlybraces"
-            case .appearance: return "paintpalette"
-            case .export: return "arrow.up.right.square"
-            case .diagnostics: return "doc.text.magnifyingglass"
-            case .storage: return "externaldrive"
-            }
-        }
-        var keywords: String {
-            switch self {
-            case .account: return "登录 认证 账号 OpenAI 用量 订阅 授权 注销"
-            case .providers: return "API Key 密钥 模型 选择 地址 测试"
-            case .generation: return "温度 思考 推理 流式 省 Token 系统提示词"
-            case .knowledge: return "Skills 技能 RAG 知识库 文档 规范 提示词"
-            case .defaults: return "进入动画 动效 排布 紧凑列表 交互 表单 网页 AI 工具 函数调用 摘要 隐私 离线语音输入 长按 麦克风 录音 听写 TinyASR 简体 繁体"
-            case .system: return "权限 通知 剪贴板 位置 定位 日历 设备 电量 提醒 触感 脚本 示例"
-            case .homeWidget: return "桌面 锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
-            case .editor: return "字号 换行 代码 对比度 默认尺寸 锁屏 网络 联网 超时 快照 触感 自动离线预览"
-            case .appearance: return "配色 颜色 浅色 深色 跟随系统 图标 AppIcon 珍珠 晨曦 暮色 潮汐"
-            case .export: return "跳转 文件名 复制 分享 脚本"
-            case .diagnostics: return "错误 报错 请求 诊断 调试"
-            case .storage: return "空间 数据 导入 清除 恢复 迁移 JSON"
-            }
-        }
-    }
-
-    private var filtered: [Destination] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Destination.allCases.filter {
-            term.isEmpty || ($0.rawValue + " " + $0.keywords).localizedCaseInsensitiveContains(term)
-        }
-    }
-
-    @ViewBuilder
-    private func destination(_ entry: Destination) -> some View {
-        switch entry {
-        case .account: ChatGPTAccountsView()
-        case .providers: ProvidersSettingsView()
-        case .generation: GenerationSettingsView()
-        case .knowledge: KnowledgeSkillsView()
-        case .defaults: FeatureDefaultsView()
-        case .system: SystemAccessView()
-        case .homeWidget: HomeWidgetSettingsView()
-        case .editor: EditorPreviewSettingsView()
-        case .appearance: AppearanceSettingsView()
-        case .export: ScriptableSettingsView()
-        case .diagnostics: AppLogsView()
-        case .storage: StorageSettingsView()
-        }
-    }
-
-    private func summary(_ entry: Destination) -> String {
-        switch entry {
-        case .account: return store.chatGPT.connectionLabel
-        case .providers: return store.activeProviderAndModel?.model.label ?? "未选择"
-        case .generation: return store.settings.reasoningEffort.label
-        case .knowledge:
-            let count = store.settings.knowledgeItems.filter(\.isEnabled).count
-            return count > 0 ? "\(count) 启用" : "\(store.settings.knowledgeItems.count)"
-        case .system: return "\(store.settings.studio.system.count) / \(SystemCapability.allCases.count)"
-        case .homeWidget: return WidgetBridgeService.shared.status().isConnected ? "已同步 \(store.projects.count)" : "内置模式"
-        case .appearance: return store.settings.accentDisplayName
-        case .diagnostics: return logger.errorCount > 0 ? "\(logger.errorCount) 个错误" : "\(logger.entries.count)"
-        case .storage: return store.cacheSizeLabel
-        default: return ""
-        }
-    }
+    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
 
     var body: some View {
+        let matches = SettingsSearch(query)
         NavigationStack {
             VStack(spacing: 0) {
-                ScritaSearchBar(text: $query, prompt: "查找设置、权限或功能", id: "settings.search")
-                    .padding(.horizontal, 16).padding(.top, 6)
-                if filtered.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                } else {
-                    List {
-                        let accent = store.accentColor(isDark: colorScheme == .dark)
-                        ForEach(["账户与模型", "工作区", "诊断与数据"], id: \.self) { section in
-                            let entries = filtered.filter { $0.section == section }
-                            if !entries.isEmpty {
-                                Section(section) {
-                                    ForEach(entries) { item in
-                                        NavigationLink {
-                                            destination(item)
-                                        } label: {
-                                            HStack(spacing: 12) {
-                                                ScritaIconBadge(symbol: item.icon, tint: accent, size: 28)
-                                                Text(item.rawValue)
-                                                    .font(.body)
-                                                    .layoutPriority(1)
-                                                Spacer(minLength: 4)
-                                                let badge = summary(item)
-                                                if !badge.isEmpty {
-                                                    Text(badge)
-                                                        .font(.subheadline)
-                                                        .foregroundStyle(.secondary)
-                                                        .lineLimit(1)
-                                                }
-                                            }
-                                            .frame(minHeight: 34)
-                                        }
-                                        .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
-                                        .accessibilityIdentifier("settings." + item.id)
-                                    }
-                                }
-                            }
+                ScritaSearchBar(text: $query, prompt: "搜索设置、开关或权限", id: "settings.search")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                GeometryReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            if matches.isActive { searchResults(matches) }
+                            else { home(width: proxy.size.width) }
                         }
-                        if query.isEmpty {
-                            Section {
-                                HStack(spacing: 12) {
-                                    Image("ScritaLogo")
-                                        .resizable()
-                                        .frame(width: 36, height: 36)
-                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                .strokeBorder(ScritaTheme.border(isDark: colorScheme == .dark), lineWidth: 0.6)
-                                        )
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Scrita")
-                                            .font(.subheadline.weight(.semibold))
-                                        Text("Scriptable Widget Studio")
-                                            .font(.caption2.monospaced())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Text(ScritaBuild.displayVersion)
-                                        .font(.caption.monospaced().weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(ScritaTheme.subtleFill(isDark: colorScheme == .dark), in: Capsule())
-                                }
-                                .padding(.vertical, 2)
-                                .listRowBackground(Color.clear)
-                            }
-                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, matches.isActive ? 12 : 2)
+                        .padding(.bottom, 28)
                     }
+                    .id(matches.isActive)
                     .scrollDismissesKeyboard(.interactively)
-                    .scrollContentBackground(.hidden)
                 }
             }
             .scritaEntrance()
-            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: SettingsPage.self) { page in
+                SettingsDetail(page: page, capability: matches.capability)
+            }
             .toolbar {
                 if presented {
                     ToolbarItem(placement: .confirmationAction) {
@@ -196,51 +54,243 @@ struct SettingsView: View {
                     }
                 }
             }
+            .onAppear {
+                widgetConnected = WidgetBridgeService.shared.status().isConnected
+                VoiceAssets.shared.refreshPermission()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { VoiceAssets.shared.refreshPermission() }
+            }
         }
-        .tint(store.accentColor(isDark: colorScheme == .dark))
+        .tint(accent)
+    }
+
+    @ViewBuilder
+    private func home(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                groupTitle(SettingsPage.Group.shortcuts.rawValue)
+                Spacer(minLength: 0)
+                NavigationLink(value: SettingsPage.switches) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "switch.2")
+                        Text(SettingsPage.switches.rawValue)
+                        Image(systemName: "chevron.right").font(.caption2.bold())
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("settings." + SettingsPage.switches.id)
+            }
+            .padding(.horizontal, 5)
+            let count = typeSize.isAccessibilitySize || width < 350 ? 1 : (width >= 800 && typeSize <= .large ? 4 : 2)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: count), spacing: 10) {
+                ForEach(SettingsPage.entries(in: .shortcuts)) { page in
+                    shortcut(page)
+                }
+            }
+        }
+
+        ForEach([SettingsPage.Group.models, .workspace, .data], id: \.self) { group in
+            pageGroup(group.rawValue, pages: SettingsPage.entries(in: group))
+        }
+
+        HStack(spacing: 9) {
+            Image("ScritaLogo").resizable().frame(width: 26, height: 26)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            Text("Scrita").font(.subheadline.weight(.semibold))
+            Text(ScritaBuild.displayVersion).font(.footnote.monospacedDigit())
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func searchResults(_ results: SettingsSearch) -> some View {
+        if results.pages.isEmpty && results.switches.isEmpty {
+            ContentUnavailableView {
+                Label("未找到设置", systemImage: "magnifyingglass")
+            } description: {
+                Text("试试「麦克风」「联网」或「API Key」")
+            } actions: {
+                Button("清空搜索") { query = "" }.accessibilityIdentifier("settings.resetSearch")
+            }
+            .padding(.top, 18)
+        }
+        if !results.switches.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                groupTitle("直接调整").padding(.leading, 6)
+                VStack(spacing: 0) {
+                    ForEach(results.switches) { option in
+                        if option != results.switches.first { Divider() }
+                        PreferenceToggle(option, showContext: true).padding(.vertical, 9)
+                    }
+                }
+                .padding(.horizontal, 15)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+            }
+        }
+        if !results.pages.isEmpty {
+            pageGroup("相关设置", pages: results.pages, capability: results.capability)
+        }
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func shortcut(_ page: SettingsPage) -> some View {
+        let state = summary(page)
+        return NavigationLink(value: page) {
+            HStack(spacing: 10) {
+                ScritaIconBadge(symbol: page.symbol, tint: page.color, size: 35, filled: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(page.rawValue).font(.subheadline.weight(.semibold))
+                    Text(state).font(.caption).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.scritaPressable)
+        .accessibilityLabel(page.rawValue)
+        .accessibilityValue(state)
+        .accessibilityIdentifier("settings." + page.id)
+    }
+
+    private func pageGroup(_ title: String, pages: [SettingsPage], capability: SystemCapability? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            groupTitle(title).padding(.leading, 6)
+            VStack(spacing: 0) {
+                ForEach(pages) { page in
+                    if page != pages.first { Divider().padding(.leading, 56) }
+                    let detail = page == .system ? (capability?.title ?? summary(page)) : summary(page)
+                    NavigationLink(value: page) {
+                        HStack(spacing: 11) {
+                            ScritaIconBadge(symbol: page.symbol, tint: page.color, size: 30)
+                            let layout = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                                : AnyLayout(HStackLayout(spacing: 8))
+                            layout {
+                                Text(page.rawValue).layoutPriority(1)
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                                if !detail.isEmpty {
+                                    Text(detail).font(.subheadline)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                        .foregroundStyle(page == .account && detail == "登录" ? accent : Color.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 55)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.scritaPressable(scale: 0.989))
+                    .accessibilityLabel(page.rawValue)
+                    .accessibilityValue(detail)
+                    .accessibilityIdentifier("settings." + page.id)
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func summary(_ page: SettingsPage) -> String {
+        let settings = store.settings
+        switch page {
+        case .voice:
+            return VoiceAssets.shared.summary(enabled: holdEnabled, language: language)
+        case .runtime: return settings.allowLiveNetwork ? "按次开启联网" : "仅限离线"
+        case .tools:
+            if settings.studio.functionCalling { return "默认允许调用" }
+            return settings.studio.shareSummary ? "默认共享摘要" : "默认不共享"
+        case .system: return "已开 \(settings.studio.system.count) / \(SystemCapability.allCases.count) 项"
+        case .account: return store.chatGPT.connectionLabel
+        case .providers:
+            if store.chatGPT.active == nil, let model = store.activeProviderAndModel { return model.model.label }
+            return "API Key 与模型"
+        case .generation: return "思考 · " + settings.reasoningEffort.label
+        case .knowledge: return "\(settings.knowledgeItems.filter(\.isEnabled).count) 项启用"
+        case .homeWidget: return widgetConnected ? "共享已连接" : "内置模式"
+        case .appearance: return settings.appearance.label + " · " + settings.accentDisplayName
+        case .editor: return "\(settings.editorFontSize) pt"
+        case .export: return settings.jumpMode.label
+        case .diagnostics:
+            let log = AppLogger.shared
+            return log.errorCount > 0 ? "\(log.errorCount) 个错误" : "\(log.entries.count) 条"
+        case .storage: return store.cacheSizeLabel
+        case .switches: return "\(SettingsSwitch.allCases.count) 项"
+        }
     }
 }
 
-struct FeatureDefaultsView: View {
-    @Environment(ScritaStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private func binding(_ property: WritableKeyPath<StudioPreferences, Bool>) -> Binding<Bool> {
-        Binding(get: { store.settings.studio[keyPath: property] }, set: {
-            store.settings.studio[keyPath: property] = $0
-            store.persistLocalSettings()
-        })
+extension SettingsPage {
+    var symbol: String {
+        switch self {
+        case .voice: return "waveform"
+        case .runtime: return "network"
+        case .tools: return "sparkles"
+        case .system: return "hand.raised.fill"
+        case .account: return "person.crop.circle"
+        case .providers: return "cpu"
+        case .generation: return "text.bubble"
+        case .knowledge: return "books.vertical"
+        case .homeWidget: return "apps.iphone"
+        case .editor: return "curlybraces"
+        case .appearance: return "paintpalette"
+        case .export: return "arrow.up.right.square"
+        case .diagnostics: return "doc.text.magnifyingglass"
+        case .storage: return "externaldrive"
+        case .switches: return "switch.2"
+        }
     }
 
-    var body: some View {
-        Form {
-            Section {
-                Toggle("进入动画", isOn: binding(\.animatedEntrance))
-                    .accessibilityIdentifier("features.motion")
-                Toggle("组件页使用紧凑列表", isOn: binding(\.compactLibrary))
-                    .accessibilityIdentifier("features.compact")
-            } header: { Text("界面") } footer: {
-                if reduceMotion { Text("当前已按系统的「减弱动态效果」暂停进入动画。") }
-            }
-            Section {
-                Toggle("组件点击与开关", isOn: binding(\.interactions))
-                Toggle("脚本表单与网页", isOn: binding(\.dialogs))
-                Toggle("允许共享检查摘要", isOn: binding(\.shareSummary))
-                Toggle("启用模型函数调用", isOn: binding(\.functionCalling))
-            } header: { Text("新会话默认值") } footer: {
-                Text("新打开的工作室使用这些设置，当前会话可独立调整。摘要不包含凭据或原始日志。函数调用查阅资料可能增加一次模型请求。实时网络每次都从关闭开始。")
-            }
-            VoiceInputSettings()
-            Section {
-                NavigationLink("系统接口授权与示例") { SystemAccessView() }
-                NavigationLink("网络、自动预览与快照") { EditorPreviewSettingsView() }
-            }
+    var color: Color {
+        switch self {
+        case .voice, .generation, .knowledge: return .indigo
+        case .runtime, .homeWidget, .export: return .blue
+        case .system: return .orange
+        case .tools, .account, .providers: return .teal
+        case .appearance: return .pink
+        default: return .secondary
         }
-        .scrollContentBackground(.hidden)
-        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
-        .navigationTitle("功能开关")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct SettingsDetail: View {
+    let page: SettingsPage
+    var capability: SystemCapability? = nil
+    @ViewBuilder var body: some View {
+        switch page {
+        case .voice: VoicePreferencesView()
+        case .runtime: RuntimePreferencesView()
+        case .tools: AssistantPreferencesView()
+        case .system: SystemAccessView(focus: capability)
+        case .account: ChatGPTAccountsView()
+        case .providers: ProvidersSettingsView()
+        case .generation: GenerationSettingsView()
+        case .knowledge: KnowledgeSkillsView()
+        case .homeWidget: HomeWidgetSettingsView()
+        case .editor: CodePreferencesView()
+        case .appearance: AppearanceSettingsView()
+        case .export: ScriptableSettingsView()
+        case .diagnostics: AppLogsView()
+        case .storage: StorageSettingsView()
+        case .switches: FeatureDefaultsView()
+        }
     }
 }
 
@@ -269,6 +319,11 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         Form {
+            Section("界面与反馈") {
+                PreferenceToggle(.motion)
+                PreferenceToggle(.compact)
+                PreferenceToggle(.haptics)
+            }
             Section("应用图标") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                     ForEach(AppIconOption.all) { option in
@@ -317,7 +372,7 @@ struct AppearanceSettingsView: View {
                             let active = store.settings.accentPresetId == preset.id
                             Button {
                                 store.settings.accentPresetId = preset.id
-                                store.persist()
+                                store.persistLocalSettings()
                             } label: {
                                 Circle()
                                     .fill(swatch)
@@ -349,7 +404,7 @@ struct AppearanceSettingsView: View {
             Section("外观模式") {
                 Picker("模式", selection: Binding(
                     get: { store.settings.appearance },
-                    set: { store.settings.appearance = $0; store.persist() }
+                    set: { store.settings.appearance = $0; store.persistLocalSettings() }
                 )) {
                     ForEach(AppearancePreference.allCases) { opt in
                         Text(opt.label).tag(opt)
@@ -360,7 +415,7 @@ struct AppearanceSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(ScritaTheme.canvasBackground(isDark: isDark))
-        .navigationTitle("外观与主题")
+        .navigationTitle(SettingsPage.appearance.rawValue)
         .navigationBarTitleDisplayMode(.inline)
         .alert("无法切换图标", isPresented: Binding(get: { iconErrorMessage != nil }, set: { if !$0 { iconErrorMessage = nil } })) {
             Button("好", role: .cancel) {}
@@ -393,7 +448,7 @@ struct AppearanceSettingsView: View {
             set: { newColor in
                 store.settings.accentPresetId = "custom"
                 store.settings.customAccentHex = newColor.hexString
-                store.persist()
+                store.persistLocalSettings()
             }
         )
     }
@@ -407,16 +462,11 @@ struct GenerationSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(
-                    get: { store.settings.tokenSaverMode },
-                    set: { store.settings.tokenSaverMode = $0; store.persist() }
-                )) {
-                    Label("省 Token 模式", systemImage: "leaf")
-                }
+                PreferenceToggle(.saver)
 
                 Picker(selection: Binding(
                     get: { store.settings.reasoningEffort },
-                    set: { store.settings.reasoningEffort = $0; store.persist() }
+                    set: { store.settings.reasoningEffort = $0; store.persistLocalSettings() }
                 )) {
                     ForEach(ReasoningEffort.allCases) { level in
                         Text(level.label).tag(level)
@@ -425,16 +475,11 @@ struct GenerationSettingsView: View {
                     Label("思考程度", systemImage: "brain")
                 }
 
-                Toggle(isOn: Binding(
-                    get: { store.settings.autoExpandReasoning },
-                    set: { store.settings.autoExpandReasoning = $0; store.persist() }
-                )) {
-                    Label("默认展开思考过程", systemImage: "text.magnifyingglass")
-                }
+                PreferenceToggle(.reasoning)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Label("Temperature", systemImage: "slider.horizontal.3")
+                        Label("采样温度", systemImage: "slider.horizontal.3")
                         Spacer()
                         Text(String(format: "%.1f", store.settings.temperature))
                             .font(.subheadline.monospaced())
@@ -442,40 +487,28 @@ struct GenerationSettingsView: View {
                     }
                     Slider(value: Binding(
                         get: { store.settings.temperature },
-                        set: { store.settings.temperature = $0; store.persist() }
+                        set: { store.settings.temperature = $0; store.persistLocalSettings() }
                     ), in: 0...1.5, step: 0.1)
                 }
 
-                Toggle(isOn: Binding(
-                    get: { store.settings.streamSSE },
-                    set: { store.settings.streamSSE = $0; store.persist() }
-                )) {
-                    Label("流式输出", systemImage: "bolt")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.autoAttachLogsOnFix },
-                    set: { store.settings.autoAttachLogsOnFix = $0; store.persist() }
-                )) {
-                    Label("修复附带日志", systemImage: "exclamationmark.triangle")
-                }
+                PreferenceToggle(.stream)
             } header: {
                 Text("参数")
             } footer: {
-                Text("开启省 Token 模式后会压缩共享 kit、裁剪旧对话历史并优先使用补丁更新代码。")
+                Text("省 Token 模式会精简参考资料和旧对话，优先只修改必要的代码。")
             }
 
             Section {
                 TextEditor(text: Binding(
                     get: { store.settings.systemPromptExtra },
-                    set: { store.settings.systemPromptExtra = $0; store.persist() }
+                    set: { store.settings.systemPromptExtra = $0; store.persistLocalSettings() }
                 ))
                 .frame(minHeight: 140)
 
                 if store.settings.systemPromptExtra != AppSettings().systemPromptExtra {
                     Button("恢复默认提示词") {
                         store.settings.systemPromptExtra = AppSettings().systemPromptExtra
-                        store.persist()
+                        store.persistLocalSettings()
                     }
                 }
             } header: {
@@ -489,98 +522,6 @@ struct GenerationSettingsView: View {
     }
 }
 
-struct EditorPreviewSettingsView: View {
-    @Environment(ScritaStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Form {
-            Section("代码编辑器") {
-                Picker(selection: Binding(
-                    get: { store.settings.editorFontSize },
-                    set: { store.settings.editorFontSize = $0; store.persist() }
-                )) {
-                    ForEach([12, 13, 14, 15, 16], id: \.self) { sz in
-                        Text("\(sz)pt").tag(sz)
-                    }
-                } label: {
-                    Label("字号", systemImage: "textformat.size")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.editorWordWrap },
-                    set: { store.settings.editorWordWrap = $0; store.persist() }
-                )) {
-                    Label("自动换行", systemImage: "text.word.spacing")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.highContrastCode },
-                    set: { store.settings.highContrastCode = $0; store.persist() }
-                )) {
-                    Label("高对比代码", systemImage: "circle.righthalf.filled")
-                }
-            }
-
-            Section("预览与运行") {
-                Picker(selection: Binding(
-                    get: { store.settings.defaultPreviewFamily },
-                    set: { store.settings.defaultPreviewFamily = $0; store.persist() }
-                )) {
-                    ForEach(WidgetFamily.allCases) { f in
-                        Text(f.isLockScreen ? f.displayName : f.shortLabel).tag(f)
-                    }
-                } label: {
-                    Label("默认尺寸", systemImage: "rectangle.grid.1x2")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.allowLiveNetwork },
-                    set: { store.settings.allowLiveNetwork = $0; store.persist() }
-                )) {
-                    Label("允许手动预览联网", systemImage: "globe")
-                }
-
-                Picker(selection: Binding(
-                    get: { store.settings.scriptTimeoutSeconds },
-                    set: { store.settings.scriptTimeoutSeconds = $0; store.persist() }
-                )) {
-                    ForEach([5, 10, 30], id: \.self) { sec in
-                        Text("\(sec)s").tag(sec)
-                    }
-                } label: {
-                    Label("超时", systemImage: "clock")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.autoSnapshot },
-                    set: { store.settings.autoSnapshot = $0; store.persist() }
-                )) {
-                    Label("自动快照", systemImage: "clock.arrow.circlepath")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.autoPreviewOnEdit },
-                    set: { store.settings.autoPreviewOnEdit = $0; store.persist() }
-                )) {
-                    Label("编辑时自动离线预览", systemImage: "bolt.circle")
-                }
-
-                Toggle(isOn: Binding(
-                    get: { store.settings.enableHaptics },
-                    set: { store.settings.enableHaptics = $0; store.persist() }
-                )) {
-                    Label("触感反馈", systemImage: "hand.tap")
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
-        .navigationTitle("编辑器与预览")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct ScriptableSettingsView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
@@ -590,7 +531,7 @@ struct ScriptableSettingsView: View {
             Section {
                 Picker(selection: Binding(
                     get: { store.settings.jumpMode },
-                    set: { store.settings.jumpMode = $0; store.persist() }
+                    set: { store.settings.jumpMode = $0; store.persistLocalSettings() }
                 )) {
                     ForEach(ScriptableJumpMode.allCases) { m in
                         Text(m.label).tag(m)
@@ -601,7 +542,7 @@ struct ScriptableSettingsView: View {
 
                 Picker(selection: Binding(
                     get: { store.settings.exportFilenameMode },
-                    set: { store.settings.exportFilenameMode = $0; store.persist() }
+                    set: { store.settings.exportFilenameMode = $0; store.persistLocalSettings() }
                 )) {
                     ForEach(ExportFilenameMode.allCases) { m in
                         Text(m.label).tag(m)

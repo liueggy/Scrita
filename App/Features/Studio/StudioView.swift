@@ -6,7 +6,6 @@ struct StudioView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSettings = false
-    @State private var manageFromPicker = false
 
     let projectId: UUID
 
@@ -63,18 +62,19 @@ struct StudioView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Button {
-                    vm.showHistorySheet = true
-                } label: {
-                    Text(vm.project?.name ?? "Scrita")
-                        .font(.headline)
-                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
+                    Section("当前组件") {
+                        Button("版本历史", systemImage: "clock.arrow.circlepath") {
+                            vm.showHistorySheet = true
+                        }
+                        Button(vm.showParameterBar ? "隐藏参数栏" : "组件参数", systemImage: "slider.horizontal.3") {
+                            isPromptFocused = false
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
+                                vm.isStageCollapsed = false
+                                vm.showParameterBar.toggle()
+                            }
+                        }
+                    }
                     Section("预览") {
                         Button(vm.showBlueprintGrid ? "隐藏标尺网格" : "显示标尺网格", systemImage: "ruler") {
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
@@ -94,12 +94,6 @@ struct StudioView: View {
                             vm.showMatrixSheet = true
                         }
                         .accessibilityIdentifier("studio.matrix")
-
-                        Button(vm.showParameterBar ? "隐藏参数栏" : "组件参数", systemImage: "slider.horizontal.3") {
-                            withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.1)) {
-                                vm.showParameterBar.toggle()
-                            }
-                        }
 
                         Button("刷新组件", systemImage: "arrow.clockwise") {
                             Task { await vm.runPreview(mode: .widget) }
@@ -131,31 +125,30 @@ struct StudioView: View {
                         }
                     }
 
-                    Section("工具与记录") {
-                        Button("运行与网络设置", systemImage: "network") {
-                            vm.showRunSettings = true
-                        }
-                        .accessibilityIdentifier("studio.runSettings")
-
-                        Button("AI 工具与知识库", systemImage: "wrench.and.screwdriver") {
-                            vm.showAITools = true
-                        }
-                        .accessibilityIdentifier("assistant.tools")
-
-                        Button("版本历史", systemImage: "clock.arrow.circlepath") {
-                            vm.showHistorySheet = true
-                        }
-
-                        Button("全局设置", systemImage: "gearshape") {
-                            showSettings = true
-                        }
-                        .accessibilityIdentifier("studio.settings")
-                    }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    HStack(spacing: 5) {
+                        Text(vm.project?.name ?? "Scrita")
+                            .font(.headline).lineLimit(1)
+                        Image(systemName: "chevron.down.circle.fill")
+                            .symbolRenderingMode(.hierarchical)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .accessibilityLabel("更多选项")
+                .accessibilityLabel((vm.project?.name ?? "Scrita") + "，组件与预览选项")
                 .accessibilityIdentifier("studio.more")
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    isPromptFocused = false
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("全局设置")
+                .accessibilityIdentifier("studio.settings")
 
                 Button {
                     vm.showExportSheet = true
@@ -210,13 +203,8 @@ struct StudioView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(presented: true)
         }
-        .sheet(isPresented: $vm.showModelPicker, onDismiss: {
-            if manageFromPicker {
-                manageFromPicker = false
-                showSettings = true
-            }
-        }) {
-            ModelPickerSheet { manageFromPicker = true }
+        .sheet(isPresented: $vm.showModelPicker, onDismiss: { vm.connectionHint = nil }) {
+            ModelPickerSheet(connectionHint: vm.connectionHint)
         }
         .sheet(isPresented: $vm.showExportSheet) {
             if let project = vm.project {
@@ -334,7 +322,7 @@ struct StudioView: View {
                 items: workspaceSegments,
                 selection: $vm.workspaceTab,
                 accent: accent,
-                height: 36
+                height: 40
             )
             .padding(.horizontal, 12)
 
@@ -344,10 +332,7 @@ struct StudioView: View {
                     StudioChatPane(
                         vm: vm,
                         accent: accent,
-                        isPromptFocused: $isPromptFocused,
-                        onOpenSettings: {
-                            showSettings = true
-                        }
+                        isPromptFocused: $isPromptFocused
                     )
                 case .code:
                     StudioCodePane(vm: vm, accent: accent)

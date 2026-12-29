@@ -171,6 +171,7 @@ struct TemplatePreviewSheet: View {
     @State private var family: WidgetFamily = .medium
     @State private var wallpaper: WidgetWallpaper = .minimal
     @State private var session = PreviewSession()
+    @State private var showNetworkDefaults = false
 
     private var isDark: Bool { colorScheme == .dark }
     private var accent: Color { store.accentColor(isDark: isDark) }
@@ -295,7 +296,8 @@ struct TemplatePreviewSheet: View {
                             .accessibilityIdentifier("template.run")
                         }
                         if !store.settings.allowLiveNetwork {
-                            Text("全局设置已关闭实时网络。").foregroundStyle(.secondary)
+                            Button("联网已关闭，前往「运行与联网」") { showNetworkDefaults = true }
+                                .accessibilityIdentifier("template.runtimeDefaults")
                         }
                         if let error = session.output?.result.errorMessage {
                             Text(error).foregroundStyle(.red)
@@ -335,6 +337,21 @@ struct TemplatePreviewSheet: View {
                 }
             }
             .previewInteractions(session)
+            .sheet(isPresented: $showNetworkDefaults) {
+                NavigationStack {
+                    RuntimePreferencesView().toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showNetworkDefaults = false }
+                        }
+                    }
+                }
+            }
+            .onChange(of: store.settings.allowLiveNetwork) { _, allowed in
+                if !allowed {
+                    session.networkEnabled = false
+                    session.stop()
+                }
+            }
             .onDisappear { session.reset() }
             .onAppear {
                 session.dialogsEnabled = store.settings.studio.dialogs

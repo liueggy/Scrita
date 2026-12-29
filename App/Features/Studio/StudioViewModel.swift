@@ -53,9 +53,18 @@ final class StudioViewModel {
         return shareToolSummary ? "\nScrita tools:\n" + toolSummary : ""
     }
 
+    private var collapsedBeforeCard = false
+
     func toggleCard(_ card: AssistantCard) {
-        localCard = localCard == card ? nil : card
-        if localCard != nil { isStageCollapsed = true }
+        guard !isGenerating else { return }
+        if localCard == card {
+            localCard = nil
+            isStageCollapsed = collapsedBeforeCard
+        } else {
+            if localCard == nil { collapsedBeforeCard = isStageCollapsed }
+            localCard = card
+            isStageCollapsed = true
+        }
     }
 
     func appendDraft(_ text: String) {
@@ -132,6 +141,27 @@ final class StudioViewModel {
     var posterShareURL: URL?
 
     var showModelPicker = false
+    var connectionHint: String?
+
+    /// Check setup before consuming a typed or dictated draft. Never resend
+    /// automatically after selecting a provider or returning from login.
+    func submitDraft() {
+        guard !isGenerating, !promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let store else { return }
+        guard let choice = store.activeProviderAndModel else {
+            connectionHint = "还没有可用模型。选好后回到对话再点发送，草稿已保留。"
+            showModelPicker = true
+            return
+        }
+        guard store.chatGPT.active?.id == choice.provider.id || KeychainStore.hasKey(for: choice.provider.id) else {
+            connectionHint = "请先为" + choice.provider.name + "配置密钥，或切换模型。草稿已保留。"
+            showModelPicker = true
+            return
+        }
+        let text = promptText
+        promptText = ""
+        startPromptTask(text)
+    }
     var showExportSheet = false
     var showHistorySheet = false
     var showLogsSheet = false

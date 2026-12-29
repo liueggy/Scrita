@@ -6,7 +6,7 @@ struct ModelPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    var onManageProviders: () -> Void
+    let connectionHint: String?
     @State private var query = ""
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
@@ -41,7 +41,29 @@ struct ModelPickerSheet: View {
                         }
                     }
                     .accessibilityIdentifier("models.chatgpt")
-                    if let account = store.chatGPT.active, account.enabled {
+                    NavigationLink {
+                        ProvidersSettingsView()
+                    } label: {
+                        HStack(spacing: 10) {
+                            ScritaIconBadge(symbol: "cpu", tint: accent, size: 26)
+                            Text("AI 服务商")
+                            Spacer()
+                            Text("模型与密钥").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("models.providers")
+                } header: {
+                    Text("连接方式")
+                } footer: {
+                    if let connectionHint {
+                        Text(connectionHint).accessibilityIdentifier("models.draftKept")
+                    } else if store.activeProviderAndModel == nil {
+                        Text("登录 ChatGPT 或添加服务商后，即可在这里选择模型。")
+                    }
+                }
+
+                if let account = store.chatGPT.active, account.enabled {
+                    Section("ChatGPT") {
                         ForEach(account.models.filter { query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) }) { model in
                             Button {
                                 store.chatGPT.selectModel(model.id)
@@ -57,8 +79,10 @@ struct ModelPickerSheet: View {
                         Link("管理用量", destination: ChatGPTAuthorization.usage)
                     }
                 }
-                if groupedProviders.isEmpty && store.chatGPT.selection == nil {
-                    ContentUnavailableView("暂无可见模型", systemImage: "cpu")
+                if groupedProviders.isEmpty && !query.isEmpty && !(store.chatGPT.active?.models.contains {
+                    $0.label.localizedCaseInsensitiveContains(query)
+                } ?? false) {
+                    ContentUnavailableView.search(text: query)
                 } else {
                     ForEach(groupedProviders, id: \.provider.id) { group in
                         Section(group.provider.name) {
@@ -94,18 +118,18 @@ struct ModelPickerSheet: View {
                     }
                 }
 
-                Section {
-                    Button {
-                        dismiss()
-                        onManageProviders()
-                    } label: {
-                        HStack {
-                            Text("管理服务商与模型")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                if query.isEmpty {
+                    Section("生成偏好") {
+                        Picker("思考程度", selection: Binding(
+                            get: { store.settings.reasoningEffort },
+                            set: { store.settings.reasoningEffort = $0; store.persistLocalSettings() }
+                        )) {
+                            ForEach(ReasoningEffort.allCases) { effort in
+                                Text(effort.menuTitle).tag(effort)
+                            }
                         }
+                        PreferenceToggle(.saver)
+                        NavigationLink("生成与提示词") { GenerationSettingsView() }
                     }
                 }
             }
@@ -116,10 +140,10 @@ struct ModelPickerSheet: View {
             .searchable(text: $query, prompt: "搜索模型")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    Button("完成") { dismiss() }.accessibilityIdentifier("models.done")
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 }

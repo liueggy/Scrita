@@ -26,14 +26,14 @@ struct VoicePromptField: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.accessibilityIdentifier = "assistant.composer"
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        view.addGestureRecognizer(context.coordinator.hold)
+        view.addGestureRecognizer(context.coordinator.touch.gesture)
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if coordinator.hold.isEnabled != enabled { coordinator.hold.isEnabled = enabled }
+        if coordinator.touch.gesture.isEnabled != enabled { coordinator.touch.gesture.isEnabled = enabled }
         view.accessibilityLabel = prompt
         view.accessibilityHint = enabled ? "长按说话，松手填入文字，上滑取消。双击编辑。" : "双击编辑"
         if view.text != text, view.markedTextRange == nil {
@@ -58,45 +58,17 @@ struct VoicePromptField: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate {
         var parent: VoicePromptField
-        private var origin: CGFloat = 0
-        private var tracking = false
-
         init(_ parent: VoicePromptField) { self.parent = parent }
 
-        lazy var hold: UILongPressGestureRecognizer = {
-            let gesture = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
-            gesture.minimumPressDuration = VoiceDraft.holdSeconds
-            gesture.allowableMovement = 14
-            gesture.delegate = self
-            return gesture
-        }()
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard parent.enabled, let view = gestureRecognizer.view as? UITextView,
-                  view.markedTextRange == nil,
-                  !view.isFirstResponder || view.selectedRange.length == 0 else { return false }
-            origin = touch.location(in: nil).y
-            return true
-        }
-
-        @objc private func handle(_ gesture: UILongPressGestureRecognizer) {
-            // Window coordinates remain stable even if the keyboard or banner moves the field.
-            let offset = Double(gesture.location(in: nil).y - origin)
-            switch gesture.state {
-            case .began:
-                tracking = true
-                parent.onHold()
-            case .changed:
-                if tracking { parent.onMove(offset) }
-            case .ended:
-                if tracking { parent.onLift(offset) }
-                tracking = false
-            case .cancelled, .failed:
-                if tracking { parent.onCancel() }
-                tracking = false
-            default: break
+        lazy var touch = VoiceHoldTracker { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .hold: parent.onHold()
+            case .move(let offset): parent.onMove(offset)
+            case .lift(let offset): parent.onLift(offset)
+            case .cancel: parent.onCancel()
             }
         }
 

@@ -9,13 +9,13 @@ struct StudioChatPane: View {
     @Bindable var vm: StudioViewModel
     let accent: Color
     var isPromptFocused: FocusState<Bool>.Binding
-    var onOpenSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followLatest = true
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
     @State private var voice = VoiceComposer()
+    @AppStorage(VoiceAssets.enabledKey) private var holdEnabled = true
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -54,7 +54,24 @@ struct StudioChatPane: View {
                     }
 
                     if let card = vm.localCard {
-                        Group {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack {
+                                Label("本机操作", systemImage: "iphone")
+                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                Spacer()
+                                Button {
+                                    isPromptFocused.wrappedValue = false
+                                    toggleCard(card)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("关闭向导")
+                                .accessibilityIdentifier("assistant.closeCard")
+                            }
                             if card == .lockLayout {
                                 AssistantLayoutGuide(vm: vm, accent: accent) {
                                     isPromptFocused.wrappedValue = true
@@ -65,7 +82,8 @@ struct StudioChatPane: View {
                                 }
                             }
                         }
-                        .padding(14)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
                         .scritaCardSurface(cornerRadius: 18)
                         .id(card.title)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
@@ -123,22 +141,66 @@ struct StudioChatPane: View {
         }
     }
 
-    // MARK: - Calm Empty State
+    // MARK: - Local starting points
 
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 24, weight: .light))
-                .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
-            Text("输入指令开始制作或修改组件")
-                .font(.subheadline)
-                .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+    private func toggleCard(_ card: AssistantCard) {
+        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+        isPromptFocused.wrappedValue = false
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.08)) {
+            vm.toggleCard(card)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 64)
     }
 
-    // MARK: - Message Bubbles
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text("快速开始").font(.headline)
+                Spacer()
+                Text("无需模型").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 5)
+            VStack(spacing: 0) {
+                startAction("选择改进方向", symbol: "checklist", hint: "填入草稿", id: "direction") {
+                    toggleCard(.direction)
+                }
+                Divider().padding(.leading, 56)
+                startAction("锁屏布局向导", symbol: "lock", hint: "试用布局", id: "lock") {
+                    toggleCard(.lockLayout)
+                }
+                Divider().padding(.leading, 56)
+                startAction("对比组件尺寸", symbol: "square.grid.2x2", hint: "离线预览", id: "matrix") {
+                    isPromptFocused.wrappedValue = false
+                    vm.showMatrixSheet = true
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        }
+        .padding(.vertical, 12)
+        .disabled(voice.busy)
+    }
+
+    private func startAction(_ title: String, symbol: String, hint: String, id: String,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ScritaIconBadge(symbol: symbol, tint: accent, size: 30)
+                Text(title).font(.subheadline.weight(.medium)).layoutPriority(1)
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.scritaPressable(scale: 0.987))
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("assistant.start." + id)
+    }
 
     @ViewBuilder
     private func messageRow(_ msg: ChatMessage, isLastMessage: Bool) -> some View {
@@ -322,9 +384,9 @@ struct StudioChatPane: View {
 
                         if msg.text.contains("服务商") || msg.text.contains("可用模型") || msg.text.contains("ChatGPT") {
                             Button {
-                                onOpenSettings()
+                                vm.showModelPicker = true
                             } label: {
-                                Text("前往设置")
+                                Text("管理模型")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 11)
@@ -489,7 +551,6 @@ struct StudioChatPane: View {
     private var composerBar: some View {
         let isEmptyPrompt = vm.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let focused = isPromptFocused.wrappedValue
-        let activeModel = store.activeProviderAndModel
 
         return VStack(spacing: 6) {
             if store.chatGPT.usingPlan {
@@ -503,7 +564,7 @@ struct StudioChatPane: View {
                 .padding(.horizontal, 8)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
                 if vm.editingMessageId != nil {
                     HStack(spacing: 6) {
                         Image(systemName: "pencil")
@@ -549,112 +610,11 @@ struct StudioChatPane: View {
 
                 VoiceInputRow(voice: voice, vm: vm, focus: isPromptFocused, accent: accent)
 
-                // Deck 2: Calm Accessory Row (+ / Model / Send)
-                HStack(spacing: 8) {
-                    Menu {
-                        Button("附加参考图", systemImage: "photo") {
-                            showPhotoPicker = true
-                        }
-
-                        Picker("思考程度", selection: Binding(
-                            get: { store.settings.reasoningEffort },
-                            set: { store.settings.reasoningEffort = $0; store.persist() }
-                        )) {
-                            ForEach(ReasoningEffort.allCases) { effort in
-                                Text(effort.menuTitle).tag(effort)
-                            }
-                        }
-
-                        Toggle(isOn: Binding(
-                            get: { store.settings.tokenSaverMode },
-                            set: { store.settings.tokenSaverMode = $0; store.persist() }
-                        )) {
-                            Label("省 Token 模式", systemImage: "leaf")
-                        }
-
-                        Divider()
-
-                        Button("AI 工具与知识库", systemImage: "wrench.and.screwdriver") {
-                            vm.showAITools = true
-                        }
-                        Button("锁屏布局向导", systemImage: "lock") {
-                            vm.toggleCard(.lockLayout)
-                        }
-                        Button("方向选择卡片", systemImage: "list.bullet.circle") {
-                            vm.toggleCard(.direction)
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                            .frame(width: 30, height: 30)
-                            .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("更多对话选项")
-                    .accessibilityIdentifier("assistant.menu")
-
-                    Button {
-                        vm.showModelPicker = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(activeModel?.model.label ?? "选择模型")
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 8, weight: .bold))
-                                .opacity(0.6)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                        .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
-                    }
-                    .buttonStyle(.scritaPressable)
-                    .accessibilityLabel("选择模型")
-                    .frame(maxWidth: 180, alignment: .leading)
-                    .disabled(vm.isGenerating)
-
-                    Spacer(minLength: 4)
-
-                    if vm.isGenerating {
-                        Button {
-                            vm.stopGeneration()
-                        } label: {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 32, height: 32)
-                                .background(accent, in: Circle())
-                        }
-                        .buttonStyle(.scritaPressable)
-                        .accessibilityLabel("暂停生成")
-                    } else {
-                        Button {
-                            let text = vm.promptText
-                            vm.promptText = ""
-                            isPromptFocused.wrappedValue = false
-                            vm.startPromptTask(text)
-                        } label: {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(isEmptyPrompt ? ScritaTheme.inkTertiary(isDark: isDark) : .white)
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    isEmptyPrompt ? ScritaTheme.elevatedCanvas(isDark: isDark) : accent,
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(.scritaPressable)
-                        .disabled(isEmptyPrompt)
-                        .accessibilityLabel("发送")
-                    }
-                }
+                composerActions(empty: isEmptyPrompt)
                 .disabled(voice.busy)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
             .background(ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -666,5 +626,111 @@ struct StudioChatPane: View {
             .shadow(color: .black.opacity(isDark ? 0.25 : 0.04), radius: 8, y: 2)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: focused)
         }
+    }
+
+    private func composerActions(empty: Bool) -> some View {
+        HStack(spacing: 4) {
+            Menu {
+                Button("附加参考图", systemImage: "photo") { showPhotoPicker = true }
+                Section("本机操作") {
+                    Button("锁屏布局向导", systemImage: "lock") { toggleCard(.lockLayout) }
+                    Button("方向选择卡片", systemImage: "list.bullet.circle") { toggleCard(.direction) }
+                    Button("对比组件尺寸", systemImage: "square.grid.2x2") { vm.showMatrixSheet = true }
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 34, height: 34)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("添加参考图或本机操作")
+            .accessibilityIdentifier("assistant.menu")
+            .disabled(vm.isGenerating)
+
+            Button {
+                isPromptFocused.wrappedValue = false
+                vm.showModelPicker = true
+            } label: {
+                HStack(spacing: 5) {
+                    Text(store.activeProviderAndModel?.model.label ?? "选择模型")
+                        .font(.footnote.weight(.medium)).lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.scritaPressable)
+            .accessibilityLabel("选择模型")
+            .accessibilityValue(store.activeProviderAndModel?.model.label ?? "未选择")
+            .accessibilityIdentifier("assistant.models")
+            .disabled(vm.isGenerating)
+
+            Button {
+                isPromptFocused.wrappedValue = false
+                vm.showAITools = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                    Text("AI 工具")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(vm.useFunctionCalling ? accent : Color.secondary)
+                .padding(.horizontal, 6)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .fixedSize()
+            .buttonStyle(.scritaPressable)
+            .accessibilityLabel("AI 工具与知识库")
+            .accessibilityIdentifier("assistant.tools")
+
+            Spacer(minLength: 0)
+            if holdEnabled {
+                Button {
+                    isPromptFocused.wrappedValue = false
+                    voice.setupPresented = true
+                } label: {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.scritaPressable)
+                .accessibilityLabel("语音输入设置与手势练习")
+                .accessibilityIdentifier("assistant.voiceSettings")
+                .disabled(vm.isGenerating)
+            }
+
+            Button {
+                if vm.isGenerating { vm.stopGeneration() }
+                else {
+                    isPromptFocused.wrappedValue = false
+                    vm.submitDraft()
+                }
+            } label: {
+                Image(systemName: vm.isGenerating ? "stop.fill" : "arrow.up")
+                    .font(.system(size: vm.isGenerating ? 12 : 16, weight: .bold))
+                    .foregroundStyle(empty && !vm.isGenerating ? Color.secondary : .white)
+                    .frame(width: 36, height: 36)
+                    .background(empty && !vm.isGenerating ? Color(.tertiarySystemFill) : accent, in: Circle())
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.scritaPressable)
+            .disabled(empty && !vm.isGenerating)
+            .accessibilityLabel(vm.isGenerating ? "暂停生成" : "发送")
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }

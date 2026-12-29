@@ -3,6 +3,15 @@ import ScritaCore
 import UIKit
 
 struct SystemAccessView: View {
+    var focus: SystemCapability? = nil
+
+    // A keyword hit brings the matching permission to the top. It still
+    // takes an explicit switch change and the regular runtime consent.
+    private var requests: [SystemCapability] {
+        guard let focus else { return SystemCapability.allCases }
+        return [focus] + SystemCapability.allCases.filter { $0 != focus }
+    }
+
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     @State private var demo: WidgetProject?
@@ -17,7 +26,7 @@ struct SystemAccessView: View {
         Binding(get: { store.settings.studio.system.contains(item) }, set: { enabled in
             if enabled { store.settings.studio.system.insert(item) }
             else { store.settings.studio.system.remove(item) }
-            store.persist()
+            store.persistLocalSettings()
         })
     }
 
@@ -27,13 +36,14 @@ struct SystemAccessView: View {
                 Text("自动预览使用示例数据。开启接口后，点「试运行」再点「应用运行」。除设备状态外，每次调用都需要你的确认。")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if !store.settings.studio.dialogs {
-                    Text("默认脚本表单已关闭，请在功能开关中开启后再试。").font(.footnote).foregroundStyle(.orange)
+                    NavigationLink("脚本表单已关闭，前往「运行与联网」") { RuntimePreferencesView() }
+                        .font(.footnote)
                 }
             } footer: {
                 Text("读取日历、提醒、位置或剪贴板时必须关闭实时网络。iOS 还会单独询问系统权限。")
             }
             Section("允许脚本请求") {
-                ForEach(SystemCapability.allCases) { item in
+                ForEach(requests) { item in
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle(isOn: allowed(item)) {
                             Label(item.title, systemImage: item.symbol)
@@ -41,7 +51,8 @@ struct SystemAccessView: View {
                         .accessibilityIdentifier("system.toggle." + item.id)
                         Text(item.detail).font(.caption).foregroundStyle(.secondary)
                         if item == .haptics && !store.settings.enableHaptics {
-                            Text("应用的触感反馈已在编辑器与预览中关闭。").font(.caption).foregroundStyle(.orange)
+                            NavigationLink("触感反馈已关闭，前往「外观与操作」") { AppearanceSettingsView() }
+                                .font(.footnote)
                         }
                         HStack(spacing: 10) {
                             Text(item.api)

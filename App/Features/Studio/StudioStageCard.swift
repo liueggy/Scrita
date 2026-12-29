@@ -6,6 +6,7 @@ struct StudioStageCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var familyNamespace
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @Bindable var vm: StudioViewModel
     let accent: Color
@@ -112,7 +113,7 @@ struct StudioStageCard: View {
     // MARK: - Expanded Studio Stage
 
     private var expandedStage: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             stageCanvas
             bottomControlDock
             if vm.showParameterBar, vm.project != nil {
@@ -186,76 +187,51 @@ struct StudioStageCard: View {
         }
     }
 
+    private var online: Bool { store.settings.allowLiveNetwork && vm.preview.networkEnabled }
+
     private var bottomControlDock: some View {
-        ScritaGlassContainer(spacing: 6) {
-            HStack(spacing: 8) {
-                // Clean native size switcher
-                HStack(spacing: 2) {
-                    ForEach([WidgetFamily.small, .medium, .large]) { choice in
-                        let active = vm.family == choice
-                        Button {
-                            ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                            withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.14)) {
-                                vm.selectFamily(choice)
-                            }
-                        } label: {
-                            Text(choice == .small ? "小" : (choice == .medium ? "中" : "大"))
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .frame(height: 26, alignment: .center)
-                                .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                                .background {
-                                    if active {
-                                        Capsule()
-                                            .fill(accent.opacity(0.14))
-                                            .matchedGeometryEffect(id: "stage.family.pill", in: familyNamespace)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("studio.family." + choice.rawValue)
-                        .accessibilityLabel(choice.displayName)
-                    }
-
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let compact = width < 358 || typeSize > .xLarge
+            HStack(spacing: 5) {
+                if compact {
                     Menu {
-                        ForEach(WidgetFamily.lockScreenChoices) { lf in
-                            Button(lf.displayName) {
-                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.14)) {
-                                    vm.selectFamily(lf)
-                                }
-                            }
-                        }
+                        familyChoices(WidgetFamily.allCases)
                     } label: {
-                        HStack(spacing: 3) {
-                            Text(vm.family.isLockScreen ? "锁·" + vm.family.shortLabel : "锁屏")
-                                .font(.caption.weight(.semibold))
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 8, weight: .bold))
-                                .opacity(0.6)
+                        HStack(spacing: 5) {
+                            Text(vm.family.isLockScreen ? "锁·" + vm.family.shortLabel : sizeTitle(vm.family))
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
                         }
-                        .padding(.horizontal, 8)
-                        .frame(height: 26, alignment: .center)
-                        .foregroundStyle(vm.family.isLockScreen ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                        .background {
-                            if vm.family.isLockScreen {
-                                Capsule()
-                                    .fill(accent.opacity(0.14))
-                                    .matchedGeometryEffect(id: "stage.family.pill", in: familyNamespace)
-                            }
-                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(height: 36)
+                        .scritaControlCapsule()
+                        .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(vm.family.isLockScreen ? vm.family.displayName : "锁屏布局")
-                    .accessibilityIdentifier("studio.lockFamilies")
+                    .accessibilityLabel("更换尺寸，" + vm.family.displayName)
+                    .accessibilityIdentifier("studio.allFamilies")
+                } else {
+                    familyStrip(wide: width >= 398)
                 }
-                .padding(3)
-                .frame(height: 32)
-                .scritaControlCapsule(interactive: true)
+                Spacer(minLength: 0)
+                Button {
+                    vm.showRunSettings = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: online ? "network" : "wifi.slash").font(.caption)
+                        Text(online ? "联网" : "离线").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(online ? accent : Color.secondary)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 48, minHeight: 34)
+                    .background(online ? accent.opacity(0.12) : Color.clear, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.scritaPressable)
+                .accessibilityLabel("运行与网络设置")
+                .accessibilityValue(online ? "联网" : "离线")
+                .accessibilityIdentifier("studio.runSettings")
 
-                Spacer(minLength: 4)
-
-                // Single primary Run button
                 Button {
                     ScritaHaptics.light(enabled: store.settings.enableHaptics)
                     if vm.isRunning {
@@ -264,16 +240,17 @@ struct StudioStageCard: View {
                         Task { await vm.runPreview(mode: .app) }
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: vm.isRunning ? "stop.fill" : "play.fill")
                             .font(.system(size: 10, weight: .bold))
-                        Text(vm.isRunning ? "停止" : "运行")
-                            .font(.caption.weight(.semibold))
+                        Text(vm.isRunning ? "停止" : "运行").font(.subheadline.weight(.semibold))
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 32)
+                    .frame(height: 36)
                     .foregroundStyle(.white)
-                    .background(accent, in: Capsule())
+                    .background(vm.isRunning ? Color.red : accent, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.scritaPressable)
                 .accessibilityLabel(vm.isRunning ? "停止" : "应用运行")
@@ -287,17 +264,93 @@ struct StudioStageCard: View {
                     }
                 } label: {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-                        .frame(width: 32, height: 32)
-                        .scritaControlCapsule(interactive: true)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 36)
+                        .scritaControlCapsule()
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.scritaPressable)
                 .accessibilityLabel("折叠预览")
             }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        .frame(height: 44)
+    }
+
+    private func sizeTitle(_ family: WidgetFamily) -> String {
+        family == .small ? "小" : (family == .medium ? "中" : "大")
+    }
+
+    private func select(_ family: WidgetFamily) {
+        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.14)) {
+            vm.selectFamily(family)
+        }
+    }
+
+    private func familyChoices(_ items: [WidgetFamily]) -> some View {
+        ForEach(items) { choice in
+            Button {
+                select(choice)
+            } label: {
+                if choice == vm.family {
+                    Label(choice.displayName, systemImage: "checkmark")
+                } else {
+                    Text(choice.displayName)
+                }
+            }
+        }
+    }
+
+    private func familyStrip(wide: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach([WidgetFamily.small, .medium, .large]) { choice in
+                let active = vm.family == choice
+                Button { select(choice) } label: {
+                    Text(sizeTitle(choice))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: wide ? 44 : 36, height: 32)
+                        .foregroundStyle(active ? accent : Color.primary)
+                        .background { if active { familyHighlight } }
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("studio.family." + choice.rawValue)
+                .accessibilityLabel(choice.displayName)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+
+            Menu {
+                familyChoices(WidgetFamily.lockScreenChoices)
+            } label: {
+                HStack(spacing: 3) {
+                    Text(vm.family.isLockScreen ? "锁·" + vm.family.shortLabel : "锁屏")
+                        .font(.caption.weight(.semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .frame(width: wide ? 64 : 55, height: 32)
+                .foregroundStyle(vm.family.isLockScreen ? accent : Color.primary)
+                .background { if vm.family.isLockScreen { familyHighlight } }
+                .frame(height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(vm.family.isLockScreen ? vm.family.displayName : "锁屏布局")
+            .accessibilityIdentifier("studio.lockFamilies")
+        }
+        .padding(.horizontal, 3)
+        .background { Capsule().fill(Color(.secondarySystemGroupedBackground)).frame(height: 38) }
+    }
+
+    private var familyHighlight: some View {
+        Capsule().fill(accent.opacity(0.13))
+            .matchedGeometryEffect(id: "stage.family.pill", in: familyNamespace)
     }
 
     private var parameterDrawer: some View {

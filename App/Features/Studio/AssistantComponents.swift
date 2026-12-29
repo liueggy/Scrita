@@ -357,38 +357,42 @@ struct AssistantToolsSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle("允许共享检查摘要", isOn: $vm.shareToolSummary)
+                    Toggle("共享检查摘要", isOn: $vm.shareToolSummary)
                         .accessibilityIdentifier("assistant.shareSummary")
-                    Text(verbatim: vm.toolSummary)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                } header: {
-                    Text("本次工作室会话")
-                } footer: {
-                    Text("摘要只包含尺寸、运行状态、开关和检查编号。代码与对话仍随请求发送。修复时的日志由设置单独控制。")
-                }
-                Section {
+                    DisclosureGroup("检查摘要预览") {
+                        Text(verbatim: vm.toolSummary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                     Toggle("启用模型函数调用", isOn: $vm.useFunctionCalling)
                         .accessibilityIdentifier("assistant.functionCalling")
                 } header: {
-                    Text("OpenAI 兼容服务商")
+                    Text("仅本次会话")
                 } footer: {
-                    Text(vm.useFunctionCalling
-                         ? "模型可按需查阅内置文档和获准共享的摘要。查阅后会追加一轮模型请求，可能产生费用。选项卡不会追加请求。"
-                         : "默认使用普通对话和选项卡。开启摘要共享时，每次发送会自动附上上方摘要。函数调用仅在本次工作室会话中有效。")
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(vm.shareToolSummary
+                             ? "摘要包含尺寸、运行状态、开关和检查编号。"
+                             : "不共享检查摘要。对话和代码仍会随指令发送。")
+                        Text(vm.useFunctionCalling
+                             ? "兼容模型可按需查阅内置文档和已共享的摘要。查阅后可能增加一轮模型费用。"
+                             : "模型仍可生成脚本和选项卡。联网、网页与登录由你控制。")
+                    }
                 }
-                Section {
-                    Text("AI 可以查阅内置 API 示例、生成脚本和提出选项。点击选项后可以修改内容，再决定是否发送。")
-                    Text("联网、网页、登录由你控制。请勿在聊天中输入令牌或密码。")
-                }
-                .font(.subheadline)
-                Section("可查阅的 API") {
+                Section("全局设置") {
+                    NavigationLink {
+                        AssistantPreferencesView()
+                    } label: {
+                        Label("新会话默认值与修复日志", systemImage: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("assistant.toolDefaults")
                     NavigationLink {
                         KnowledgeSkillsView()
                     } label: {
-                        Label("Skills 与本地知识库（RAG）", systemImage: "books.vertical")
+                        Label("Skills 与知识库", systemImage: "books.vertical")
                     }
+                }
+                Section("参考资料") {
                     DisclosureGroup("内置文档 · " + String(ScriptableAPIDocItem.all.count) + " 项") {
                         ForEach(ScriptableAPIDocItem.all) { doc in
                             VStack(alignment: .leading, spacing: 4) {
@@ -413,7 +417,7 @@ struct AssistantToolsSheet: View {
             .navigationTitle("AI 工具")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.accessibilityIdentifier("assistant.tools.done") }
             }
         }
     }

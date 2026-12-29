@@ -148,10 +148,25 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["返回编辑"].waitForExistence(timeout: 5))
         saveScreenshot(name: "10_ExpandedPreview")
         app.buttons["返回编辑"].firstMatch.tap()
-        more.tap()
-        app.buttons["运行与网络设置"].firstMatch.tap()
-        XCTAssertTrue(app.switches["studio.network"].waitForExistence(timeout: 5))
+        let access = app.buttons["studio.runSettings"].firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 8))
+        XCTAssertEqual(access.value as? String, "离线")
+        access.tap()
+        let network = app.switches["studio.network"].firstMatch
+        XCTAssertTrue(network.waitForExistence(timeout: 8))
         saveScreenshot(name: "11_RunSettings")
+        // Test only the preference. No script runs while it is on.
+        tapListSwitch(network, expecting: "1")
+        app.buttons["studio.runSettings.done"].tap()
+        let online = expectation(for: NSPredicate(format: "value == %@", "联网"), evaluatedWith: access)
+        wait(for: [online], timeout: 8)
+        saveScreenshot(name: "23_StudioNetwork")
+        access.tap()
+        XCTAssertTrue(network.waitForExistence(timeout: 8))
+        tapListSwitch(network, expecting: "0")
+        app.buttons["studio.runtimeDefaults"].tap()
+        XCTAssertTrue(app.navigationBars["运行与联网"].waitForExistence(timeout: 8))
+        saveScreenshot(name: "24_RuntimeDefaults")
     }
 
     @MainActor
@@ -190,10 +205,9 @@ final class ScritaSnapshotUITests: XCTestCase {
         let card = app.buttons["服务器监控"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15))
         card.tap()
-        let menu = app.buttons["assistant.menu"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        menu.tap()
-        app.buttons["AI 工具与知识库"].firstMatch.tap()
+        let tools = app.buttons["assistant.tools"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 10))
+        tools.tap()
         let share = app.switches["assistant.shareSummary"]
         let functions = app.switches["assistant.functionCalling"]
         XCTAssertTrue(functions.waitForExistence(timeout: 6))
@@ -206,10 +220,17 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertEqual(share.value as? String, "0")
         XCTAssertEqual(functions.value as? String, "1")
         saveScreenshot(name: "13_ToolPermissions")
-        app.buttons["完成"].firstMatch.tap()
-
-        menu.tap()
-        app.buttons["锁屏布局向导"].firstMatch.tap()
+        app.buttons["assistant.toolDefaults"].tap()
+        let defaults = app.switches["features.启用模型函数调用"].firstMatch
+        XCTAssertTrue(defaults.waitForExistence(timeout: 8))
+        XCTAssertEqual(defaults.value as? String, "0")
+        XCTAssertEqual(app.switches["features.共享检查摘要"].firstMatch.value as? String, "1")
+        app.navigationBars["AI 工具默认值"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["assistant.tools.done"].waitForExistence(timeout: 8))
+        app.buttons["assistant.tools.done"].tap()
+        let guide = app.buttons["assistant.start.lock"].firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 8))
+        guide.tap()
         let choose = app.buttons["assistant.choice.圆形 · 一个关键值"]
         XCTAssertTrue(choose.waitForExistence(timeout: 6))
         choose.tap()
@@ -266,8 +287,7 @@ final class ScritaSnapshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["发送"].isEnabled)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
         // Opening global settings from the editor must preserve unsent text.
-        app.buttons["studio.more"].firstMatch.tap()
-        app.buttons["全局设置"].firstMatch.tap()
+        app.buttons["studio.settings"].firstMatch.tap()
         let done = app.buttons["settings.done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 8))
         done.tap()

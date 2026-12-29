@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 
@@ -9,6 +10,25 @@ final class VoiceAssets {
     nonisolated static let languageKey = "voice.chineseScript"
 
     private(set) var ready = VoiceModelFiles.ready
+    private(set) var permission = AVAudioApplication.shared.recordPermission
+
+    func refreshPermission() {
+        permission = AVAudioApplication.shared.recordPermission
+    }
+
+    func summary(enabled: Bool, language: String) -> String {
+        if !enabled { return "已关闭" }
+        if let progress {
+            return progress >= 1 ? "校验模型中" : "下载中 " + progress.formatted(.percent.precision(.fractionLength(0)))
+        }
+        guard ready else { return message == nil ? "待下载模型" : "下载未完成" }
+        switch permission {
+        case .granted: return language == "zh-Hant" ? "繁体 · 就绪" : "简体 · 就绪"
+        case .undetermined: return "待授权麦克风"
+        default: return "麦克风已关闭"
+        }
+    }
+
     private(set) var progress: Double?
     private(set) var message: String?
     @ObservationIgnored private var task: Task<Void, Never>?
