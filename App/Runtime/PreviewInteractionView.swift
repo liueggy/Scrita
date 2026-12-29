@@ -170,7 +170,7 @@ private struct ScriptWebPage: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = PreviewWebView.make(configuration: config)
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.load(URLRequest(url: url))

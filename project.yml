@@ -99,6 +99,7 @@ targets:
     sources:
       - path: AppUITests
       - path: App/Voice/VoiceResampler.swift
+      - path: App/Runtime/PreviewWebView.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.liueggy.scrita.uitests
