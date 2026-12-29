@@ -54,17 +54,38 @@ struct NewWidgetSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Group {
-                        if family.isLockScreen {
-                            ScriptableStageView(
-                                output: lockPreview, family: family, wallpaper: isDark ? .obsidian : .minimal,
-                                finish: .standard, isRunning: loadingLockPreview
-                            )
-                            .task(id: [family.rawValue, name, selectedPreset.id, String(isDark)]) {
-                                await renderLockPreview()
+                    VStack(spacing: 12) {
+                        Group {
+                            if family.isLockScreen {
+                                ScriptableStageView(
+                                    output: lockPreview, family: family, wallpaper: isDark ? .obsidian : .minimal,
+                                    finish: .standard, isRunning: loadingLockPreview
+                                )
+                                .task(id: [family.rawValue, name, selectedPreset.id, String(isDark)]) {
+                                    await renderLockPreview()
+                                }
+                            } else {
+                                homeScreenSample
                             }
-                        } else {
-                            homeScreenSample
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(WidgetFamily.allCases) { f in
+                                    let active = family == f
+                                    Button {
+                                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                        withAnimation(.spring(duration: 0.28, bounce: 0.14)) {
+                                            family = f
+                                        }
+                                    } label: {
+                                        Text(f.shortLabel)
+                                            .scritaChipSurface(active: active, height: 28)
+                                    }
+                                    .buttonStyle(.scritaPressable(scale: 0.95))
+                                }
+                            }
+                            .padding(.horizontal, 2)
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -92,11 +113,13 @@ struct NewWidgetSheet: View {
                                 let active = selectedPresetId == preset.id
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                    selectedPresetId = preset.id
+                                    withAnimation(.spring(duration: 0.24)) {
+                                        selectedPresetId = preset.id
+                                    }
                                 } label: {
                                     VStack(spacing: 5) {
                                         ZStack(alignment: .bottomLeading) {
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                                 .fill(Color(hex: preset.background))
                                             HStack(spacing: 4) {
                                                 RoundedRectangle(cornerRadius: 2)
@@ -108,9 +131,9 @@ struct NewWidgetSheet: View {
                                             }
                                             .padding(8)
                                         }
-                                        .frame(width: 64, height: 40)
+                                        .frame(width: 66, height: 42)
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                                 .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 2 : 0.75)
                                         )
                                         Text(preset.name)
@@ -118,7 +141,7 @@ struct NewWidgetSheet: View {
                                             .foregroundStyle(active ? accent : .secondary)
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.scritaPressable(scale: 0.95))
                             }
                         }
                         .padding(.vertical, 4)
@@ -132,12 +155,14 @@ struct NewWidgetSheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(quickPrompts, id: \.label) { item in
-                                Button(item.label) {
+                                Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                                     initialPrompt = item.prompt
+                                } label: {
+                                    Text(item.label)
+                                        .scritaChipSurface(active: initialPrompt == item.prompt, height: 28)
                                 }
-                                .scritaChipSurface(active: false, height: 28)
-                                .buttonStyle(.plain)
+                                .buttonStyle(.scritaPressable(scale: 0.95))
                             }
                         }
                         .padding(.vertical, 2)
@@ -153,10 +178,13 @@ struct NewWidgetSheet: View {
                             Text("创建并进入工作台")
                                 .fontWeight(.semibold)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 42, alignment: .center)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .buttonStyle(.scritaPressable)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -176,44 +204,70 @@ struct NewWidgetSheet: View {
     }
 
     private var homeScreenSample: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "新组件" : name)
-                    .font(.caption.monospaced().weight(.semibold))
-                    .foregroundStyle(previewMuted)
-                Spacer()
-                Text(family.displayName)
-                    .font(.caption2.monospaced().weight(.semibold))
-                    .foregroundStyle(previewAccent)
-            }
-            Spacer()
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("01")
-                    .font(.system(size: 40, weight: .bold, design: .monospaced))
-                    .foregroundStyle(previewFg)
-                Circle()
-                    .fill(previewAccent)
-                    .frame(width: 8, height: 8)
-            }
-            HStack(spacing: 4) {
-                ForEach(0..<14, id: \.self) { idx in
-                    Circle()
-                        .fill(idx < 9 ? previewFg : previewMuted.opacity(0.32))
-                        .frame(width: 6, height: 6)
+        let isSmall = family == .small
+        let isLarge = family == .large
+        return HStack {
+            if isSmall { Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(projectName)
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(previewMuted)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(family.shortLabel)
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(previewAccent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(previewAccent.opacity(0.14), in: Capsule())
                 }
-                Spacer()
-                Text(selectedPreset.name)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(previewMuted)
+                Spacer(minLength: 6)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(isSmall ? "01" : "18MS")
+                        .font(.system(size: isSmall ? 34 : 40, weight: .bold, design: .monospaced))
+                        .foregroundStyle(previewFg)
+                    Circle()
+                        .fill(previewAccent)
+                        .frame(width: 8, height: 8)
+                }
+                if isLarge {
+                    HStack(spacing: 8) {
+                        ForEach(["CPU 24%", "MEM 51%", "NET OK"], id: \.self) { metric in
+                            Text(metric)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(previewMuted)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(previewMuted.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                }
+                HStack(spacing: 4) {
+                    ForEach(0..<(isSmall ? 8 : 14), id: \.self) { idx in
+                        Circle()
+                            .fill(idx < (isSmall ? 5 : 9) ? previewFg : previewMuted.opacity(0.30))
+                            .frame(width: 6, height: 6)
+                    }
+                    Spacer(minLength: 4)
+                    if !isSmall {
+                        Text(selectedPreset.name)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(previewMuted)
+                    }
+                }
             }
+            .padding(16)
+            .frame(width: isSmall ? 160 : nil, height: isLarge ? 192 : (isSmall ? 160 : 144))
+            .frame(maxWidth: isSmall ? nil : .infinity)
+            .background(previewBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(previewMuted.opacity(0.28), lineWidth: 0.75)
+            )
+            .shadow(color: .black.opacity(isDark ? 0.28 : 0.05), radius: 10, y: 4)
+            if isSmall { Spacer(minLength: 0) }
         }
-        .padding(16)
-        .frame(height: 138)
-        .background(previewBg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(previewMuted.opacity(0.28), lineWidth: 0.75)
-        )
     }
 
     private var projectName: String {

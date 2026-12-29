@@ -139,9 +139,10 @@ struct AppLogsView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
         .navigationTitle("运行与网络日志")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜索日志")
@@ -183,13 +184,22 @@ struct AppLogsView: View {
     }
 
     private func chip(title: String, active: Bool, tint: Color? = nil, action: @escaping () -> Void) -> some View {
-        let color = tint ?? accent
-        return Button(title, action: action)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .foregroundStyle(active ? .white : .primary)
-            .background(active ? AnyShapeStyle(color) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)), in: Capsule())
+        let isDark = colorScheme == .dark
+        let color = tint ?? ScritaTheme.inkPrimary(isDark: isDark)
+        let activeFg = tint != nil ? Color.white : ScritaTheme.inkOnPrimary(isDark: isDark)
+        return Button(action: action) {
+            Text(title)
+                .font(.caption.weight(active ? .semibold : .medium))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .foregroundStyle(active ? activeFg : ScritaTheme.inkPrimary(isDark: isDark))
+                .background(active ? color : ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(active ? Color.clear : ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(.scritaPressable(scale: 0.95))
     }
 
     private func levelColor(_ level: AppLogLevel) -> Color {

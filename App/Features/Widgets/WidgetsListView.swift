@@ -61,7 +61,7 @@ struct WidgetsListView: View {
     }
 
     private var libraryControls: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             HStack(spacing: 8) {
                 ScritaSearchBar(text: $searchText, prompt: "搜索组件", id: "library.search")
                 Menu {
@@ -70,46 +70,54 @@ struct WidgetsListView: View {
                     }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
-                        .scritaIconCircle(size: 44, active: sortMode != .pinnedFirst, accent: accent)
+                        .font(.system(size: 14, weight: .semibold))
+                        .scritaIconCircle(size: 40, active: sortMode != .pinnedFirst, accent: accent)
                 }
                 .accessibilityLabel("排序")
                 .accessibilityValue(sortMode.rawValue)
 
                 Button {
-                    store.settings.studio.compactLibrary.toggle()
+                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                    withAnimation(.spring(duration: 0.28, bounce: 0.12)) {
+                        store.settings.studio.compactLibrary.toggle()
+                    }
                     store.persist()
                 } label: {
                     Image(systemName: store.settings.studio.compactLibrary ? "rectangle.grid.1x2" : "list.bullet")
-                        .scritaIconCircle(size: 44, active: false, accent: accent)
+                        .font(.system(size: 14, weight: .semibold))
+                        .scritaIconCircle(size: 40, active: false, accent: accent)
                 }
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel(store.settings.studio.compactLibrary ? "切换到卡片" : "切换到紧凑列表")
                 .accessibilityValue(store.settings.studio.compactLibrary ? "紧凑" : "卡片")
                 .accessibilityIdentifier("library.density")
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
+
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     ForEach(filters, id: \.self) { chip in
                         let active = selectedFilter == chip
                         Button {
                             ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                            selectedFilter = chip
+                            withAnimation(.spring(duration: 0.24, bounce: 0.12)) {
+                                selectedFilter = chip
+                            }
                         } label: {
                             HStack(spacing: 4) {
-                                if chip == "置顶" { Image(systemName: "pin.fill").font(.caption2) }
+                                if chip == "置顶" {
+                                    Image(systemName: "pin.fill")
+                                        .font(.system(size: 10, weight: .semibold))
+                                }
                                 Text(chip)
                             }
-                            .font(.subheadline.weight(active ? .semibold : .regular))
-                            .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : .secondary)
-                            .padding(.horizontal, 11)
-                            .frame(minHeight: 31)
-                            .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : Color.clear, in: Capsule())
-                            .frame(minHeight: 42)
+                            .scritaChipSurface(active: active, height: 30)
+                            .frame(minHeight: 38)
                             .contentShape(Rectangle())
                         }
                         .accessibilityAddTraits(active ? .isSelected : [])
-                        .buttonStyle(.plain)
+                        .buttonStyle(.scritaPressable(scale: 0.95))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -119,29 +127,37 @@ struct WidgetsListView: View {
     }
 
     private func projectRow(_ project: WidgetProject) -> some View {
-        ZStack(alignment: .bottomTrailing) {
+        let isCompact = store.settings.studio.compactLibrary
+        return ZStack(alignment: isCompact ? .trailing : .bottomTrailing) {
             Button {
                 navigationPath.append(project.id)
             } label: {
-                WidgetRowCard(project: project, accent: accent, compact: store.settings.studio.compactLibrary)
+                WidgetRowCard(project: project, accent: accent, compact: isCompact)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.scritaPressable(scale: 0.986, opacity: 0.95))
             .accessibilityLabel(project.name)
             .contextMenu { projectActions(project) }
+
             Menu {
                 projectActions(project)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                    .frame(width: 32, height: 32)
+                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Circle())
+                    .overlay(
+                        Circle()
+                            .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                    )
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(project.name + "的操作")
             .accessibilityIdentifier("library.actions." + project.name)
-            .padding(.bottom, store.settings.studio.compactLibrary ? 18 : 8)
-            .padding(.trailing, 6)
+            .padding(.trailing, 8)
+            .padding(.bottom, isCompact ? 0 : 8)
         }
     }
 
@@ -371,6 +387,8 @@ private struct WidgetRowCard: View {
     let compact: Bool
     @Environment(\.colorScheme) private var colorScheme
 
+    private var isDark: Bool { colorScheme == .dark }
+
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "zh_Hans_CN")
@@ -379,46 +397,104 @@ private struct WidgetRowCard: View {
     }()
 
     private var thumbnail: some View {
-        WidgetLiveThumbnailView(project: project, family: project.preferredFamily,
-                                wallpaper: colorScheme == .dark ? .obsidian : .minimal)
+        ZStack {
+            WidgetLiveThumbnailView(
+                project: project,
+                family: project.preferredFamily,
+                wallpaper: isDark ? .obsidian : .minimal
+            )
             .clipShape(RoundedRectangle(cornerRadius: compact ? 11 : 15, style: .continuous))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .overlay(
+                RoundedRectangle(cornerRadius: compact ? 11 : 15, style: .continuous)
+                    .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+            )
+
+            if !compact {
+                VStack {
+                    HStack {
+                        if project.isPinned {
+                            HStack(spacing: 3) {
+                                Image(systemName: "pin.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("置顶")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(ScritaTheme.cardBackground(isDark: isDark).opacity(0.92), in: Capsule())
+                            .overlay(Capsule().strokeBorder(accent.opacity(0.28), lineWidth: 0.6))
+                        }
+                        Spacer()
+                        Text(project.preferredFamily.shortLabel)
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(ScritaTheme.cardBackground(isDark: isDark).opacity(0.90), in: Capsule())
+                            .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6))
+                    }
+                    Spacer()
+                }
+                .padding(8)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var caption: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                if project.isPinned {
-                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(accent)
+            HStack(spacing: 6) {
+                if compact && project.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accent)
                 }
-                Text(project.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Text(project.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                    .lineLimit(1)
                 Text("v\(project.currentVersion)")
-                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(accent)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(accent.opacity(0.10), in: Capsule())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(accent.opacity(0.11), in: Capsule())
             }
-            Text("\(project.category) · \(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HStack(spacing: 5) {
+                Text(project.category)
+                    .font(.caption)
+                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                Text("·")
+                    .font(.caption)
+                    .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
+                Text(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))
+                    .font(.caption)
+                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                if compact {
+                    Text("· \(project.preferredFamily.shortLabel)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
+                }
+            }
+            .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, 40)
+        .padding(.trailing, 42)
     }
 
     var body: some View {
         Group {
             if compact {
                 HStack(spacing: 12) {
-                    thumbnail.frame(width: 102, height: 60)
+                    thumbnail.frame(width: 104, height: 62)
                     caption
                 }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    thumbnail.frame(height: project.preferredFamily == .large ? 184 : 136)
-                    caption.padding(.horizontal, 5).padding(.bottom, 3)
+                    thumbnail.frame(height: project.preferredFamily == .large ? 186 : 140)
+                    caption.padding(.horizontal, 4).padding(.bottom, 3)
                 }
             }
         }

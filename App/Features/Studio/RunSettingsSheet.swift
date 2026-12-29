@@ -4,8 +4,11 @@ import ScritaCore
 struct RunSettingsSheet: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     @State private var confirmReset = false
+
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         @Bindable var session = vm.preview
@@ -32,7 +35,7 @@ struct RunSettingsSheet: View {
                          : "全局实时网络已关闭。可在设置的编辑器与预览页面开启。")
                 }
 
-                Section("默认设置") {
+                Section("全局默认与权限") {
                     NavigationLink("系统接口") { SystemAccessView() }
                     NavigationLink("功能开关") { FeatureDefaultsView() }
                 }
@@ -54,6 +57,8 @@ struct RunSettingsSheet: View {
                     Text("网页和 Request 分别使用临时 Cookie。更换代码、离开工作室或清除会话将移除 Cookie、虚拟 Keychain 和文件。不会注销服务器上的账号。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("运行设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -69,37 +74,62 @@ struct RunSettingsSheet: View {
 }
 
 struct RequestHistoryView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let requests: [PreviewTrace]
+
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         if requests.isEmpty {
-            ContentUnavailableView("本次没有请求", systemImage: "network",
-                                   description: Text("使用 Request 加载数据或图片后，在这里查看状态与耗时。"))
+            ContentUnavailableView("本次没有网络请求", systemImage: "network",
+                                   description: Text("使用 Request 加载数据或图片后，在此查看状态码与耗时。"))
         } else {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(requests) { request in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(request.method).font(.caption.bold())
-                                Text(verbatim: request.host).font(.callout.monospaced()).lineLimit(1)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text(request.method)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                Text(verbatim: request.host)
+                                    .font(.caption.monospaced().weight(.semibold))
+                                    .lineLimit(1)
                                 Spacer()
                                 if request.status > 0 {
+                                    let ok = (200..<400).contains(request.status)
+                                    let color = ok ? ScritaTheme.signalGreen(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)
                                     Text("\(request.status)")
-                                        .font(.caption.monospacedDigit().bold())
-                                        .foregroundStyle((200..<400).contains(request.status) ? Color.green : .orange)
+                                        .font(.caption2.monospacedDigit().weight(.bold))
+                                        .foregroundStyle(color)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(color.opacity(0.14), in: Capsule())
                                 }
                             }
-                            if let error = request.error { Text(error).font(.caption).foregroundStyle(.orange) }
+                            if let error = request.error {
+                                Text(error)
+                                    .font(.caption2)
+                                    .foregroundStyle(ScritaTheme.signalAmber(isDark: isDark))
+                            }
                             Text("\(request.milliseconds) ms · \(request.bytes) B")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
                         }
+                        .padding(12)
+                        .scritaCardSurface(cornerRadius: 14)
                     }
-                } footer: {
-                    Text("仅展示本次脚本的请求摘要，隐藏路径、查询参数、请求头和正文。")
+                    Text("仅展示请求摘要，自动隐藏路径、查询参数、请求头和正文。")
+                        .font(.caption2)
+                        .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
+                        .padding(.horizontal, 4)
+                        .padding(.top, 2)
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
-            .listStyle(.insetGrouped)
         }
     }
 }

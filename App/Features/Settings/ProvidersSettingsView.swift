@@ -17,10 +17,11 @@ struct ProvidersSettingsView: View {
                         ProviderDetailView(provider: provider)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "cpu")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(hasKey ? accent : .secondary)
-                                .frame(width: 28)
+                            ScritaIconBadge(
+                                symbol: "cpu",
+                                tint: hasKey ? accent : ScritaTheme.inkSecondary(isDark: colorScheme == .dark),
+                                size: 30
+                            )
 
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
@@ -54,6 +55,7 @@ struct ProvidersSettingsView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
                 }
                 .onDelete { offsets in
                     guard store.providers.count > 1 else { return }

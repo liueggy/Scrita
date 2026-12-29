@@ -11,6 +11,7 @@ private struct ScritaCharacterPair: CharacterPair {
 final class ScritaRunestoneTheme: Runestone.Theme {
     let font: UIFont
     let textColor: UIColor
+    let editorBackgroundColor: UIColor
     let gutterBackgroundColor: UIColor
     let gutterHairlineColor: UIColor
     let lineNumberColor: UIColor
@@ -30,33 +31,37 @@ final class ScritaRunestoneTheme: Runestone.Theme {
         self.highContrast = highContrast
         let cgSize = CGFloat(max(11, min(20, fontSize)))
         self.font = .monospacedSystemFont(ofSize: cgSize, weight: .regular)
-        self.lineNumberFont = .monospacedSystemFont(ofSize: max(10, cgSize - 1), weight: .regular)
+        self.lineNumberFont = .monospacedSystemFont(ofSize: max(10, cgSize - 1.5), weight: .regular)
 
         if isDark {
-            self.textColor = highContrast ? .white : UIColor(hex: "#E5E7EB")
-            let bg = highContrast ? UIColor.black : UIColor(hex: "#111216")
-            self.gutterBackgroundColor = bg
-            self.gutterHairlineColor = UIColor.white.withAlphaComponent(0.08)
-            self.lineNumberColor = UIColor(hex: "#6E6E73")
-            self.selectedLineBackgroundColor = UIColor.white.withAlphaComponent(0.06)
-            self.selectedLinesLineNumberColor = UIColor(hex: "#E5E7EB")
-            self.selectedLinesGutterBackgroundColor = bg
-            self.invisibleCharactersColor = UIColor.white.withAlphaComponent(0.18)
+            self.textColor = highContrast ? .white : UIColor(hex: "#F3F1EC")
+            let editorBg = highContrast ? UIColor.black : UIColor(hex: "#131311")
+            let gutterBg = highContrast ? UIColor(hex: "#0A0A09") : UIColor(hex: "#191916")
+            self.editorBackgroundColor = editorBg
+            self.gutterBackgroundColor = gutterBg
+            self.gutterHairlineColor = UIColor(hex: "#2C2C27")
+            self.lineNumberColor = UIColor(hex: "#6D6A62")
+            self.selectedLineBackgroundColor = UIColor.white.withAlphaComponent(0.055)
+            self.selectedLinesLineNumberColor = UIColor(hex: "#F3F1EC")
+            self.selectedLinesGutterBackgroundColor = gutterBg
+            self.invisibleCharactersColor = UIColor.white.withAlphaComponent(0.16)
             self.pageGuideHairlineColor = UIColor.white.withAlphaComponent(0.08)
-            self.pageGuideBackgroundColor = bg
+            self.pageGuideBackgroundColor = editorBg
             self.markedTextBackgroundColor = UIColor.white.withAlphaComponent(0.16)
         } else {
-            self.textColor = highContrast ? UIColor(hex: "#090D16") : UIColor(hex: "#0F172A")
-            let bg = highContrast ? UIColor.white : UIColor(hex: "#F8FAFC")
-            self.gutterBackgroundColor = bg
-            self.gutterHairlineColor = UIColor.black.withAlphaComponent(0.08)
-            self.lineNumberColor = UIColor(hex: "#94A3B8")
-            self.selectedLineBackgroundColor = UIColor.black.withAlphaComponent(0.04)
-            self.selectedLinesLineNumberColor = UIColor(hex: "#0F172A")
-            self.selectedLinesGutterBackgroundColor = bg
-            self.invisibleCharactersColor = UIColor.black.withAlphaComponent(0.18)
+            self.textColor = highContrast ? UIColor(hex: "#0A0A09") : UIColor(hex: "#181816")
+            let editorBg = highContrast ? UIColor.white : UIColor(hex: "#FCFBF7")
+            let gutterBg = highContrast ? UIColor(hex: "#F5F4EF") : UIColor(hex: "#F3EFE6")
+            self.editorBackgroundColor = editorBg
+            self.gutterBackgroundColor = gutterBg
+            self.gutterHairlineColor = UIColor(hex: "#E1DBD0")
+            self.lineNumberColor = UIColor(hex: "#969084")
+            self.selectedLineBackgroundColor = UIColor(hex: "#EBE6DA").withAlphaComponent(0.6)
+            self.selectedLinesLineNumberColor = UIColor(hex: "#181816")
+            self.selectedLinesGutterBackgroundColor = gutterBg
+            self.invisibleCharactersColor = UIColor.black.withAlphaComponent(0.16)
             self.pageGuideHairlineColor = UIColor.black.withAlphaComponent(0.08)
-            self.pageGuideBackgroundColor = bg
+            self.pageGuideBackgroundColor = editorBg
             self.markedTextBackgroundColor = UIColor.black.withAlphaComponent(0.08)
         }
     }
@@ -65,23 +70,23 @@ final class ScritaRunestoneTheme: Runestone.Theme {
         let base = highlightName.split(separator: ".").first.map(String.init) ?? highlightName
         switch base {
         case "comment":
-            return UIColor(hex: "#6B7280")
+            return isDark ? UIColor(hex: "#737067") : UIColor(hex: "#8C867A")
         case "keyword":
-            return isDark ? UIColor(hex: "#C084FC") : UIColor(hex: "#7C3AED")
+            return isDark ? UIColor(hex: "#FF6B6B") : UIColor(hex: "#C81E1E")
         case "string":
-            return isDark ? UIColor(hex: "#6EE7B7") : UIColor(hex: "#059669")
+            return isDark ? UIColor(hex: "#6EE7B7") : UIColor(hex: "#047857")
         case "number":
-            return isDark ? UIColor(hex: "#FCD34D") : UIColor(hex: "#D97706")
+            return isDark ? UIColor(hex: "#FCD34D") : UIColor(hex: "#B45309")
         case "function", "constructor":
-            return isDark ? UIColor(hex: "#60A5FA") : UIColor(hex: "#2563EB")
+            return isDark ? UIColor(hex: "#7DD3FC") : UIColor(hex: "#1D4ED8")
         case "type":
-            return isDark ? UIColor(hex: "#67E8F9") : UIColor(hex: "#0284C7")
+            return isDark ? UIColor(hex: "#C4B5FD") : UIColor(hex: "#4338CA")
         case "property":
-            return isDark ? UIColor(hex: "#FDA4AF") : UIColor(hex: "#BE123C")
+            return isDark ? UIColor(hex: "#FDA4AF") : UIColor(hex: "#9F1239")
         case "constant":
             return isDark ? UIColor(hex: "#FBBF24") : UIColor(hex: "#B45309")
         case "operator":
-            return isDark ? UIColor(hex: "#E5E7EB") : UIColor(hex: "#334155")
+            return isDark ? UIColor(hex: "#D6D3CB") : UIColor(hex: "#3F3D37")
         default:
             return nil
         }
@@ -115,8 +120,8 @@ struct ScritaCodeEditorView: UIViewRepresentable {
         tv.smartQuotesType = .no
         tv.smartDashesType = .no
         tv.keyboardType = .asciiCapable
-        tv.textContainerInset = UIEdgeInsets(top: 12, left: 6, bottom: 20, right: 12)
-        tv.lineHeightMultiplier = 1.28
+        tv.textContainerInset = UIEdgeInsets(top: 12, left: 8, bottom: 20, right: 12)
+        tv.lineHeightMultiplier = 1.3
         tv.characterPairs = [
             ScritaCharacterPair(leading: "(", trailing: ")"),
             ScritaCharacterPair(leading: "{", trailing: "}"),
@@ -129,7 +134,7 @@ struct ScritaCodeEditorView: UIViewRepresentable {
         let theme = ScritaRunestoneTheme(fontSize: fontSize, isDark: isDark, highContrast: highContrast)
         let state = TextViewState(text: text, theme: theme, language: .javaScript)
         tv.setState(state)
-        tv.backgroundColor = theme.gutterBackgroundColor
+        tv.backgroundColor = theme.editorBackgroundColor
         context.coordinator.lastUndoTrigger = undoTrigger
         context.coordinator.lastRedoTrigger = redoTrigger
         context.coordinator.lastThemeKey = "\(fontSize)-\(isDark)-\(highContrast)"
@@ -145,7 +150,7 @@ struct ScritaCodeEditorView: UIViewRepresentable {
             let theme = ScritaRunestoneTheme(fontSize: fontSize, isDark: isDark, highContrast: highContrast)
             let state = TextViewState(text: text, theme: theme, language: .javaScript)
             uiView.setState(state)
-            uiView.backgroundColor = theme.gutterBackgroundColor
+            uiView.backgroundColor = theme.editorBackgroundColor
             context.coordinator.lastThemeKey = themeKey
         }
 

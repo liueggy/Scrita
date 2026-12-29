@@ -41,6 +41,7 @@ private struct PreviewInteractions: ViewModifier {
 }
 
 private struct ScriptForm: View {
+    @Environment(\.colorScheme) private var colorScheme
     let prompt: PreviewPrompt
     let submit: (Int, [String]) -> Void
     @State private var values: [String]
@@ -87,6 +88,8 @@ private struct ScriptForm: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
             .navigationTitle("脚本交互")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -101,6 +104,7 @@ private struct ScriptForm: View {
 }
 
 private struct PreviewBrowser: View {
+    @Environment(\.colorScheme) private var colorScheme
     let url: URL
     let dataStore: WKWebsiteDataStore
     let finish: (Bool) -> Void
@@ -136,6 +140,7 @@ private struct PreviewBrowser: View {
                         }
                 }
             }
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
             .navigationTitle(host.isEmpty ? (url.host ?? "网页") : host)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -83,11 +83,13 @@ struct ExportSheet: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "wand.and.stars")
                                     Text("一键修复兼容建议 · 0 Token")
-                                        .fontWeight(.semibold)
+                                        .font(.caption.weight(.semibold))
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .center)
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: colorScheme == .dark))
+                                .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                                .background(ScritaTheme.subtleFill(isDark: colorScheme == .dark), in: Capsule())
                             }
-                            .scritaSecondaryButton()
+                            .buttonStyle(.scritaPressable)
                         }
                     }
                 }
@@ -132,10 +134,13 @@ struct ExportSheet: View {
                             Text("复制代码并打开 Scriptable")
                                 .fontWeight(.semibold)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .center)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .buttonStyle(.scritaPressable)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
                 } footer: {
                     Text("跳转后在新建脚本中粘贴，点击右下角 ▶ 即可交互预览与添加桌面组件。")
                 }
@@ -189,6 +194,8 @@ struct ExportSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
             .navigationTitle("导出至 Scriptable")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

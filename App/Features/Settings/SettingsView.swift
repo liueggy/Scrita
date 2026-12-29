@@ -112,6 +112,7 @@ struct SettingsView: View {
                     ContentUnavailableView.search(text: query)
                 } else {
                     List {
+                        let accent = store.accentColor(isDark: colorScheme == .dark)
                         ForEach(["账户与模型", "工作区", "诊断与数据"], id: \.self) { section in
                             let entries = filtered.filter { $0.section == section }
                             if !entries.isEmpty {
@@ -120,32 +121,57 @@ struct SettingsView: View {
                                         NavigationLink {
                                             destination(item)
                                         } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: item.icon)
-                                                    .foregroundStyle(.tint).frame(width: 23)
+                                            HStack(spacing: 12) {
+                                                ScritaIconBadge(symbol: item.icon, tint: accent, size: 28)
                                                 Text(item.rawValue)
+                                                    .font(.body)
                                                     .layoutPriority(1)
-                                                Spacer(minLength: 2)
-                                                Text(summary(item))
-                                                    .font(.subheadline).foregroundStyle(.secondary)
-                                                    .lineLimit(1)
+                                                Spacer(minLength: 4)
+                                                let badge = summary(item)
+                                                if !badge.isEmpty {
+                                                    Text(badge)
+                                                        .font(.subheadline)
+                                                        .foregroundStyle(.secondary)
+                                                        .lineLimit(1)
+                                                }
                                             }
-                                            .frame(minHeight: 32)
+                                            .frame(minHeight: 34)
                                         }
+                                        .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
                                         .accessibilityIdentifier("settings." + item.id)
                                     }
                                 }
                             }
                         }
                         if query.isEmpty {
-                            HStack(spacing: 10) {
-                                Image("ScritaLogo").resizable().frame(width: 32, height: 32)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                Text("Scrita").font(.headline)
-                                Spacer()
-                                Text(ScritaBuild.displayVersion).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Section {
+                                HStack(spacing: 12) {
+                                    Image("ScritaLogo")
+                                        .resizable()
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .strokeBorder(ScritaTheme.border(isDark: colorScheme == .dark), lineWidth: 0.6)
+                                        )
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Scrita")
+                                            .font(.subheadline.weight(.semibold))
+                                        Text("Scriptable Widget Studio")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(ScritaBuild.displayVersion)
+                                        .font(.caption.monospaced().weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(ScritaTheme.subtleFill(isDark: colorScheme == .dark), in: Capsule())
+                                }
+                                .padding(.vertical, 2)
+                                .listRowBackground(Color.clear)
                             }
-                            .listRowBackground(Color.clear)
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)

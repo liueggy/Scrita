@@ -9,15 +9,24 @@ struct ScriptableStageView: View {
     let finish: WidgetFinish
     let isRunning: Bool
     var expanded = false
+    var showBlueprintGrid = false
+    var showAmbientSlots = true
     var onTapURL: ((String) -> Void)? = nil
     var onWidgetAction: ((String, Bool?) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         ZStack {
             Self.wallpaperView(for: wallpaper)
+
+            if showAmbientSlots && !family.isLockScreen && output?.result.widget != nil {
+                ambientHomeGrid(for: family, lightBackdrop: Self.isLightBackdrop(wallpaper))
+                    .allowsHitTesting(false)
+            }
+
             Group {
                 if family.isLockScreen, let widget = output?.result.widget {
                     TimelineView(.everyMinute) { context in
@@ -37,14 +46,19 @@ struct ScriptableStageView: View {
                                 onWidgetAction: onWidgetAction,
                                 accessoryInk: Self.ink(for: wallpaper)
                             )
+                            .overlay {
+                                if showBlueprintGrid {
+                                    WidgetBlueprintOverlay(family: family, lightBackdrop: Self.isLightBackdrop(wallpaper))
+                                }
+                            }
                         }
                     }
                     .accessibilityIdentifier("preview.lock." + family.rawValue)
                 } else if let widget = output?.result.widget {
                     GeometryReader { proxy in
                         let size = family.previewSize
-                        let fit = min((proxy.size.width - 20) / CGFloat(size.width), (proxy.size.height - 20) / CGFloat(size.height))
-                        let scale = min(max(0.1, fit), expanded ? 2 : scaleFactor(for: family))
+                        let fit = min((proxy.size.width - 24) / CGFloat(size.width), (proxy.size.height - 24) / CGFloat(size.height))
+                        let scale = min(max(0.1, fit), expanded ? 1.42 : scaleFactor(for: family))
                         RenderedWidgetCard(
                             widget: widget,
                             canvasImages: output?.canvasImages ?? [:],
@@ -54,46 +68,166 @@ struct ScriptableStageView: View {
                             onTapURL: onTapURL,
                             onWidgetAction: onWidgetAction
                         )
+                        .overlay {
+                            if showBlueprintGrid {
+                                WidgetBlueprintOverlay(family: family, lightBackdrop: Self.isLightBackdrop(wallpaper))
+                            }
+                        }
                         .scaleEffect(scale)
                         .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.12), value: family)
                     }
                 } else if let result = output?.result, !isRunning {
                     VStack(spacing: 8) {
                         Image(systemName: result.errorMessage == nil ? "checkmark.circle" : "exclamationmark.triangle")
-                            .font(.title2)
+                            .font(.title3.weight(.semibold))
                         Text(result.errorMessage == nil ? "已运行，未输出组件" : "运行失败")
                             .font(.subheadline.weight(.semibold))
                         Text(result.errorMessage ?? "请使用 Script.setWidget 或 presentMedium 等方法")
-                            .font(.caption.monospaced()).lineLimit(2).multilineTextAlignment(.center)
+                            .font(.caption.monospaced())
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .opacity(0.75)
                     }
-                    .padding(.horizontal, 16)
-                    .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color.black : Color.white)
+                    .padding(.horizontal, 20)
+                    .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color(hex: "#181817") : Color.white)
                 } else if !isRunning {
                     Label("等待运行", systemImage: "play.circle")
-                        .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color.black : Color.white)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color(hex: "#181817") : Color.white)
                 } else {
-                    ProgressView()
-                        .tint(Self.isLightBackdrop(wallpaper) ? .secondary : .white)
+                    VStack(spacing: 8) {
+                        ProgressView()
+                            .tint(Self.isLightBackdrop(wallpaper) ? .secondary : .white)
+                        Text("正在渲染…")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color.black.opacity(0.55) : Color.white.opacity(0.65))
+                    }
                 }
             }
-            .opacity(isRunning ? 0.65 : 1.0)
-            .animation(.easeInOut(duration: 0.2), value: isRunning)
+            .opacity(isRunning && output?.result.widget != nil ? 0.84 : 1.0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isRunning)
+
+            // Non-intrusive live execution badge when re-rendering over an existing widget
+            if isRunning && output?.result.widget != nil {
+                VStack {
+                    HStack {
+                        HStack(spacing: 6) {
+                            ScritaStatusPulseDot(color: Color(hex: "#D71921"), pulsing: true, size: 6)
+                            Text("渲染中")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(Self.isLightBackdrop(wallpaper) ? Color(hex: "#181817") : .white)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(
+                            (Self.isLightBackdrop(wallpaper) ? Color.white : Color(hex: "#1E1E1C")).opacity(0.92),
+                            in: Capsule()
+                        )
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(10)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+
+            if showBlueprintGrid {
+                VStack {
+                    HStack {
+                        Text("\(family.shortLabel) · \(Int(family.previewSize.width))×\(Int(family.previewSize.height)) pt")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(Color(hex: "#D71921"), in: Capsule())
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(10)
+                .allowsHitTesting(false)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: stageHeight)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Self.isLightBackdrop(wallpaper) ? Color.black.opacity(0.08) : Color.white.opacity(0.10), lineWidth: 0.75)
+                .strokeBorder(
+                    Self.isLightBackdrop(wallpaper) ? Color.black.opacity(0.09) : Color.white.opacity(0.12),
+                    lineWidth: 0.75
+                )
         )
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: wallpaper)
+    }
+
+    /// Subtle ghost outlines representing neighboring iPhone Home Screen slots around the active widget.
+    private func ambientHomeGrid(for family: WidgetFamily, lightBackdrop: Bool) -> some View {
+        let stroke = lightBackdrop ? Color.black.opacity(0.045) : Color.white.opacity(0.06)
+        let fill = lightBackdrop ? Color.black.opacity(0.016) : Color.white.opacity(0.02)
+        return GeometryReader { proxy in
+            let w = proxy.size.width
+            let h = proxy.size.height
+            ZStack {
+                if family == .small {
+                    // Flanking ghost 2×2 app icon clusters on left and right
+                    HStack(spacing: 176) {
+                        ghostIconQuad(fill: fill, stroke: stroke)
+                        ghostIconQuad(fill: fill, stroke: stroke)
+                    }
+                    .position(x: w / 2, y: h / 2)
+                } else if family == .medium && expanded {
+                    VStack(spacing: 180) {
+                        ghostIconRow(fill: fill, stroke: stroke)
+                        ghostIconRow(fill: fill, stroke: stroke)
+                    }
+                    .position(x: w / 2, y: h / 2)
+                }
+            }
+        }
+    }
+
+    private func ghostIconQuad(fill: Color, stroke: Color) -> some View {
+        VStack(spacing: 14) {
+            ForEach(0..<2, id: \.self) { _ in
+                HStack(spacing: 14) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(fill)
+                            .frame(width: 52, height: 52)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(stroke, lineWidth: 0.75)
+                            )
+                    }
+                }
+            }
+        }
+    }
+
+    private func ghostIconRow(fill: Color, stroke: Color) -> some View {
+        HStack(spacing: 20) {
+            ForEach(0..<4, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(fill)
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .strokeBorder(stroke, lineWidth: 0.75)
+                    )
+            }
+        }
     }
 
     private var stageHeight: CGFloat {
         if family == .accessoryInline { return expanded ? 214 : 138 }
-        if expanded { return family.isLockScreen ? 292 : (family == .large ? 390 : 298) }
+        if expanded { return family.isLockScreen ? 292 : (family == .large ? 392 : 298) }
         switch family {
         case .large: return 226
-        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 196
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline: return 194
         case .small, .medium: return 188
         }
     }
@@ -118,30 +252,23 @@ struct ScriptableStageView: View {
         }
     }
 
+    static func swatchColor(for wallpaper: WidgetWallpaper) -> Color {
+        switch wallpaper {
+        case .minimal: return Color(hex: "#ECE8DF")
+        case .sunset: return Color(hex: "#DFD8CA")
+        case .ocean: return Color(hex: "#F7F7F5")
+        case .obsidian: return Color(hex: "#121211")
+        case .indigo: return Color(hex: "#232528")
+        case .aurora: return Color(hex: "#13221B")
+        }
+    }
+
     /// Flat matte studio backdrop with subtle Nothing-inspired dot-matrix grid (zero gradients).
     static func wallpaperView(for wallpaper: WidgetWallpaper) -> some View {
-        let base: Color
-        let dot: Color
-        switch wallpaper {
-        case .minimal:
-            base = Color(hex: "#ECE8DF")
-            dot = Color(hex: "#181817").opacity(0.09)
-        case .sunset:
-            base = Color(hex: "#E1DCD1")
-            dot = Color(hex: "#181817").opacity(0.10)
-        case .ocean:
-            base = Color(hex: "#F6F6F4")
-            dot = Color(hex: "#181817").opacity(0.08)
-        case .obsidian:
-            base = Color(hex: "#111110")
-            dot = Color.white.opacity(0.10)
-        case .indigo:
-            base = Color(hex: "#1D1E20")
-            dot = Color.white.opacity(0.10)
-        case .aurora:
-            base = Color(hex: "#101915")
-            dot = Color.white.opacity(0.10)
-        }
+        let base = swatchColor(for: wallpaper)
+        let dot: Color = isLightBackdrop(wallpaper)
+            ? Color(hex: "#181817").opacity(0.085)
+            : Color.white.opacity(0.10)
         return ZStack {
             base
             Canvas { context, size in
@@ -158,6 +285,48 @@ struct ScriptableStageView: View {
                 }
             }
         }
+    }
+}
+
+/// CAD-style safe-area margin, center crosshair, and registration overlay for precision widget layout inspection.
+private struct WidgetBlueprintOverlay: View {
+    let family: WidgetFamily
+    let lightBackdrop: Bool
+
+    var body: some View {
+        let margin: CGFloat = family == .accessoryInline ? 2 : (family.isLockScreen ? 6 : 14)
+        let guideColor = Color(hex: "#D71921")
+        Canvas { context, size in
+            let fullRect = CGRect(origin: .zero, size: size)
+            let safeRect = fullRect.insetBy(dx: margin, dy: margin)
+
+            // Safe area dashed box
+            if safeRect.width > 8 && safeRect.height > 8 {
+                var safePath = Path()
+                safePath.addRect(safeRect)
+                context.stroke(
+                    safePath,
+                    with: .color(guideColor.opacity(0.58)),
+                    style: StrokeStyle(lineWidth: 0.85, dash: [3, 3])
+                )
+            }
+
+            // Center crosshair ticks
+            let cx = size.width / 2
+            let cy = size.height / 2
+            var cross = Path()
+            cross.move(to: CGPoint(x: cx - 7, y: cy))
+            cross.addLine(to: CGPoint(x: cx + 7, y: cy))
+            cross.move(to: CGPoint(x: cx, y: cy - 7))
+            cross.addLine(to: CGPoint(x: cx, y: cy + 7))
+            context.stroke(cross, with: .color(guideColor.opacity(0.75)), lineWidth: 0.9)
+
+            // Outer border
+            var border = Path()
+            border.addRect(fullRect.insetBy(dx: 0.5, dy: 0.5))
+            context.stroke(border, with: .color(guideColor.opacity(0.45)), lineWidth: 0.8)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -220,6 +389,10 @@ struct RenderedWidgetCard: View {
         family.isLockScreen ? (accessoryInk ?? (isDark ? .white : .black)) : nil
     }
 
+    private var defaultTextInk: Color {
+        isDark ? .white : Color(hex: "#181817")
+    }
+
     private var targetSize: CGSize {
         let s = family.previewSize
         return CGSize(width: s.width, height: s.height)
@@ -250,6 +423,8 @@ struct RenderedWidgetCard: View {
         let layout = inline
             ? AnyLayout(HStackLayout(spacing: spacing))
             : AnyLayout(VStackLayout(alignment: round ? .center : .leading, spacing: spacing))
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous)
+
         let card = layout {
             ForEach(Array(widget.children.enumerated()), id: \.offset) { _, element in
                 renderElement(element, inHorizontalStack: inline)
@@ -258,22 +433,28 @@ struct RenderedWidgetCard: View {
         .padding(contentPadding)
         .frame(width: targetSize.width, height: targetSize.height, alignment: round || inline ? .center : .leading)
         .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous))
+        .clipShape(shape)
         .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous)
-                .strokeBorder(Color.black.opacity(family.isLockScreen ? 0 : (isDark ? 0.35 : 0.08)), lineWidth: 0.75)
+            shape.strokeBorder(
+                family.isLockScreen
+                    ? Color.clear
+                    : (isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)),
+                lineWidth: 0.75
+            )
         )
-        .shadow(color: .black.opacity(family.isLockScreen ? 0 : 0.14), radius: 10, y: 4)
+        .shadow(color: .black.opacity(family.isLockScreen ? 0 : 0.06), radius: 2, y: 1)
+        .shadow(color: .black.opacity(family.isLockScreen ? 0 : 0.14), radius: 14, y: 6)
         .saturation(family.isLockScreen ? 0 : (finish == .tinted ? 0.42 : 1.0))
 
         if let url = widget.url, !url.isEmpty, let onTapURL {
-            card.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: round ? .circular : .continuous))
+            card.contentShape(shape)
                 .onTapGesture { onTapURL(url) }
         } else {
             card
         }
     }
 
+    /// Preserved exclusively for rendering imported third-party Scriptable scripts using `LinearGradient`.
     private func makeGradient(_ grad: WidgetGradientValue) -> LinearGradient {
         let start = UnitPoint(x: grad.startPoint.x, y: grad.startPoint.y)
         let end = UnitPoint(x: grad.endPoint.x, y: grad.endPoint.y)
@@ -307,7 +488,7 @@ struct RenderedWidgetCard: View {
         } else if let bg = widget.backgroundColor {
             Color(hex: bg.hex(isDark: isDark), alpha: bg.alpha)
         } else {
-            Color(hex: "#141826")
+            Color(hex: isDark ? "#161614" : "#FFFFFF")
         }
     }
 
@@ -324,13 +505,13 @@ struct RenderedWidgetCard: View {
                 .resizable()
                 .aspectRatio(contentMode: .fill)
         } else {
-            Color(hex: "#141826")
+            Color(hex: isDark ? "#161614" : "#FFFFFF")
         }
     }
 
     private func linked<V: View>(_ view: V, to url: String?) -> AnyView {
         guard let url, !url.isEmpty, let onTapURL else { return AnyView(view) }
-        return AnyView(Button { onTapURL(url) } label: { view }.buttonStyle(.plain))
+        return AnyView(Button { onTapURL(url) } label: { view }.buttonStyle(.scritaPressable))
     }
 
     private func renderElement(_ element: WidgetElement, inHorizontalStack: Bool = false) -> AnyView {
@@ -345,7 +526,7 @@ struct RenderedWidgetCard: View {
             return AnyView(Spacer(minLength: 0))
 
         case .text(let node):
-            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? defaultTextInk
             let textAlign: TextAlignment = {
                 switch node.alignment {
                 case "center": return .center
@@ -373,7 +554,7 @@ struct RenderedWidgetCard: View {
 
         case .date(let node):
             let date = Date(timeIntervalSince1970: node.timestampMs / 1000.0)
-            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+            let color = ink ?? node.textColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? defaultTextInk
             let baseDate = Text(date, style: dateStyle(node.style))
                 .font(swiftUIFont(node.font))
                 .foregroundStyle(color.opacity(node.textOpacity))
@@ -437,7 +618,7 @@ struct RenderedWidgetCard: View {
             } label: {
                 pill.contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.scritaPressable(scale: 0.94))
             .accessibilityLabel(ctrl.title)
             .accessibilityValue(isToggle ? (isOn ? "开" : "关") : "")
             .accessibilityIdentifier("widget.action." + actionId)
@@ -491,7 +672,7 @@ struct RenderedWidgetCard: View {
                     .resizable()
                     .aspectRatio(contentMode: node.contentMode == "fill" ? .fill : .fit)
             } else if let symbol = node.sfSymbolName {
-                let tint = ink ?? node.tintColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? .white
+                let tint = ink ?? node.tintColor.map { Color(hex: $0.hex(isDark: isDark), alpha: $0.alpha) } ?? defaultTextInk
                 Image(systemName: symbol)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -579,14 +760,14 @@ struct RenderedWidgetCard: View {
             } label: {
                 styled
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.scritaPressable(scale: 0.96))
         } else if let url = stack.url, !url.isEmpty, let onTapURL {
             Button {
                 onTapURL(url)
             } label: {
                 styled
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.scritaPressable(scale: 0.96))
         } else {
             styled
         }
@@ -698,5 +879,4 @@ struct WidgetLiveThumbnailView: View {
             await cache.ensureRendered(project: project, family: family, isDark: isDark)
         }
     }
-
 }

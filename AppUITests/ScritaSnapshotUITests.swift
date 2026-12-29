@@ -24,16 +24,16 @@ final class ScritaSnapshotUITests: XCTestCase {
             sleep(3)
             saveScreenshot(name: "02_Studio")
 
-            // Switch to Code tab (Runestone Tree-sitter JS editor + v2 toolbar)
-            let codeTab = app.segmentedControls.buttons["代码"].firstMatch
+            // Switch to Code tab (Runestone Tree-sitter JS editor + v4 IDE toolbar)
+            let codeTab = app.buttons["studio.tab.code"].firstMatch
             if codeTab.waitForExistence(timeout: 5) {
                 codeTab.tap()
                 sleep(1)
                 saveScreenshot(name: "03_StudioCode")
             }
 
-            // Switch to Inspector tab (Console / Sandbox / Preflight)
-            let inspectorTab = app.segmentedControls.buttons["检查"].firstMatch
+            // Switch to Inspector tab (Telemetry / Console / Sandbox / Preflight)
+            let inspectorTab = app.buttons["studio.tab.inspector"].firstMatch
             if inspectorTab.waitForExistence(timeout: 5) {
                 inspectorTab.tap()
                 sleep(1)
@@ -129,6 +129,12 @@ final class ScritaSnapshotUITests: XCTestCase {
         option.tap()
         let node = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "NODE / SGP")).firstMatch
         XCTAssertTrue(node.waitForExistence(timeout: 10))
+        let grid = app.buttons["studio.grid"].firstMatch
+        if grid.waitForExistence(timeout: 5) {
+            grid.tap()
+            saveScreenshot(name: "02b_BlueprintGrid")
+            grid.tap()
+        }
         app.buttons["studio.focus"].tap()
         XCTAssertTrue(app.buttons["返回编辑"].waitForExistence(timeout: 5))
         saveScreenshot(name: "10_ExpandedPreview")

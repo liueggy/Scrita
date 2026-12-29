@@ -12,6 +12,14 @@ struct ToolkitView: View {
         case api = "接口"
         case references = "参考"
         var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .themes: return "paintpalette"
+            case .symbols: return "sparkles.square.filled.on.square"
+            case .api: return "network"
+            case .references: return "book.closed"
+            }
+        }
     }
 
     @State private var activeSection: ToolSection = .themes
@@ -21,17 +29,18 @@ struct ToolkitView: View {
     private var isDark: Bool { colorScheme == .dark }
     private var accent: Color { store.accentColor(isDark: isDark) }
 
+    private var segmentItems: [ScritaSegmentItem<ToolSection>] {
+        ToolSection.allCases.map {
+            ScritaSegmentItem(id: $0, title: $0.rawValue, symbol: $0.symbol)
+        }
+    }
+
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 10) {
-                Picker("工具", selection: $activeSection) {
-                    ForEach(ToolSection.allCases) { sec in
-                        Text(sec.rawValue).tag(sec)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
+                ScritaSegmentedBar(items: segmentItems, selection: $activeSection, accent: accent, height: 36)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
 
                 Group {
                     switch activeSection {
@@ -340,10 +349,12 @@ private struct IconsLibrarySection: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Picker("图标来源", selection: $source) {
-                    ForEach(IconSource.allCases) { s in Text(s.rawValue).tag(s) }
-                }
-                .pickerStyle(.segmented)
+                ScritaSegmentedBar(
+                    items: IconSource.allCases.map { ScritaSegmentItem(id: $0, title: $0.rawValue) },
+                    selection: $source,
+                    accent: accent,
+                    height: 34
+                )
 
                 // Flat matte inspector swatch (zero gradients)
                 HStack(spacing: 12) {

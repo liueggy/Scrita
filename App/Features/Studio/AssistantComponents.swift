@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ScritaCore
 
 struct AssistantActivity: View {
@@ -22,7 +23,8 @@ struct AssistantActivity: View {
             }
             .accessibilityHidden(true)
             Text(label)
-                .font(.caption.weight(.medium)).monospacedDigit()
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: label)
@@ -58,25 +60,34 @@ struct StreamingProse: View {
 }
 
 private struct AssistantOptions: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: AssistantCard
     let accent: Color
     @Binding var selected: Set<String>
 
+    private var isDark: Bool { colorScheme == .dark }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(verbatim: card.title).font(.subheadline.weight(.semibold))
+                Text(verbatim: card.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                 Spacer(minLength: 4)
                 if !card.choices.isEmpty {
                     Text(card.multiple ? "可多选" : "单选")
-                        .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                 }
             }
             ForEach(card.choices, id: \.self) { choice in
                 let active = selected.contains(choice)
                 Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.12)) {
                         if active { _ = selected.remove(choice) }
                         else if card.multiple { _ = selected.insert(choice) }
                         else { selected = [choice] }
@@ -84,16 +95,27 @@ private struct AssistantOptions: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(active ? accent : Color.secondary)
-                        Text(verbatim: choice).font(.subheadline).multilineTextAlignment(.leading)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(active ? accent : ScritaTheme.inkTertiary(isDark: isDark))
+                        Text(verbatim: choice)
+                            .font(.subheadline.weight(active ? .medium : .regular))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
                     .frame(minHeight: 42)
-                    .background(active ? accent.opacity(0.09) : Color.secondary.opacity(0.07),
-                                in: RoundedRectangle(cornerRadius: 12))
+                    .background(
+                        active ? accent.opacity(isDark ? 0.16 : 0.09) : ScritaTheme.elevatedCanvas(isDark: isDark),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(active ? accent.opacity(0.45) : ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable(scale: 0.985))
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .accessibilityIdentifier("assistant.choice." + choice)
             }
@@ -104,6 +126,7 @@ private struct AssistantOptions: View {
 /// A local, user-driven flow for trying a full card interaction before a
 /// provider is configured. Only these two built-in cards may change switches.
 struct AssistantLayoutGuide: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var vm: StudioViewModel
     let accent: Color
@@ -112,17 +135,23 @@ struct AssistantLayoutGuide: View {
     @State private var step = Step.layout
     @State private var selected = Set<String>()
 
+    private var isDark: Bool { colorScheme == .dark }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("本地预览", systemImage: "lock")
+                Label("本地锁屏向导", systemImage: "lock.fill")
                 Spacer()
-                Text("不请求模型")
+                Text("0 Token · 本地预览")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
             }
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+
             if vm.isRunning {
                 AssistantActivity(label: "正在预览" + vm.family.displayName, accent: accent)
             }
+
             switch step {
             case .layout:
                 AssistantOptions(card: .lockLayout, accent: accent, selected: $selected)
@@ -134,11 +163,20 @@ struct AssistantLayoutGuide: View {
                     selected = Set(zip(AssistantCard.previewSettings.choices, values).compactMap { $0.1 ? $0.0 : nil })
                     step = .preferences
                 } label: {
-                    Label("预览选择", systemImage: "arrow.right").frame(maxWidth: .infinity, minHeight: 32)
+                    HStack(spacing: 6) {
+                        Text("预览选择")
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.bold))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background(selected.isEmpty || vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
                 }
+                .buttonStyle(.scritaPressable)
                 .disabled(selected.isEmpty || vm.isRunning)
-                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("assistant.previewSelection")
+
             case .preferences:
                 AssistantOptions(card: .previewSettings, accent: accent, selected: $selected)
                 Button {
@@ -151,13 +189,20 @@ struct AssistantLayoutGuide: View {
                     vm.preview.dialogsEnabled = selected.contains(items[2])
                     step = .done
                 } label: {
-                    Text("应用设置").frame(maxWidth: .infinity, minHeight: 32)
+                    Text("应用设置")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.scritaPressable)
                 .disabled(vm.isRunning)
                 .accessibilityIdentifier("assistant.applySettings")
+
             case .done:
-                Text("已更新预览").font(.subheadline.weight(.semibold))
+                Text("已更新预览")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                 VStack(spacing: 6) {
                     LabeledContent("尺寸", value: vm.family.displayName)
                     LabeledContent("壁纸", value: vm.wallpaper.label)
@@ -165,19 +210,38 @@ struct AssistantLayoutGuide: View {
                     LabeledContent("脚本表单", value: vm.preview.dialogsEnabled ? "已开启" : "已关闭")
                 }
                 .font(.caption)
-                HStack {
-                    Button("再选布局") {
+                .padding(10)
+                .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                HStack(spacing: 8) {
+                    Button {
                         selected.removeAll()
                         step = .layout
                         vm.isStageCollapsed = true
+                    } label: {
+                        Text("再选布局")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                     }
-                    Button("填入优化要求") {
+                    .buttonStyle(.scritaPressable)
+
+                    Button {
                         vm.appendDraft("请针对\(vm.family.displayName)优化当前脚本，精简文字和间距、适配单色背景，并保留点击入口。")
                         vm.localCard = nil
                         onDraft()
+                    } label: {
+                        Text("填入优化要求")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(accent, in: Capsule())
                     }
+                    .buttonStyle(.scritaPressable)
                 }
-                .buttonStyle(.bordered)
             }
         }
         .font(.subheadline.weight(.medium))
@@ -187,6 +251,7 @@ struct AssistantLayoutGuide: View {
 }
 
 struct AssistantChoiceView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     let card: AssistantCard
     let accent: Color
@@ -194,14 +259,23 @@ struct AssistantChoiceView: View {
     @State private var selected = Set<String>()
     @State private var note = ""
 
+    private var isDark: Bool { colorScheme == .dark }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 10) {
             AssistantOptions(card: card, accent: accent, selected: $selected)
+
             if !card.choices.isEmpty {
-                TextField("补充想法或自定义方向", text: $note, axis: .vertical)
-                    .lineLimit(1...3).font(.subheadline)
+                TextField("补充想法或自定义方向…", text: $note, axis: .vertical)
+                    .lineLimit(1...3)
+                    .font(.subheadline)
                     .padding(10)
-                    .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                    )
+
                 let answer = card.reply(selected: selected, note: note)
                 Button {
                     guard let answer else { return }
@@ -209,37 +283,58 @@ struct AssistantChoiceView: View {
                     vm.localCard = nil
                     onDraft()
                 } label: {
-                    Label("填入对话框", systemImage: "arrow.down.to.line")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 38)
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.caption.weight(.bold))
+                        Text("填入对话框")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background(answer == nil ? accent.opacity(0.38) : accent, in: Capsule())
                 }
-                .buttonStyle(.borderedProminent).tint(accent)
+                .buttonStyle(.scritaPressable)
                 .disabled(answer == nil)
                 .accessibilityIdentifier("assistant.useSelection")
             }
+
             if let doc = card.document {
                 DisclosureGroup("API 参考 · " + doc.name) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(doc.summary)
-                        Text(verbatim: doc.example).font(.caption.monospaced()).textSelection(.enabled)
+                        Text(verbatim: doc.example)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         Button("复制示例") { UIPasteboard.general.string = doc.example }
+                            .font(.caption.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 6)
                 }
                 .font(.caption)
             }
+
             if !card.actions.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 108))], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                     ForEach(card.actions) { action in
                         Button {
                             vm.perform(action)
                             if action == .report { onDraft() }
                         } label: {
-                            Text(vm.actionLabel(action)).font(.caption.weight(.medium))
+                            Text(vm.actionLabel(action))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                                 .frame(maxWidth: .infinity, minHeight: 32)
+                                .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                                )
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.scritaPressable)
                         .disabled(action == .runApp && vm.isRunning)
                         .accessibilityIdentifier("assistant.action." + action.id)
                     }
@@ -253,7 +348,10 @@ struct AssistantChoiceView: View {
 
 struct AssistantToolsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
+
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         NavigationStack {
@@ -261,7 +359,10 @@ struct AssistantToolsSheet: View {
                 Section {
                     Toggle("允许共享检查摘要", isOn: $vm.shareToolSummary)
                         .accessibilityIdentifier("assistant.shareSummary")
-                    Text(verbatim: vm.toolSummary).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(verbatim: vm.toolSummary)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 } header: {
                     Text("本次工作室会话")
                 } footer: {
@@ -302,6 +403,8 @@ struct AssistantToolsSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("AI 工具")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

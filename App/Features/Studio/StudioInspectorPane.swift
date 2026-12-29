@@ -3,6 +3,7 @@ import UIKit
 import ScritaCore
 
 struct StudioInspectorPane: View {
+    @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     let accent: Color
@@ -11,40 +12,77 @@ struct StudioInspectorPane: View {
 
     @State private var confirmReset = false
 
+    private var inspectorSegments: [ScritaSegmentItem<StudioViewModel.InspectorTab>] {
+        let logCount = vm.runtimeOutput?.result.logs.count ?? 0
+        let reqCount = vm.runtimeOutput?.requests.count ?? 0
+        let issueCount = vm.diagnosticIssueCount
+        return [
+            ScritaSegmentItem(
+                id: .console,
+                title: "控制台",
+                badge: logCount > 0 ? "\(logCount)" : nil
+            ),
+            ScritaSegmentItem(
+                id: .network,
+                title: "请求",
+                badge: reqCount > 0 ? "\(reqCount)" : nil
+            ),
+            ScritaSegmentItem(
+                id: .sandbox,
+                title: "沙盒",
+                badge: (vm.sandboxFiles.count + vm.sandboxKV.count) > 0 ? "\(vm.sandboxFiles.count + vm.sandboxKV.count)" : nil
+            ),
+            ScritaSegmentItem(
+                id: .preflight,
+                title: "预检",
+                badge: issueCount > 0 ? "\(issueCount)" : nil,
+                badgeTint: issueCount > 0 ? (vm.hasDiagnosticError ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)) : nil
+            )
+        ]
+    }
+
+    private var refreshSummary: String {
+        if let ms = vm.runtimeOutput?.result.widget?.refreshAfterTimestampMs {
+            let mins = max(1, Int(round((ms / 1000.0 - Date().timeIntervalSince1970) / 60.0)))
+            return mins > 0 && mins <= 360 ? "~\(mins)m" : Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened)
+        }
+        return "系统默认"
+    }
+
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    ForEach(StudioViewModel.InspectorTab.allCases) { tab in
-                        let active = vm.inspectorTab == tab
-                        Button {
-                            vm.inspectorTab = tab
-                            if tab == .sandbox { vm.refreshSandboxState() }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(tab.rawValue)
-                                if tab == .network, let count = vm.runtimeOutput?.requests.count, count > 0 {
-                                    Text("\(count)").font(.caption2.monospacedDigit())
-                                }
-                                if tab == .preflight && vm.diagnosticIssueCount > 0 {
-                                    Text("\(vm.diagnosticIssueCount)")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background((vm.hasDiagnosticError ? Color.red : Color.orange).opacity(active ? 0.25 : 0.16), in: Capsule())
-                                }
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
-                            .padding(.horizontal, 8)
-                            .frame(height: 28, alignment: .center)
-                            .background(active ? accent.opacity(0.14) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Spacer(minLength: 0)
+            // 3-Tile Nothing Instrument Readout
+            HStack(spacing: 6) {
+                ScritaMetricTile(
+                    label: "RENDER",
+                    value: vm.runtimeOutput?.result.durationMs.map { "\($0) ms" } ?? "--",
+                    statusColor: vm.runtimeOutput?.result.errorMessage == nil
+                        ? ScritaTheme.signalGreen(isDark: isDark)
+                        : ScritaTheme.signalRed(isDark: isDark)
+                )
+                ScritaMetricTile(
+                    label: "TREE",
+                    value: "\(vm.runtimeOutput?.result.widget?.nodeCount ?? 0) 节点 · \(vm.runtimeOutput?.canvasImages.count ?? 0) 画布"
+                )
+                ScritaMetricTile(
+                    label: "REFRESH",
+                    value: refreshSummary
+                )
             }
+            .padding(.horizontal, 12)
+
+            ScritaSegmentedBar(
+                items: inspectorSegments,
+                selection: Binding(
+                    get: { vm.inspectorTab },
+                    set: { newTab in
+                        vm.inspectorTab = newTab
+                        if newTab == .sandbox { vm.refreshSandboxState() }
+                    }
+                ),
+                accent: accent,
+                height: 34
+            )
             .padding(.horizontal, 12)
 
             switch vm.inspectorTab {
@@ -59,6 +97,8 @@ struct StudioInspectorPane: View {
             }
         }
     }
+
+    // MARK: - Terminal Console Card
 
     private var consoleView: some View {
         let logs = (vm.runtimeOutput?.result.logs ?? []).filter { vm.logFilter == nil || $0.level == vm.logFilter }
@@ -80,69 +120,82 @@ struct StudioInspectorPane: View {
                         .font(.caption.weight(.semibold))
                         .scritaIconCircle(size: 28, active: false, accent: accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel("全局日志")
 
                 Button {
                     let text = logs.map { "[\($0.timestamp)] [\($0.level.label)] \($0.message)" }.joined(separator: "\n")
                     UIPasteboard.general.string = text
+                    ScritaHaptics.success(enabled: store.settings.enableHaptics)
+                    vm.flashStageToast("已复制控制台日志")
                 } label: {
                     Image(systemName: "doc.on.doc")
                         .font(.caption.weight(.semibold))
                         .scritaIconCircle(size: 28, active: false, accent: accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel("复制日志")
 
                 Button {
                     vm.showRunSettings = true
                 } label: {
                     Image(systemName: "slider.horizontal.3")
+                        .font(.caption.weight(.semibold))
                         .scritaIconCircle(size: 28, active: vm.preview.networkEnabled, accent: accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel("运行设置")
             }
             .padding(.horizontal, 12)
 
             if logs.isEmpty {
-                ContentUnavailableView("暂无日志", systemImage: "terminal")
+                ContentUnavailableView("暂无控制台输出", systemImage: "terminal")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(logs) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(item.timestamp)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                        Circle()
-                            .fill(logColor(item.level))
-                            .frame(width: 6, height: 6)
-                            .padding(.top, 5)
-                        Text(item.message)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(item.level == .error ? Color.red : Color.primary)
-                            .textSelection(.enabled)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(logs.enumerated()), id: \.element.id) { index, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.timestamp)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(ScritaTheme.inkTertiary(isDark: isDark))
+                                Text(levelBadge(item.level))
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(logColor(item.level))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(logColor(item.level).opacity(0.13), in: Capsule())
+                                Text(item.message)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(item.level == .error ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+
+                            if index < logs.count - 1 {
+                                Divider()
+                                    .padding(.leading, 12)
+                            }
+                        }
                     }
-                    .listRowBackground(Color(.secondarySystemGroupedBackground))
+                    .scritaCardSurface(cornerRadius: 16)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
                 }
-                .listStyle(.insetGrouped)
             }
         }
     }
 
+    // MARK: - Sandbox Explorer
+
     private var sandboxView: some View {
         VStack(spacing: 8) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("虚拟 FileManager 与 Keychain")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let ms = vm.runtimeOutput?.result.widget?.refreshAfterTimestampMs {
-                        Text("refreshAfter: \(Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened))")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(accent)
-                    }
-                }
+                Text("虚拟 FileManager 与 Keychain")
+                    .font(.caption)
+                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
                 Spacer()
                 Button("刷新") { vm.refreshSandboxState() }
                     .font(.caption.weight(.semibold))
@@ -152,7 +205,7 @@ struct StudioInspectorPane: View {
                         Button("取消", role: .cancel) {}
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ScritaTheme.signalRed(isDark: isDark))
             }
             .padding(.horizontal, 16)
 
@@ -194,9 +247,12 @@ struct StudioInspectorPane: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
             }
         }
     }
+
+    // MARK: - Static & Lock-Screen Preflight
 
     private var preflightView: some View {
         let canFix = vm.diagnostics.contains(where: { $0.id == "no-inapp-preview" || $0.id == "drawctx-blurry" || $0.id == "complete-missing" })
@@ -219,14 +275,17 @@ struct StudioInspectorPane: View {
                             Text("修复可自动处理的建议 · 0 Token")
                                 .fontWeight(.semibold)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .center)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .buttonStyle(.scritaPressable)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
                 }
             }
 
-            Section("预检（\(vm.diagnostics.count) 项）") {
+            Section("预检清单（\(vm.diagnostics.count) 项）") {
                 ForEach(vm.diagnostics) { diag in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: iconName(for: diag.severity))
@@ -237,13 +296,19 @@ struct StudioInspectorPane: View {
                             HStack(spacing: 6) {
                                 Text(diag.title)
                                     .font(.subheadline.weight(.medium))
+                                Spacer()
                                 if let line = diag.line {
-                                    Text("L\(line)")
-                                        .font(.caption2.monospaced().weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                    Button {
+                                        vm.jumpToCodeLine(line)
+                                    } label: {
+                                        Text("L\(line) ↗")
+                                            .font(.caption2.monospaced().weight(.semibold))
+                                            .foregroundStyle(accent)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(accent.opacity(0.12), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                             Text(diag.suggestion)
@@ -255,6 +320,7 @@ struct StudioInspectorPane: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func filterChip(title: String, level: RuntimeLogLevel?) -> some View {
@@ -263,21 +329,31 @@ struct StudioInspectorPane: View {
             vm.logFilter = level
         } label: {
             Text(title)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(active ? .semibold : .medium))
                 .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
                 .padding(.horizontal, 11)
                 .frame(height: 28, alignment: .center)
-                .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                .overlay(Capsule().strokeBorder(active ? Color.clear : ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.scritaPressable)
+    }
+
+    private func levelBadge(_ level: RuntimeLogLevel) -> String {
+        switch level {
+        case .log: return "LOG"
+        case .warn: return "WRN"
+        case .net: return "NET"
+        case .error: return "ERR"
+        }
     }
 
     private func logColor(_ level: RuntimeLogLevel) -> Color {
         switch level {
-        case .log: return .green
-        case .warn: return .orange
+        case .log: return ScritaTheme.signalGreen(isDark: isDark)
+        case .warn: return ScritaTheme.signalAmber(isDark: isDark)
         case .net: return .cyan
-        case .error: return .red
+        case .error: return ScritaTheme.signalRed(isDark: isDark)
         }
     }
 
@@ -291,9 +367,9 @@ struct StudioInspectorPane: View {
 
     private func iconColor(for sev: ScriptableDiagnosticSeverity) -> Color {
         switch sev {
-        case .error: return .red
-        case .warning: return .orange
-        case .pass: return .green
+        case .error: return ScritaTheme.signalRed(isDark: isDark)
+        case .warning: return ScritaTheme.signalAmber(isDark: isDark)
+        case .pass: return ScritaTheme.signalGreen(isDark: isDark)
         }
     }
 }

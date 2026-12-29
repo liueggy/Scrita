@@ -4,6 +4,7 @@ import ScritaCore
 struct StudioCodePane: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var vm: StudioViewModel
     let accent: Color
 
@@ -46,16 +47,18 @@ struct StudioCodePane: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            // Compact code toolbar (uniform 30pt height)
+            // Pro IDE Header Bar (uniform 30pt controls)
             HStack(spacing: 6) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { showSearchBar.toggle() }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.1)) {
+                        showSearchBar.toggle()
+                    }
                 } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.caption.weight(.semibold))
                         .scritaIconCircle(size: 30, active: showSearchBar, accent: accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel("查找替换")
 
                 Menu {
@@ -77,65 +80,80 @@ struct StudioCodePane: View {
                     .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                     .padding(.horizontal, 10)
                     .frame(height: 30, alignment: .center)
-                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                    .scritaCardSurface(cornerRadius: 15, elevated: false)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
 
                 Button {
+                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                     store.settings.autoPreviewOnEdit.toggle()
                     store.persist()
                 } label: {
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(store.settings.autoPreviewOnEdit ? Color.green : Color.secondary.opacity(0.5))
+                            .fill(store.settings.autoPreviewOnEdit ? ScritaTheme.signalGreen(isDark: isDark) : ScritaTheme.inkTertiary(isDark: isDark))
                             .frame(width: 6, height: 6)
                         Text("实时")
                             .font(.caption.weight(.medium))
                     }
-                    .foregroundStyle(store.settings.autoPreviewOnEdit ? ScritaTheme.inkPrimary(isDark: isDark) : .secondary)
+                    .foregroundStyle(store.settings.autoPreviewOnEdit ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.inkSecondary(isDark: isDark))
                     .padding(.horizontal, 10)
                     .frame(height: 30, alignment: .center)
-                    .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                    .scritaCardSurface(cornerRadius: 15, elevated: false)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
 
                 Button {
                     snapshotNote = ""
                     showSnapshotAlert = true
                 } label: {
-                    Image(systemName: "bookmark.fill")
-                        .font(.caption)
+                    Image(systemName: "bookmark")
+                        .font(.caption.weight(.semibold))
                         .scritaIconCircle(size: 30, active: false, accent: accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.scritaPressable)
                 .accessibilityLabel("保存快照")
 
-                Spacer()
+                Spacer(minLength: 4)
 
-                if vm.diagnosticIssueCount > 0 {
-                    Button {
-                        vm.workspaceTab = .inspector
-                    } label: {
+                Text("\(vm.codeLineCount) 行")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+
+                Button {
+                    vm.inspectorTab = .preflight
+                    vm.workspaceTab = .inspector
+                } label: {
+                    if vm.diagnosticIssueCount > 0 {
+                        let color = vm.hasDiagnosticError ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)
                         HStack(spacing: 4) {
                             Image(systemName: vm.hasDiagnosticError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                                 .font(.caption2)
                             Text("\(vm.diagnosticIssueCount)")
                                 .font(.caption2.monospaced().weight(.bold))
                         }
-                        .foregroundStyle(vm.hasDiagnosticError ? Color.red : Color.orange)
+                        .foregroundStyle(color)
                         .padding(.horizontal, 9)
-                        .frame(height: 30, alignment: .center)
-                        .background((vm.hasDiagnosticError ? Color.red : Color.orange).opacity(0.14), in: Capsule())
+                        .frame(height: 28, alignment: .center)
+                        .background(color.opacity(0.14), in: Capsule())
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(ScritaTheme.signalGreen(isDark: isDark))
+                            .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.plain)
                 }
+                .buttonStyle(.scritaPressable)
             }
             .padding(.horizontal, 12)
 
             if showSearchBar {
                 VStack(spacing: 6) {
                     HStack(spacing: 6) {
-                        TextField("查找", text: $searchQuery)
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        TextField("查找代码…", text: $searchQuery)
                             .font(.caption.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -148,21 +166,21 @@ struct StudioCodePane: View {
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.secondary)
                         }
-                        Button {
-                            stepMatch(-1)
-                        } label: {
+                        Button { stepMatch(-1) } label: {
                             Image(systemName: "chevron.up").font(.caption)
                         }
                         .disabled(matches.isEmpty)
-                        Button {
-                            stepMatch(1)
-                        } label: {
+                        Button { stepMatch(1) } label: {
                             Image(systemName: "chevron.down").font(.caption)
                         }
                         .disabled(matches.isEmpty)
                     }
+                    Divider()
                     HStack(spacing: 6) {
-                        TextField("替换为", text: $replaceText)
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        TextField("替换为…", text: $replaceText)
                             .font(.caption.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -176,28 +194,35 @@ struct StudioCodePane: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .scritaCardSurface(cornerRadius: 12)
+                .scritaCardSurface(cornerRadius: 14)
                 .padding(.horizontal, 12)
+                .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
             }
 
             if let diag = topWarning {
+                let color = diag.severity == .error ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)
                 HStack(spacing: 8) {
                     Image(systemName: diag.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(diag.severity == .error ? Color.red : Color.orange)
+                        .foregroundStyle(color)
                     Text(diag.line.map { "L\($0) · \(diag.title)" } ?? diag.title)
                         .font(.caption2.weight(.medium))
                         .lineLimit(1)
                     Spacer()
-                    if diag.id == "no-inapp-preview" {
-                        Button("修复") { vm.applyPreflightAutoFix() }
+                    if let line = diag.line {
+                        Button("跳至 L\(line)") { vm.jumpToCodeLine(line) }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                    }
+                    if diag.id == "no-inapp-preview" || diag.id == "drawctx-blurry" || diag.id == "complete-missing" {
+                        Button("自动修复") { vm.applyPreflightAutoFix() }
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(accent)
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background((diag.severity == .error ? Color.red : Color.orange).opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(.horizontal, 12)
             }
 
@@ -216,85 +241,101 @@ struct StudioCodePane: View {
                     onSearchRangeHandled: { vm.searchTargetRange = nil }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+                )
+                .shadow(color: .black.opacity(isDark ? 0.22 : 0.03), radius: 6, y: 2)
                 .padding(.horizontal, 12)
             }
 
-            // Extended symbol & action bar
-            ScritaGlassContainer(spacing: 6) {
-                HStack(spacing: 6) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            Button { vm.undoTrigger += 1 } label: {
-                                Image(systemName: "arrow.uturn.backward")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                    .frame(width: 28, height: 30)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("撤销")
+            // Tactile Keycap & Action Bar
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        keycapIconButton("arrow.uturn.backward", label: "撤销") {
+                            ScritaHaptics.light(enabled: store.settings.enableHaptics)
+                            vm.undoTrigger += 1
+                        }
+                        keycapIconButton("arrow.uturn.forward", label: "重做") {
+                            ScritaHaptics.light(enabled: store.settings.enableHaptics)
+                            vm.redoTrigger += 1
+                        }
 
-                            Button { vm.redoTrigger += 1 } label: {
-                                Image(systemName: "arrow.uturn.forward")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                    .frame(width: 28, height: 30)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("重做")
+                        Divider().frame(height: 16).padding(.horizontal, 2)
 
-                            Divider().frame(height: 14).padding(.horizontal, 2)
-
-                            Button { vm.pendingCodeInsert = "  " } label: {
-                                Text("⇥")
-                                    .font(.caption.monospaced().weight(.medium))
-                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                    .frame(minWidth: 26, minHeight: 30)
-                            }
-                            .buttonStyle(.plain)
-
-                            ForEach(["{}", "()", "[]", "=>", ";", "\"", "'", "`", "."], id: \.self) { sym in
-                                Button { vm.pendingCodeInsert = sym } label: {
-                                    Text(sym)
-                                        .font(.caption.monospaced().weight(.medium))
-                                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                        .frame(minWidth: 24, minHeight: 30)
-                                }
-                                .buttonStyle(.plain)
-                            }
+                        keycapTextButton("⇥", insert: "  ")
+                        ForEach(["{}", "()", "[]", "=>", ";", "\"", "'", "`", ".", "="], id: \.self) { sym in
+                            keycapTextButton(sym, insert: sym)
                         }
                     }
-
-                    Button {
-                        if let live = vm.project { store.updateProject(live) }
-                        vm.isStageCollapsed = false
-                        Task { await vm.runPreview(mode: .app) }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "play.fill")
-                                .font(.caption2)
-                            Text("应用运行")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30, alignment: .center)
-                        .background(accent, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .scritaControlCapsule(interactive: true)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+
+                Button {
+                    if let live = vm.project { store.updateProject(live) }
+                    vm.isStageCollapsed = false
+                    ScritaHaptics.light(enabled: store.settings.enableHaptics)
+                    Task { await vm.runPreview(mode: .app) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("应用运行")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30, alignment: .center)
+                    .background(accent, in: Capsule())
+                }
+                .buttonStyle(.scritaPressable)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .scritaCardSurface(cornerRadius: 18)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
         .alert("保存快照", isPresented: $showSnapshotAlert) {
             TextField("版本备注（可选）", text: $snapshotNote)
             Button("取消", role: .cancel) {}
             Button("保存") { vm.saveManualSnapshot(note: snapshotNote) }
         }
+    }
+
+    private func keycapIconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                .frame(width: 28, height: 28)
+                .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                )
+        }
+        .buttonStyle(.scritaPressable(scale: 0.92))
+        .accessibilityLabel(label)
+    }
+
+    private func keycapTextButton(_ title: String, insert: String) -> some View {
+        Button {
+            ScritaHaptics.light(enabled: store.settings.enableHaptics)
+            vm.pendingCodeInsert = insert
+        } label: {
+            Text(title)
+                .font(.caption.monospaced().weight(.semibold))
+                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                .padding(.horizontal, 7)
+                .frame(minWidth: 27, minHeight: 28)
+                .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                )
+        }
+        .buttonStyle(.scritaPressable(scale: 0.92))
     }
 
     private func stepMatch(_ delta: Int) {

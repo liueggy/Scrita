@@ -98,6 +98,8 @@ final class StudioViewModel {
     var wallpaper: WidgetWallpaper = .minimal
     var finish: WidgetFinish = .standard
     var showParameterBar = false
+    var showBlueprintGrid = false
+    var stageToast: String?
     var isStageCollapsed = false
     var focusPreview = false
     let preview = PreviewSession()
@@ -138,8 +140,47 @@ final class StudioViewModel {
     private var isDark = true
     private var generationTask: Task<Void, Never>?
     private var autoPreviewTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
     private var hasBound = false
     private var matrixID = UUID()
+
+    var codeLineCount: Int {
+        guard let code = project?.code, !code.isEmpty else { return 1 }
+        return max(1, code.reduce(into: 1) { count, ch in if ch == "\n" { count += 1 } })
+    }
+
+    func flashStageToast(_ message: String) {
+        toastTask?.cancel()
+        withAnimation(.spring(duration: 0.25, bounce: 0.1)) {
+            stageToast = message
+        }
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                if stageToast == message { stageToast = nil }
+            }
+        }
+    }
+
+    func jumpToCodeLine(_ line: Int) {
+        guard let code = project?.code, line > 0 else {
+            workspaceTab = .code
+            return
+        }
+        let ns = code as NSString
+        var currentLine = 1
+        var index = 0
+        while index < ns.length && currentLine < line {
+            let lineRange = ns.lineRange(for: NSRange(location: index, length: 0))
+            index = NSMaxRange(lineRange)
+            currentLine += 1
+        }
+        let targetLoc = min(index, max(0, ns.length - 1))
+        let targetRange = ns.length > 0 ? ns.lineRange(for: NSRange(location: targetLoc, length: 0)) : NSRange(location: 0, length: 0)
+        workspaceTab = .code
+        searchTargetRange = targetRange
+    }
 
     var lockWarnings: [ScriptableDiagnostic] {
         guard family.isLockScreen else { return [] }
@@ -338,6 +379,7 @@ final class StudioViewModel {
         diagnostics = ScriptableLinter.analyze(code: fixed)
         store?.updateProject(current)
         ScritaHaptics.success(enabled: store?.settings.enableHaptics ?? true)
+        flashStageToast("已完成 0-Token 兼容修复")
         Task { await runPreview() }
     }
 
@@ -351,6 +393,7 @@ final class StudioViewModel {
         diagnostics = ScriptableLinter.analyze(code: updated)
         store?.updateProject(current)
         ScritaHaptics.light(enabled: store?.settings.enableHaptics ?? true)
+        flashStageToast("主题 · \(preset.name)")
         Task { await runPreview() }
     }
 

@@ -16,35 +16,56 @@ struct StudioView: View {
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var isDark: Bool { colorScheme == .dark }
 
+    private var workspaceSegments: [ScritaSegmentItem<StudioViewModel.WorkspaceTab>] {
+        let issueCount = vm.diagnosticIssueCount
+        let reqCount = vm.runtimeOutput?.requests.count ?? 0
+        let inspectorBadge: String? = {
+            if issueCount > 0 { return "\(issueCount)" }
+            if reqCount > 0 { return "\(reqCount)" }
+            return nil
+        }()
+        let inspectorTint: Color? = {
+            if issueCount > 0 {
+                return vm.hasDiagnosticError ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.signalAmber(isDark: isDark)
+            }
+            return nil
+        }()
+        return [
+            ScritaSegmentItem(
+                id: .chat,
+                title: "对话",
+                symbol: "sparkles",
+                badge: vm.isGenerating ? "AI" : nil,
+                badgeTint: accent,
+                accessibilityID: "studio.tab.chat"
+            ),
+            ScritaSegmentItem(
+                id: .code,
+                title: "代码",
+                symbol: "curlybraces",
+                badge: "\(vm.codeLineCount)",
+                accessibilityID: "studio.tab.code"
+            ),
+            ScritaSegmentItem(
+                id: .inspector,
+                title: "检查",
+                symbol: "waveform.path.ecg",
+                badge: inspectorBadge,
+                badgeTint: inspectorTint,
+                accessibilityID: "studio.tab.inspector"
+            )
+        ]
+    }
+
     var body: some View {
         Group {
             if vm.project != nil {
                 if vm.focusPreview {
-                    ScrollView {
-                        stage
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(vm.family.displayName).font(.headline)
-                                Spacer()
-                                Text(vm.preview.mode == .app ? "应用运行" : "组件预览")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            if let result = vm.runtimeOutput?.result {
-                                ForEach(result.logs.suffix(8)) { item in
-                                    Text(verbatim: item.message)
-                                        .font(.caption.monospaced()).textSelection(.enabled)
-                                        .foregroundStyle(item.level == .error ? Color.red : Color.secondary)
-                                }
-                            }
-                            Button("返回编辑") { vm.focusPreview = false }
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .padding(16)
-                        .scritaCardSurface(cornerRadius: 18)
-                        .padding(.horizontal, 12)
-                    }
+                    StudioDeviceShowcaseView(vm: vm, accent: accent)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
                 } else {
                     contentBody
+                        .transition(reduceMotion ? .identity : .opacity)
                 }
             } else {
                 ProgressView()
@@ -65,7 +86,7 @@ struct StudioView: View {
                             .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                             .lineLimit(1)
                         Text("v\(vm.project?.currentVersion ?? 1)")
-                            .font(.caption2.monospaced().weight(.semibold))
+                            .font(.caption2.monospaced().weight(.bold))
                             .foregroundStyle(accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -120,7 +141,7 @@ struct StudioView: View {
             vm.cleanup()
         }
         .onChange(of: isPromptFocused) { _, focused in
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.28)) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1)) {
                 vm.isStageCollapsed = focused
             }
         }
@@ -207,7 +228,7 @@ struct StudioView: View {
 
     private var stage: some View {
         StudioStageCard(vm: vm, accent: accent) {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.28)) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1)) {
                 vm.isStageCollapsed = false
                 isPromptFocused = false
             }
@@ -221,15 +242,30 @@ struct StudioView: View {
             stage
 
             if let err = vm.runtimeOutput?.result.errorMessage {
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                    Text(vm.runtimeOutput?.result.errorLine.map { "Line \($0) · \(err)" } ?? err)
+                let errLine = vm.runtimeOutput?.result.errorLine
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.octagon.fill")
+                        .foregroundStyle(ScritaTheme.signalRed(isDark: isDark))
+                    Text(errLine.map { "L\($0) · \(err)" } ?? err)
                         .font(.caption.monospaced())
+                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                         .lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 4)
+                    if let errLine {
+                        Button {
+                            vm.jumpToCodeLine(errLine)
+                        } label: {
+                            Text("定位")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                .padding(.horizontal, 9)
+                                .frame(height: 26)
+                                .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                        }
+                        .buttonStyle(.scritaPressable)
+                    }
                     Button {
-                        vm.triggerAIFix(errorMessage: err, line: vm.runtimeOutput?.result.errorLine)
+                        vm.triggerAIFix(errorMessage: err, line: errLine)
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkles")
@@ -238,24 +274,28 @@ struct StudioView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
-                        .frame(height: 28)
+                        .frame(height: 26)
                         .background(accent, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.scritaPressable)
                 }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(ScritaTheme.signalRed(isDark: isDark).opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(ScritaTheme.signalRed(isDark: isDark).opacity(0.26), lineWidth: 0.75)
+                )
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.red.opacity(0.28), lineWidth: 0.75))
-                .padding(.horizontal, 12)
+                .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
             }
 
-            Picker("工作区", selection: $vm.workspaceTab) {
-                ForEach(StudioViewModel.WorkspaceTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
+            ScritaSegmentedBar(
+                items: workspaceSegments,
+                selection: $vm.workspaceTab,
+                accent: accent,
+                height: 36
+            )
             .padding(.horizontal, 12)
 
             Group {
@@ -276,6 +316,276 @@ struct StudioView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Commercial Device Bezel Showcase & Interactive Sandbox Mode (`vm.focusPreview == true`).
+private struct StudioDeviceShowcaseView: View {
+    @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable var vm: StudioViewModel
+    let accent: Color
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                showcaseHeaderBar
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+
+                deviceBezelFrame
+                    .padding(.horizontal, 12)
+
+                // 6-Swatch Studio Backdrop Audition Bar
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("桌面环境与材质")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                        Spacer()
+                        HStack(spacing: 4) {
+                            ForEach(WidgetFinish.allCases) { item in
+                                let active = vm.finish == item
+                                Button {
+                                    ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                    vm.finish = item
+                                } label: {
+                                    Text(item.label)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkSecondary(isDark: isDark))
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 24)
+                                        .background(active ? ScritaTheme.inkPrimary(isDark: isDark) : ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        ForEach(WidgetWallpaper.allCases) { wp in
+                            let selected = vm.wallpaper == wp
+                            Button {
+                                ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                    vm.wallpaper = wp
+                                }
+                            } label: {
+                                VStack(spacing: 5) {
+                                    Circle()
+                                        .fill(ScriptableStageView.swatchColor(for: wp))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(selected ? accent : ScritaTheme.border(isDark: isDark), lineWidth: selected ? 2 : 0.75)
+                                        )
+                                    Text(wp.label)
+                                        .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? accent : ScritaTheme.inkSecondary(isDark: isDark))
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.scritaPressable)
+                        }
+                    }
+                }
+                .padding(14)
+                .scritaCardSurface(cornerRadius: 18)
+                .padding(.horizontal, 12)
+
+                // Telemetry & Recent Console Card
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(vm.family.displayName)
+                                .font(.headline)
+                            Text("\(Int(vm.family.previewSize.width)) × \(Int(vm.family.previewSize.height)) pt · \(vm.preview.mode == .app ? "应用运行" : "组件预览")")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            vm.exportPosterPNG()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "square.and.arrow.up")
+                                Text("海报")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                        }
+                        .buttonStyle(.scritaPressable)
+                        .disabled(vm.runtimeOutput?.result.widget == nil)
+
+                        Button {
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1)) {
+                                vm.focusPreview = false
+                            }
+                        } label: {
+                            Text("返回编辑")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
+                                .background(accent, in: Capsule())
+                        }
+                        .buttonStyle(.scritaPressable)
+                    }
+
+                    if let result = vm.runtimeOutput?.result, !result.logs.isEmpty {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(result.logs.suffix(6)) { item in
+                                Text(verbatim: item.message)
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                                    .foregroundStyle(item.level == .error ? ScritaTheme.signalRed(isDark: isDark) : .secondary)
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+                .scritaCardSurface(cornerRadius: 18)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 16)
+            }
+        }
+    }
+
+    private var showcaseHeaderBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                ForEach(WidgetFamily.allCases) { fam in
+                    let active = vm.family == fam
+                    Button {
+                        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
+                        vm.selectFamily(fam)
+                    } label: {
+                        Text(fam.shortLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                            .frame(width: 28, height: 28)
+                            .background(active ? accent.opacity(0.14) : Color.clear, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+            .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
+
+            Spacer()
+
+            Button {
+                vm.showBlueprintGrid.toggle()
+            } label: {
+                Image(systemName: "ruler")
+                    .font(.caption.weight(.semibold))
+                    .scritaIconCircle(size: 32, active: vm.showBlueprintGrid, accent: accent)
+            }
+            .buttonStyle(.scritaPressable)
+            .accessibilityLabel("标尺网格")
+
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1)) {
+                    vm.focusPreview = false
+                }
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .font(.caption.weight(.semibold))
+                    .scritaIconCircle(size: 32, active: true, accent: accent)
+            }
+            .buttonStyle(.scritaPressable)
+            .accessibilityLabel("退出专注预览")
+            .accessibilityIdentifier("studio.focus")
+        }
+    }
+
+    /// Realistic iPhone bezel showcase frame with Dynamic Island, status header, live interactive stage, and Home Indicator.
+    private var deviceBezelFrame: some View {
+        let lightWall = ScriptableStageView.isLightBackdrop(vm.wallpaper)
+        let chromeInk = lightWall ? Color(hex: "#181817") : Color.white
+
+        return VStack(spacing: 0) {
+            ZStack {
+                ScriptableStageView.wallpaperView(for: vm.wallpaper)
+
+                VStack(spacing: 0) {
+                    // Simulated iPhone Dynamic Island + status bar
+                    HStack {
+                        Text("9:41")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Spacer()
+                        Capsule()
+                            .fill(Color.black)
+                            .frame(width: 84, height: 22)
+                            .overlay(
+                                Circle()
+                                    .fill(Color(hex: "#1C2438"))
+                                    .frame(width: 8, height: 8)
+                                    .padding(.trailing, 8),
+                                alignment: .trailing
+                            )
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Image(systemName: "cellularbars")
+                            Image(systemName: "wifi")
+                            Image(systemName: "battery.100")
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(chromeInk.opacity(0.86))
+                    .padding(.horizontal, 22)
+                    .padding(.top, 12)
+                    .allowsHitTesting(false)
+
+                    ScriptableStageView(
+                        output: vm.runtimeOutput,
+                        family: vm.family,
+                        wallpaper: vm.wallpaper,
+                        finish: vm.finish,
+                        isRunning: vm.isRunning,
+                        expanded: true,
+                        showBlueprintGrid: vm.showBlueprintGrid,
+                        onTapURL: { urlStr in
+                            Task { await vm.handleWidgetTapURL(urlStr) }
+                        },
+                        onWidgetAction: { actionId, isOn in
+                            vm.flashStageToast(actionId == "__refresh__" ? "已刷新组件" : "已触发 · \(actionId)")
+                            Task { await vm.handleWidgetAction(id: actionId, isOn: isOn) }
+                        }
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 0))
+                    .overlay(Color.clear)
+
+                    // Simulated iOS Home Indicator
+                    Capsule()
+                        .fill(chromeInk.opacity(0.32))
+                        .frame(width: 112, height: 4)
+                        .padding(.bottom, 10)
+                        .padding(.top, 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+            .padding(7)
+            .background(
+                RoundedRectangle(cornerRadius: 42, style: .continuous)
+                    .fill(isDark ? Color(hex: "#222220") : Color(hex: "#262523"))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 42, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(isDark ? 0.45 : 0.16), radius: 18, y: 8)
         }
     }
 }

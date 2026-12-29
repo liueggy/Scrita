@@ -13,7 +13,8 @@ struct VersionHistorySheet: View {
     @State private var noteDraft = ""
     @State private var diffTarget: WidgetSnapshot?
 
-    private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
+    private var isDark: Bool { colorScheme == .dark }
+    private var accent: Color { store.accentColor(isDark: isDark) }
     private var sortedVersions: [WidgetSnapshot] {
         project.versions.sorted { $0.version > $1.version }
     }
@@ -26,13 +27,18 @@ struct VersionHistorySheet: View {
                         HStack(spacing: 8) {
                             TextField("版本备注（可选）", text: $noteDraft)
                                 .font(.subheadline)
-                            Button("保存") {
+                            Button {
                                 onSaveSnapshot(noteDraft)
                                 noteDraft = ""
+                            } label: {
+                                Text("保存")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 13)
+                                    .frame(height: 28)
+                                    .background(accent, in: Capsule())
                             }
-                            .font(.caption.weight(.semibold))
-                            .scritaPrimaryButton(tint: accent)
-                            .controlSize(.small)
+                            .buttonStyle(.scritaPressable(scale: 0.95))
                         }
                     }
                 }
@@ -49,9 +55,9 @@ struct VersionHistorySheet: View {
                                     Text(snap.source.rawValue)
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(Color(.tertiarySystemFill), in: Capsule())
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1.5)
+                                        .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                                 }
                                 Text(snap.note)
                                     .font(.subheadline)
@@ -64,29 +70,47 @@ struct VersionHistorySheet: View {
                             Spacer()
 
                             if !isCurrent {
-                                Button("对比") {
-                                    diffTarget = snap
-                                }
-                                .font(.caption.weight(.medium))
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                                HStack(spacing: 6) {
+                                    Button {
+                                        diffTarget = snap
+                                    } label: {
+                                        Text("对比")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                            .padding(.horizontal, 11)
+                                            .frame(height: 28)
+                                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                    }
+                                    .buttonStyle(.scritaPressable(scale: 0.95))
 
-                                Button("恢复") {
-                                    onRestore(snap)
-                                    dismiss()
+                                    Button {
+                                        onRestore(snap)
+                                        dismiss()
+                                    } label: {
+                                        Text("恢复")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(accent)
+                                            .padding(.horizontal, 11)
+                                            .frame(height: 28)
+                                            .background(accent.opacity(0.12), in: Capsule())
+                                    }
+                                    .buttonStyle(.scritaPressable(scale: 0.95))
                                 }
-                                .font(.caption.weight(.medium))
-                                .scritaSecondaryButton()
-                                .controlSize(.small)
                             } else {
                                 Text("当前")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(accent)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 3)
+                                    .background(accent.opacity(0.11), in: Capsule())
                             }
                         }
+                        .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: isDark))
             .navigationTitle("版本历史")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -109,10 +133,13 @@ struct VersionHistorySheet: View {
 
 private struct CodeDiffSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let oldCode: String
     let newCode: String
     let accent: Color
+
+    private var isDark: Bool { colorScheme == .dark }
 
     private var diffLines: [DiffLine] {
         CodeDiffEngine.computeLineDiff(oldCode: oldCode, newCode: newCode)
@@ -130,18 +157,18 @@ private struct CodeDiffSheet: View {
                 HStack(spacing: 12) {
                     Text("+\(stats.added)")
                         .font(.caption.monospaced().weight(.bold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(ScritaTheme.signalGreen(isDark: isDark))
                     Text("-\(stats.removed)")
                         .font(.caption.monospaced().weight(.bold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(ScritaTheme.signalRed(isDark: isDark))
                     Spacer()
                     Text("\(diffLines.count) 行")
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color(.secondarySystemGroupedBackground))
+                .padding(.vertical, 9)
+                .background(ScritaTheme.elevatedCanvas(isDark: isDark))
 
                 Divider()
 
@@ -158,7 +185,7 @@ private struct CodeDiffSheet: View {
                                     .foregroundStyle(.tertiary)
                                 Text(line.text.isEmpty ? " " : line.text)
                                     .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(line.kind == .unchanged ? Color.primary.opacity(0.75) : color(for: line.kind))
+                                    .foregroundStyle(line.kind == .unchanged ? ScritaTheme.inkPrimary(isDark: isDark).opacity(0.78) : color(for: line.kind))
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 2)
@@ -168,7 +195,7 @@ private struct CodeDiffSheet: View {
                     }
                     .padding(.vertical, 8)
                 }
-                .background(Color(.systemBackground))
+                .background(ScritaTheme.cardBackground(isDark: isDark))
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

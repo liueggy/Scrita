@@ -31,7 +31,14 @@ struct ModelPickerSheet: View {
                     NavigationLink {
                         ChatGPTAccountsView()
                     } label: {
-                        LabeledContent("ChatGPT", value: store.chatGPT.connectionLabel)
+                        HStack(spacing: 10) {
+                            ScritaIconBadge(symbol: "person.crop.circle", tint: accent, size: 26)
+                            Text("ChatGPT")
+                            Spacer()
+                            Text(store.chatGPT.connectionLabel)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityIdentifier("models.chatgpt")
                     if let account = store.chatGPT.active, account.enabled {
@@ -72,7 +79,7 @@ struct ModelPickerSheet: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
-                                                .background(Color(.tertiarySystemFill), in: Capsule())
+                                                .background(ScritaTheme.subtleFill(isDark: colorScheme == .dark), in: Capsule())
                                         }
                                         Spacer()
                                         if isActive {
@@ -102,6 +109,8 @@ struct ModelPickerSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))
             .navigationTitle("选择模型")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "搜索模型")

@@ -62,6 +62,7 @@ struct ProviderDetailView: View {
             }
 
             Section {
+                let isDark = colorScheme == .dark
                 HStack(spacing: 10) {
                     Button {
                         Task { await runTest() }
@@ -69,11 +70,14 @@ struct ProviderDetailView: View {
                         HStack(spacing: 6) {
                             if isTesting { ProgressView().controlSize(.small) }
                             Text(isTesting ? "测速中…" : "测试连通")
-                                .font(.subheadline.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                        .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                        .frame(maxWidth: .infinity, minHeight: 38, alignment: .center)
+                        .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                        .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
                     }
-                    .scritaSecondaryButton()
+                    .buttonStyle(.scritaPressable)
                     .disabled(isTesting || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     Button {
@@ -86,12 +90,15 @@ struct ProviderDetailView: View {
                             Text(isFetching ? "拉取中…" : "拉取模型")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .center)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 38, alignment: .center)
+                        .background(accent, in: Capsule())
                     }
-                    .scritaPrimaryButton(tint: accent)
+                    .buttonStyle(.scritaPressable)
                     .disabled(isFetching || draftProvider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowBackground(Color.clear)
 
                 if let statusMessage {
                     Text(statusMessage)

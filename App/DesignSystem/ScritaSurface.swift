@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Nothing × Lovable Editorial palette: warm paper light mode, matte ink dark mode, zero gradients.
+/// Nothing × Lovable Editorial palette: warm archival paper light mode, matte OLED carbon dark mode, zero gradients.
 enum ScritaTheme {
     static func canvasBackground(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#0D0D0C") : Color(hex: "#F7F4ED")
+        isDark ? Color(hex: "#0B0B0A") : Color(hex: "#F6F3EC")
+    }
+
+    static func elevatedCanvas(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#131311") : Color(hex: "#ECE8DE")
     }
 
     static func cardBackground(isDark: Bool) -> Color {
@@ -11,19 +15,43 @@ enum ScritaTheme {
     }
 
     static func subtleFill(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#232320") : Color(hex: "#EFECE3")
+        isDark ? Color(hex: "#232320") : Color(hex: "#EBE6DA")
     }
 
     static func border(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#2C2C28") : Color(hex: "#E4DFD2")
+        isDark ? Color(hex: "#2C2C27") : Color(hex: "#E1DBD0")
+    }
+
+    static func strongBorder(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#3C3C35") : Color(hex: "#CFC8B8")
     }
 
     static func inkPrimary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#F5F3EE") : Color(hex: "#181817")
+        isDark ? Color(hex: "#F5F3EE") : Color(hex: "#161615")
+    }
+
+    static func inkSecondary(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#A19E95") : Color(hex: "#666259")
+    }
+
+    static func inkTertiary(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#6D6A62") : Color(hex: "#969084")
     }
 
     static func inkOnPrimary(isDark: Bool) -> Color {
-        isDark ? Color(hex: "#141413") : Color(hex: "#FFFFFF")
+        isDark ? Color(hex: "#121211") : Color(hex: "#FFFFFF")
+    }
+
+    static func signalGreen(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#22C55E") : Color(hex: "#15803D")
+    }
+
+    static func signalAmber(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#F59E0B") : Color(hex: "#D97706")
+    }
+
+    static func signalRed(isDark: Bool) -> Color {
+        isDark ? Color(hex: "#FF453A") : Color(hex: "#D71921")
     }
 }
 
@@ -81,15 +109,24 @@ struct ScritaControlSurfaceModifier: ViewModifier {
 struct ScritaCardSurfaceModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     var cornerRadius: CGFloat
+    var elevated: Bool
 
     private var isDark: Bool { colorScheme == .dark }
 
     func body(content: Content) -> some View {
         content
-            .background(ScritaTheme.cardBackground(isDark: isDark), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background(
+                ScritaTheme.cardBackground(isDark: isDark),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+            )
+            .shadow(
+                color: elevated ? .black.opacity(isDark ? 0.24 : 0.035) : .clear,
+                radius: elevated ? 8 : 0,
+                y: elevated ? 2 : 0
             )
     }
 }
@@ -103,7 +140,7 @@ struct ScritaChipSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.caption.weight(.medium))
+            .font(.caption.weight(active ? .semibold : .medium))
             .foregroundStyle(active ? ScritaTheme.inkOnPrimary(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
             .padding(.horizontal, 12)
             .frame(height: height, alignment: .center)
@@ -130,7 +167,11 @@ struct ScritaIconCircleModifier: ViewModifier {
         content
             .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
             .frame(width: size, height: size, alignment: .center)
-            .background(active ? accent.opacity(0.14) : ScritaTheme.subtleFill(isDark: isDark), in: Circle())
+            .background(active ? accent.opacity(0.14) : ScritaTheme.cardBackground(isDark: isDark), in: Circle())
+            .overlay(
+                Circle()
+                    .strokeBorder(active ? accent.opacity(0.32) : ScritaTheme.border(isDark: isDark), lineWidth: 0.75)
+            )
     }
 }
 
@@ -177,8 +218,8 @@ extension View {
         modifier(ScritaSecondaryButtonStyleModifier())
     }
 
-    func scritaCardSurface(cornerRadius: CGFloat = 16) -> some View {
-        modifier(ScritaCardSurfaceModifier(cornerRadius: cornerRadius))
+    func scritaCardSurface(cornerRadius: CGFloat = 16, elevated: Bool = true) -> some View {
+        modifier(ScritaCardSurfaceModifier(cornerRadius: cornerRadius, elevated: elevated))
     }
 
     func scritaChipSurface(active: Bool, height: CGFloat = 30) -> some View {
@@ -200,6 +241,11 @@ enum ScritaHaptics {
     static func light(enabled: Bool) {
         guard enabled else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    static func medium(enabled: Bool) {
+        guard enabled else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     static func success(enabled: Bool) {
@@ -225,11 +271,11 @@ private struct ScritaEntrance: ViewModifier {
         let ready = appeared || !animate
         content
             .opacity(ready ? 1 : 0)
-            .offset(y: ready ? 0 : 12)
-            .scaleEffect(ready ? 1 : 0.985, anchor: .top)
+            .offset(y: ready ? 0 : 10)
+            .scaleEffect(ready ? 1 : 0.988, anchor: .top)
             .onAppear {
                 guard !appeared else { return }
-                withAnimation(animate ? .spring(duration: 0.44, bounce: 0.12).delay(delay) : nil) {
+                withAnimation(animate ? .spring(duration: 0.42, bounce: 0.10).delay(delay) : nil) {
                     appeared = true
                 }
             }

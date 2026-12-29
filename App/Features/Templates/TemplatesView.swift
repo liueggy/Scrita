@@ -25,16 +25,18 @@ struct TemplatesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 7) {
                             ForEach(categories, id: \.self) { category in
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                    selectedCategory = category
+                                    withAnimation(.spring(duration: 0.24, bounce: 0.12)) {
+                                        selectedCategory = category
+                                    }
                                 } label: {
                                     Text(category)
                                         .scritaChipSurface(active: selectedCategory == category, height: 30)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.scritaPressable(scale: 0.95))
                                 .accessibilityIdentifier("templates.category." + category)
                             }
                         }
@@ -47,15 +49,33 @@ struct TemplatesView: View {
                                 Button {
                                     previewTemplate = template
                                 } label: {
-                                    WidgetLiveThumbnailView(
-                                        project: template,
-                                        family: template.preferredFamily == .large ? .medium : template.preferredFamily,
-                                        wallpaper: .minimal
-                                    )
-                                    .frame(height: 128)
-                                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                    ZStack(alignment: .topTrailing) {
+                                        WidgetLiveThumbnailView(
+                                            project: template,
+                                            family: template.preferredFamily == .large ? .medium : template.preferredFamily,
+                                            wallpaper: isDark ? .obsidian : .minimal
+                                        )
+                                        .frame(height: 136)
+                                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                                .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                                        )
+
+                                        Text(template.category)
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3.5)
+                                            .background(ScritaTheme.cardBackground(isDark: isDark).opacity(0.92), in: Capsule())
+                                            .overlay(
+                                                Capsule()
+                                                    .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                                            )
+                                            .padding(9)
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.scritaPressable(scale: 0.986, opacity: 0.94))
 
                                 HStack(spacing: 10) {
                                     VStack(alignment: .leading, spacing: 3) {
@@ -63,10 +83,16 @@ struct TemplatesView: View {
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                                             .lineLimit(1)
-                                        Text("\(template.category) · \(template.supportedFamilies.map(\.shortLabel).joined(separator: " "))")
-                                            .font(.caption.monospaced())
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                        HStack(spacing: 4) {
+                                            ForEach(template.supportedFamilies) { fam in
+                                                Text(fam.shortLabel)
+                                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                                    .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
+                                                    .padding(.horizontal, 5)
+                                                    .padding(.vertical, 1.5)
+                                                    .background(ScritaTheme.subtleFill(isDark: isDark), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                            }
+                                        }
                                     }
                                     Spacer(minLength: 8)
 
@@ -78,10 +104,14 @@ struct TemplatesView: View {
                                                 .font(.caption.weight(.semibold))
                                                 .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                                                 .padding(.horizontal, 14)
-                                                .frame(minHeight: 30, alignment: .center)
+                                                .frame(height: 32, alignment: .center)
                                                 .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
+                                                .overlay(
+                                                    Capsule()
+                                                        .strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.6)
+                                                )
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.scritaPressable(scale: 0.95))
                                         .accessibilityIdentifier("template.preview." + template.name)
 
                                         Button {
@@ -92,11 +122,11 @@ struct TemplatesView: View {
                                             Text("使用")
                                                 .font(.caption.weight(.semibold))
                                                 .foregroundStyle(.white)
-                                                .padding(.horizontal, 14)
-                                                .frame(minHeight: 30, alignment: .center)
+                                                .padding(.horizontal, 15)
+                                                .frame(height: 32, alignment: .center)
                                                 .background(accent, in: Capsule())
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.scritaPressable(scale: 0.95))
                                     }
                                 }
                                 .padding(.horizontal, 4)
@@ -169,17 +199,20 @@ struct TemplatePreviewSheet: View {
                     HStack(spacing: 8) {
                         HStack(spacing: 2) {
                             ForEach(WidgetFamily.allCases) { f in
+                                let active = family == f
                                 Button {
                                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                                    family = f
+                                    withAnimation(.spring(duration: 0.25, bounce: 0.12)) {
+                                        family = f
+                                    }
                                     Task { await render() }
                                 } label: {
                                     Text(f.shortLabel)
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(family == f ? accent : ScritaTheme.inkPrimary(isDark: isDark))
+                                        .foregroundStyle(active ? accent : ScritaTheme.inkPrimary(isDark: isDark))
                                         .padding(.horizontal, 8)
-                                        .frame(height: 32, alignment: .center)
-                                        .background(family == f ? accent.opacity(0.14) : Color.clear, in: Capsule())
+                                        .frame(height: 30, alignment: .center)
+                                        .background(active ? accent.opacity(0.14) : Color.clear, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(f.displayName)
@@ -194,10 +227,21 @@ struct TemplatePreviewSheet: View {
                             ScritaHaptics.selection(enabled: store.settings.enableHaptics)
                             wallpaper = wallpaper.next
                         } label: {
-                            Text(wallpaper.label)
-                                .scritaChipSurface(active: false, height: 32)
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(ScriptableStageView.swatchColor(for: wallpaper))
+                                    .frame(width: 11, height: 11)
+                                    .overlay(Circle().strokeBorder(ScritaTheme.strongBorder(isDark: isDark), lineWidth: 0.6))
+                                Text(wallpaper.label)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(height: 32)
+                            .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
+                            .overlay(Capsule().strokeBorder(ScritaTheme.border(isDark: isDark), lineWidth: 0.75))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.scritaPressable(scale: 0.95))
                     }
                     .padding(.horizontal, 16)
 
@@ -232,9 +276,22 @@ struct TemplatePreviewSheet: View {
                                 if session.isRunning { session.stop() }
                                 else { Task { await render(mode: .app) } }
                             } label: {
-                                Label(session.isRunning ? "停止" : "应用运行", systemImage: session.isRunning ? "stop.fill" : "play.fill")
+                                HStack(spacing: 5) {
+                                    Image(systemName: session.isRunning ? "stop.fill" : "play.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                    Text(session.isRunning ? "停止" : "应用运行")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 13)
+                                .frame(height: 32, alignment: .center)
+                                .background(
+                                    session.isRunning ? ScritaTheme.signalRed(isDark: isDark) : accent,
+                                    in: Capsule()
+                                )
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.scritaPressable(scale: 0.95))
+                            .accessibilityLabel(session.isRunning ? "停止" : "应用运行")
                             .accessibilityIdentifier("template.run")
                         }
                         if !store.settings.allowLiveNetwork {
