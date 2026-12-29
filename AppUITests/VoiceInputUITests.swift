@@ -2,8 +2,8 @@ import XCTest
 
 final class VoiceInputUITests: XCTestCase {
     @MainActor
-    private func openChat(_ app: XCUIApplication) throws -> XCUIElement {
-        app.launchArguments += ["-voice.holdEnabled", "YES"]
+    private func openChat(_ app: XCUIApplication, enabled: Bool = true) throws -> XCUIElement {
+        app.launchArguments += ["-voice.holdEnabled", enabled ? "YES" : "NO"]
         app.launch()
         let project = app.buttons["服务器监控"].firstMatch
         XCTAssertTrue(project.waitForExistence(timeout: 15))
@@ -12,6 +12,19 @@ final class VoiceInputUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: 10))
         XCTAssertTrue(input.isHittable)
         return input
+    }
+
+    @MainActor
+    func testDisabledHoldKeepsKeyboardEditing() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-testVoiceGesture")
+        let field = try openChat(app, enabled: false)
+        field.tap()
+        field.typeText("42")
+        field.press(forDuration: 0.75)
+        XCTAssertEqual(field.value as? String, "42")
+        XCTAssertFalse(app.buttons["voice.done"].exists)
+        XCTAssertFalse(app.buttons["暂停生成"].exists)
     }
 
     @MainActor
@@ -46,6 +59,10 @@ final class VoiceInputUITests: XCTestCase {
         wait(for: [filled], timeout: 7)
         XCTAssertTrue(app.buttons["发送"].isEnabled)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "22_VoiceDraft"
+        shot.lifetime = .keepAlways
+        add(shot)
         field.tap()
         field.typeText("1")
         let before = try XCTUnwrap(field.value as? String)

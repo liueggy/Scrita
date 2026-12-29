@@ -20,7 +20,11 @@ final class VoiceCapture {
         let audio = AVAudioSession.sharedInstance()
         let category = audio.category, mode = audio.mode, options = audio.categoryOptions
         do {
+            #if compiler(>=6.2)
+            try audio.setCategory(.record, mode: .measurement, options: [.allowBluetoothHFP])
+            #else
             try audio.setCategory(.record, mode: .measurement, options: [.allowBluetooth])
+            #endif
             restore = {
                 try? audio.setActive(false, options: .notifyOthersOnDeactivation)
                 try? audio.setCategory(category, mode: mode, options: options)
@@ -71,21 +75,23 @@ private final class VoiceAudioPipe: @unchecked Sendable {
     private static let queue = DispatchQueue(label: "scrita.voice.inference", qos: .userInitiated)
     private let slots = DispatchSemaphore(value: 24)
     private let stopped = DispatchWorkItem {}
-    private let converter: AVAudioConverter
+    private let resampler: VoiceResampler
     private let report: @MainActor @Sendable (VoiceOutput) -> Void
     private var stream: TinyASRStream?
 
     init?(format: AVAudioFormat, language: String,
           report: @escaping @MainActor @Sendable (VoiceOutput) -> Void) {
-        guard let target = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1),
-              let converter = AVAudioConverter(from: format, to: target) else { return nil }
-        self.converter = converter
+        guard let resampler = VoiceResampler(format: format) else { return nil }
+        self.resampler = resampler
         self.report = report
         Self.queue.async {
             guard !self.stopped.isCancelled else { return }
             do {
+                let info = ProcessInfo.processInfo
+                let lowPower = info.isLowPowerModeEnabled ||
+                    info.thermalState == .serious || info.thermalState == .critical
                 self.stream = try TinyASRStream(model: VoiceModelFiles.model, vad: VoiceModelFiles.vad,
-                                                language: language)
+                                                language: language, lowPower: lowPower)
             } catch { self.fail() }
         }
     }
@@ -97,17 +103,7 @@ private final class VoiceAudioPipe: @unchecked Sendable {
     private func enqueue(_ buffer: AVAudioPCMBuffer) {
         guard !stopped.isCancelled, buffer.frameLength > 0 else { return }
         guard slots.wait(timeout: .now()) == .success else { fail(); return }
-        guard buffer.format == converter.inputFormat,
-              let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength)
-        else { slots.signal(); fail(); return }
-        copy.frameLength = buffer.frameLength
-        let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
-        let to = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
-        for (src, dst) in zip(from, to) {
-            guard let input = src.mData, let output = dst.mData, src.mDataByteSize <= dst.mDataByteSize
-            else { slots.signal(); fail(); return }
-            memcpy(output, input, Int(src.mDataByteSize))
-        }
+        guard let copy = resampler.copyInput(buffer) else { slots.signal(); fail(); return }
         Self.queue.async {
             defer { self.slots.signal() }
             guard !self.stopped.isCancelled, let stream = self.stream else { return }
@@ -116,22 +112,7 @@ private final class VoiceAudioPipe: @unchecked Sendable {
     }
 
     private func convert(_ input: AVAudioPCMBuffer?, with stream: TinyASRStream) throws {
-        let rate = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
-        let capacity = AVAudioFrameCount(ceil(Double(input?.frameLength ?? 0) * rate)) + 256
-        guard let pcm = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else {
-            throw VoiceCapture.CaptureError.unavailable
-        }
-        var provided = false
-        var error: NSError?
-        let status = converter.convert(to: pcm, error: &error) { _, state in
-            guard let input else { state.pointee = .endOfStream; return nil }
-            guard !provided else { state.pointee = .noDataNow; return nil }
-            provided = true
-            state.pointee = .haveData
-            return input
-        }
-        guard status != .error else { throw VoiceCapture.CaptureError.unavailable }
-        guard let channel = pcm.floatChannelData?[0], pcm.frameLength > 0 else { return }
+        guard let pcm = try resampler.convert(input), let channel = pcm.floatChannelData?[0] else { return }
         let samples = UnsafeBufferPointer(start: channel, count: Int(pcm.frameLength))
         let text = try stream.push(samples)
         let magnitude = samples.reduce(0.0) { $0 + Double($1 * $1) } / Double(samples.count)

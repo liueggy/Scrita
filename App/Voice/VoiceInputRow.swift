@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import SwiftUI
 import ScritaCore
 
@@ -69,19 +70,20 @@ struct VoiceInputRow: View {
                     .padding(.horizontal, 6).frame(minHeight: 44, alignment: .leading)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: voice.busy)
         .sheet(isPresented: $voice.setupPresented) { VoiceSetupSheet() }
         .onChange(of: enabled) { _, value in if !value { voice.cancel() } }
         .onChange(of: vm.isGenerating) { _, value in if value { voice.cancel() } }
         .onChange(of: vm.editingMessageId) { _, _ in voice.cancel() }
         .onChange(of: vm.project?.id) { _, _ in voice.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { voice.cancel() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { info in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(on: DispatchQueue.main)) { info in
             guard voice.busy,
                   let type = info.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   type == AVAudioSession.InterruptionType.began.rawValue else { return }
             voice.cancel(message: "语音输入已中断，原草稿已保留。")
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { info in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { info in
             guard voice.busy,
                   let reason = info.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }

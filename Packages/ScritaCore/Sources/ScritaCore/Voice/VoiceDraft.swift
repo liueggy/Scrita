@@ -68,6 +68,9 @@ public struct VoiceTranscript: Sendable {
     public init() {}
     public private(set) var committed = ""
     public private(set) var preview = ""
+    /// Keep the changing tail out of the UI. A short final utterance still
+    /// appears in full as soon as the engine commits it.
+    public private(set) var displayText = ""
 
     public mutating func consume(_ json: Data) throws {
         let events = try JSONDecoder().decode([Event].self, from: json)
@@ -76,8 +79,13 @@ public struct VoiceTranscript: Sendable {
             case "commit", "replace":
                 committed = Self.append(event.words ?? [], to: event.type == "replace" ? "" : committed)
                 preview = committed
+                displayText = committed
             case "partial":
-                preview = Self.append((event.open ?? []) + (event.tail ?? []), to: committed)
+                let next = Self.append((event.open ?? []) + (event.tail ?? []), to: committed)
+                guard next != preview else { continue }
+                let stable = next.commonPrefix(with: preview)
+                displayText = stable.count >= 3 ? stable : committed
+                preview = next
             default: break // End-of-utterance never means "send".
             }
         }
@@ -86,7 +94,9 @@ public struct VoiceTranscript: Sendable {
     private static func append(_ words: [Word], to base: String) -> String {
         var result = base
         for word in words where !word.text.isEmpty {
-            if !result.isEmpty, word.join != true, result.last?.isWhitespace != true {
+            // New utterances omit "join" even after a Chinese sentence stop.
+            if let last = result.last, word.join != true, !last.isWhitespace,
+               !"。！？".contains(last) {
                 result.append(" ")
             }
             result += word.text

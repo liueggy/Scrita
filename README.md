@@ -91,6 +91,7 @@
 | **原生 iOS 体验** | 采用系统语义色与默认 iOS 蓝；`iOS 26+` 自动启用官方 Liquid Glass，`iOS 17–18` 保持清爽扁平卡片。组件本身仍可自由生成 Nothing / Lovable 等独立视觉风格。 |
 | **沉浸式工作台** | 移除冗余按钮与建议卡片，次要工具统一收拢至右上角 `•••` 与输入框 `+` 菜单；预览画布自动跟随系统深浅色切换底色，支持 `Small / Medium / Large` 与 3 款锁屏尺寸及 CAD 标尺。 |
 | **AI 协作者** | 兼容任意 OpenAI 协议服务商（动态拉取模型、可见性筛选）与 ChatGPT 账号登录；内置离线 **Skills 与本地知识库（RAG）**、增量补丁更新（`<<< / === / >>>`）以及省 Token 模式。 |
+| **离线语音输入（测试分支）** | 长按对话输入框说话，松手填入草稿，上滑松手取消。支持中文简繁体，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
 | **富媒体与编辑器** | 对话内支持离线 **Mermaid 流程图**与沙盒化 **HTML 预览**；集成 **Runestone + Tree-sitter JS** 编辑器，配备符号快捷栏、行号定位与诊断角标。 |
 | **Scriptable 兼容** | 内置 `JavaScriptCore` + `DrawContext` 运行时，覆盖 `ListWidget`、`WidgetStack`、`WidgetProgress`、`SFSymbol`、`Color.dynamic`、`Font`、`FileManager`、`Keychain`、`Request`、`Alert`、`WebView` 及 `Widget.preview()` / `Script.setWidget()` 双模式。 |
 | **桌面组件扩展** | 原生 `ScritaWidget.appex` 支持动态探测 **App Group**（适配第三方 P12 / 轻松签 / Feather / ESign）；未配置时自动运行内置模板，也可一键导出至 [Scriptable](https://scriptable.app)。 |
@@ -123,6 +124,8 @@ Scrita/
 ├── Docs/                       # 使用指南与模拟器截图
 └── .github/workflows/          # macOS CI 构建、截图导出与 Release 自动发布
 ```
+
+此分支的 iOS 工程使用 XcodeGen 和 rustup。首次运行 `xcodegen generate` 会从固定版本的 TinyASR 源码生成静态 XCFramework，详见[构建说明](Docs/VoiceInput.zh-CN.md#构建)。
 
 在 Linux 或 macOS 上独立运行核心包单元测试（需 Node.js 22+）：
 

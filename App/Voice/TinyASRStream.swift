@@ -10,13 +10,15 @@ final class TinyASRStream {
     private let session: OpaquePointer
     private var transcript = VoiceTranscript()
 
-    init(model: URL, vad: URL, language: String) throws {
+    init(model: URL, vad: URL, language: String, lowPower: Bool = false) throws {
         guard tinyasr_version() == 10 else { throw Failure.unsupportedVersion }
         guard let models = tinyasr_load_file(model.path, vad.path, nil, 0) else {
             throw Failure.invalidModel
         }
         tinyasr_set_threads(models, 2)
-        guard let session = tinyasr_session_new(models, language, nil, 4, 0, nil, 0) else {
+        // Reduce intermediate passes on a warm or power-constrained device.
+        // Both modes still use beam 4 when finalizing the utterance.
+        guard let session = tinyasr_session_new(models, language, nil, 4, lowPower ? 1 : 0, nil, 0) else {
             tinyasr_free(models)
             throw Failure.invalidLanguage
         }
@@ -39,7 +41,7 @@ final class TinyASRStream {
         if !pcm.isEmpty {
             try consume(tinyasr_session_push(session, pcm.baseAddress, pcm.count))
         }
-        return transcript.preview
+        return transcript.displayText
     }
 
     func finish() throws -> String {

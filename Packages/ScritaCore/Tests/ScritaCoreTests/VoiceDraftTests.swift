@@ -70,6 +70,38 @@ final class VoiceDraftTests: XCTestCase {
         XCTAssertEqual(draft.commit("继续", for: id, currentText: "原稿\n"), "原稿\n继续")
     }
 
+    func testOnlyStableSpeechIsShownBeforeTheFinalPass() throws {
+        var stream = VoiceTranscript()
+        func hypothesis(_ text: String) throws {
+            let json = try JSONSerialization.data(withJSONObject: [
+                ["type": "partial", "open": [["text": text]]]
+            ])
+            try stream.consume(json)
+        }
+        try hypothesis("八月")
+        try hypothesis("八月一日")
+        XCTAssertEqual(stream.displayText, "")
+        try hypothesis("把阅读目标改成三次")
+        try hypothesis("把阅读目标改成九次")
+        XCTAssertEqual(stream.displayText, "把阅读目标改成")
+        try hypothesis("把阅读目标改成九次")
+        XCTAssertEqual(stream.displayText, "把阅读目标改成")
+        XCTAssertEqual(stream.committed, "")
+        try stream.consume(Data(#"[{"type":"commit","words":[{"text":"九次"}]}]"#.utf8))
+        XCTAssertEqual(stream.displayText, "九次")
+        XCTAssertEqual(stream.committed, "九次")
+    }
+
+    func testChineseSentenceBreakDoesNotIntroduceExtraSpaces() throws {
+        var stream = VoiceTranscript()
+        try stream.consume(Data(#"[{"type":"commit","words":[{"text":"改为九次。"}]},{"type":"eou"}]"#.utf8))
+        try stream.consume(Data(#"[{"type":"partial","open":[{"text":"保留"}]}]"#.utf8))
+        XCTAssertEqual(stream.preview, "改为九次。保留")
+        try stream.consume(Data(#"[{"type":"commit","words":[{"text":"保留锁屏！"}]}]"#.utf8))
+        try stream.consume(Data(#"[{"type":"commit","words":[{"text":"显示次数？"}]}]"#.utf8))
+        XCTAssertEqual(stream.committed, "改为九次。保留锁屏！显示次数？")
+    }
+
     func testStreamingHypothesesAndCommitReplacement() throws {
         var transcript = VoiceTranscript()
         try transcript.consume(Data(#"[{"type":"partial","open":[{"text":"到"}],"tail":[{"text":"数","join":true}]}]"#.utf8))

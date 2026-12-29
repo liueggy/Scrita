@@ -13,7 +13,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     MARKETING_VERSION: "4.2.0"
-    CURRENT_PROJECT_VERSION: "14"
+    CURRENT_PROJECT_VERSION: "15"
 
 packages:
   ScritaCore:
@@ -98,6 +98,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: AppUITests
+      - path: App/Voice/VoiceResampler.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.liueggy.scrita.uitests
