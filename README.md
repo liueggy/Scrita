@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/liueggy/Scrita/releases/latest"><b>下载最新 IPA</b></a> ·
+  <a href="https://github.com/liueggy/Scrita/releases/latest"><b>下载正式版 IPA</b></a> ·
   <a href="Docs/InteractivePreview.zh-CN.md">使用指南</a> ·
   <a href="https://github.com/liueggy/Scrita/issues">问题反馈</a>
 </p>
@@ -27,25 +27,38 @@
 
 ## 界面预览
 
-下图为此前版本。测试分支的[工作室与设置入口](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)已调整，正式版下载仍指向最新 Release。
+以下是 [4.2.0 测试版（构建 16）](https://github.com/liueggy/Scrita/actions/runs/52663684262) 的 iPhone 模拟器截图。点开图片查看原图，或查阅[工作室与设置指南](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)。
 
 <table>
   <tr>
-    <td align="center" width="25%">
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/settings.png" alt="设置首页" /><br />
+      <sub><b>设置首页</b><br />四个常用入口和全部开关</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/studio.png" alt="工作室" /><br />
+      <sub><b>工作室</b><br />会话、预览与运行状态</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/voice.png" alt="语音输入" /><br />
+      <sub><b>语音输入</b><br />长按与上滑练习，不录音</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
       <img src="Docs/screenshots/widgets.png" alt="组件库" /><br />
-      <sub><b>组件库</b><br />实时缩略图 · 左滑直删</sub>
+      <sub><b>组件库</b><br />搜索与筛选组件</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="Docs/screenshots/studio.png" alt="沉浸工作台" /><br />
-      <sub><b>沉浸工作台</b><br />极简操作 · 深浅色自适应</sub>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/templates.png" alt="模板库" /><br />
+      <sub><b>模板库</b><br />先试用，再创建项目</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="Docs/screenshots/showcase.png" alt="真机展台" /><br />
-      <sub><b>真机展台</b><br />6 尺寸 · 材质与底色试看</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="Docs/screenshots/blueprint.png" alt="CAD 标尺" /><br />
-      <sub><b>CAD 标尺</b><br />安全边距与像素辅助线</sub>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/lock.png" alt="锁屏向导" /><br />
+      <sub><b>锁屏向导</b><br />选择尺寸和壁纸，可返回上一步</sub>
     </td>
   </tr>
 </table>
@@ -54,15 +67,15 @@
   <tr>
     <td align="center" width="33.3%">
       <img src="Docs/screenshots/code.png" alt="代码编辑器" /><br />
-      <sub><b>代码编辑器</b> · Runestone + Tree-sitter JS</sub>
+      <sub><b>代码编辑器</b><br />语法着色与行号</sub>
     </td>
     <td align="center" width="33.3%">
-      <img src="Docs/screenshots/templates.png" alt="模板库" /><br />
-      <sub><b>模板库</b> · 9 套纯色点阵 / 极简预设</sub>
+      <img src="Docs/screenshots/blueprint.png" alt="标尺网格" /><br />
+      <sub><b>标尺网格</b><br />检查间距与边界</sub>
     </td>
     <td align="center" width="33.3%">
-      <img src="Docs/screenshots/settings.png" alt="设置中心" /><br />
-      <sub><b>设置中心</b> · 全局搜索 · 图标与主题切换</sub>
+      <img src="Docs/screenshots/showcase.png" alt="放大预览" /><br />
+      <sub><b>放大预览</b><br />查看材质和背景</sub>
     </td>
   </tr>
 </table>
@@ -90,12 +103,12 @@
 
 | 维度 | 亮点 |
 | :--- | :--- |
-| **原生 iOS 体验** | 采用系统语义色与默认 iOS 蓝；`iOS 26+` 自动启用官方 Liquid Glass，`iOS 17–18` 保持清爽扁平卡片。组件本身仍可自由生成 Nothing / Lovable 等独立视觉风格。 |
+| **原生 iOS 体验** | 采用系统语义色与默认 iOS 蓝。`iOS 26+` 自动启用官方 Liquid Glass，`iOS 17–18` 保持清爽扁平卡片。组件本身仍可自由生成 Nothing / Lovable 等独立视觉风格。 |
 | **工作室** | 点组件名称管理版本、参数和预览。点右上角齿轮打开设置，点预览旁的「离线」或「联网」管理本次运行。新对话可直接选方向、试锁屏或对比尺寸。 |
 | **设置** | 常用功能包括语音输入、运行与联网、AI 工具和系统接口。点「全部开关」集中调整偏好，也能搜索「自动预览」直接开关。新会话默认值与当前会话选择分开保存。 |
-| **AI 协作者** | 兼容任意 OpenAI 协议服务商（动态拉取模型、可见性筛选）与 ChatGPT 账号登录；内置离线 **Skills 与本地知识库（RAG）**、增量补丁更新（`<<< / === / >>>`）以及省 Token 模式。 |
+| **AI 协作者** | 兼容任意 OpenAI 协议服务商（动态拉取模型、可见性筛选）与 ChatGPT 账号登录。内置离线 **Skills 与本地知识库（RAG）**、增量补丁更新（`<<< / === / >>>`）以及省 Token 模式。 |
 | **离线语音输入（测试分支）** | 长按对话输入框说话，松手填入草稿，上滑松手取消。支持中文简繁体，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
-| **富媒体与编辑器** | 对话内支持离线 **Mermaid 流程图**与沙盒化 **HTML 预览**；集成 **Runestone + Tree-sitter JS** 编辑器，配备符号快捷栏、行号定位与诊断角标。 |
+| **富媒体与编辑器** | 对话内支持离线 **Mermaid 流程图**与沙盒化 **HTML 预览**。集成 **Runestone + Tree-sitter JS** 编辑器，配备符号快捷栏、行号定位与诊断角标。 |
 | **Scriptable 兼容** | 内置 `JavaScriptCore` + `DrawContext` 运行时，覆盖 `ListWidget`、`WidgetStack`、`WidgetProgress`、`SFSymbol`、`Color.dynamic`、`Font`、`FileManager`、`Keychain`、`Request`、`Alert`、`WebView` 及 `Widget.preview()` / `Script.setWidget()` 双模式。 |
 | **桌面组件扩展** | 原生 `ScritaWidget.appex` 支持动态探测 **App Group**（适配第三方 P12 / 轻松签 / Feather / ESign）；未配置时自动运行内置模板，也可一键导出至 [Scriptable](https://scriptable.app)。 |
 
@@ -103,10 +116,11 @@
 
 ## 安装与开始使用
 
-1. 前往 [Releases](https://github.com/liueggy/Scrita/releases/latest) 下载最新的 **`Scrita-unsigned.ipa`**。
-2. 使用 **轻松签 / Feather / ESign / TrollStore / Sideloadly / AltStore / SideStore** 签名安装。
-   - 使用付费 P12 证书时，请保留 **`ScritaWidget.appex`** 扩展以启用桌面与锁屏小组件。
-3. 打开 **设置 → AI 服务商**（或 **ChatGPT**）配置模型即可开始对话制作组件；不配置 AI 也能直接使用 **9 套内置模板**、**代码编辑器**与**导出功能**。
+1. 从 [Releases](https://github.com/liueggy/Scrita/releases/latest) 下载正式版。要体验本分支的离线语音和新界面，请先登录 GitHub，打开[分支构建记录](https://github.com/liueggy/Scrita/actions/workflows/ios-ci.yml?query=branch%3Afeature%2Fv5-offline-dictation)，在最近一次成功构建中下载 **Scrita-unsigned-ipa** 并解压。
+2. 覆盖安装前，先到「设置 → 备份与缓存」导出项目。用轻松签、Feather、ESign、Sideloadly、AltStore 或 SideStore 等兼容工具为主应用和 `ScritaWidget.appex` 扩展签名。保留扩展才能使用桌面和锁屏小组件。
+3. 打开「服务器监控」，在「快速开始」中试用锁屏布局向导或对比组件尺寸。这些操作、代码编辑与模板预览都无需配置模型。
+4. 使用 AI 前，到「设置 → ChatGPT」授权，或到「设置 → AI 服务商」添加模型。若应用提示钥匙串不可写，新的 ChatGPT 登录状态只在本次运行有效。
+5. 听写前，可先到「设置 → 语音输入」练习长按和上滑，不会启动录音。下载中文模型并授权麦克风后，长按输入框说话。松手只填入草稿，确认内容后再点发送。
 
 ---
 
@@ -119,6 +133,7 @@ Scrita/
 │   ├── DesignSystem/           # 原生语义色彩、动效与自适应表面
 │   ├── Features/               # Widgets / Studio / Templates / Toolkit / Settings
 │   ├── Runtime/                # JavaScriptCore 引擎、DrawContext、交互与系统授权
+│   ├── Voice/                  # 输入手势、语音识别与本机模型管理
 │   └── Services/               # 状态持久化、Keychain、WidgetBridge、日志
 ├── WidgetExtension/            # 原生 WidgetKit 扩展 (ScritaWidget.appex)
 ├── Packages/ScritaCore/        # 纯 Swift 核心包（模型、IR、JS Shim、RAG、AI 客户端）
