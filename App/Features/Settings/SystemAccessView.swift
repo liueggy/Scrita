@@ -39,6 +39,10 @@ struct SystemAccessView: View {
                     NavigationLink("脚本表单已关闭，前往「运行与联网」") { RuntimePreferencesView() }
                         .font(.footnote)
                 }
+                if !store.settings.enableHaptics {
+                    NavigationLink("触感反馈已关闭，前往「外观与操作」") { AppearanceSettingsView() }
+                        .font(.footnote)
+                }
             } footer: {
                 Text("读取日历、提醒、位置或剪贴板时必须关闭实时网络。iOS 还会单独询问系统权限。")
             }
@@ -50,10 +54,6 @@ struct SystemAccessView: View {
                         }
                         .accessibilityIdentifier("system.toggle." + item.id)
                         Text(item.detail).font(.caption).foregroundStyle(.secondary)
-                        if item == .haptics && !store.settings.enableHaptics {
-                            NavigationLink("触感反馈已关闭，前往「外观与操作」") { AppearanceSettingsView() }
-                                .font(.footnote)
-                        }
                         HStack(spacing: 10) {
                             Text(item.api)
                                 .font(.caption.monospaced())

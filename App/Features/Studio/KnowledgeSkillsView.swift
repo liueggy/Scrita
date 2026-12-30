@@ -70,7 +70,7 @@ struct KnowledgeSkillsView: View {
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 store.settings.knowledgeItems.removeAll { $0.id == item.id }
-                                store.persist()
+                                store.persistLocalSettings()
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
@@ -122,7 +122,7 @@ struct KnowledgeSkillsView: View {
                 } else {
                     store.settings.knowledgeItems.insert(saved, at: 0)
                 }
-                store.persist()
+                store.persistLocalSettings()
             }
         }
         .fileImporter(
@@ -147,7 +147,7 @@ struct KnowledgeSkillsView: View {
                         tags: [url.pathExtension.lowercased()]
                     )
                     store.settings.knowledgeItems.insert(doc, at: 0)
-                    store.persist()
+                    store.persistLocalSettings()
                     notice = "已导入「\(name)」到本地知识库"
                 } catch {
                     notice = "导入失败：\(error.localizedDescription)"
@@ -181,7 +181,7 @@ struct KnowledgeSkillsView: View {
             set: { newVal in
                 if let idx = store.settings.knowledgeItems.firstIndex(where: { $0.id == id }) {
                     store.settings.knowledgeItems[idx].isEnabled = newVal
-                    store.persist()
+                    store.persistLocalSettings()
                 }
             }
         )

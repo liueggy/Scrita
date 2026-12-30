@@ -11,8 +11,10 @@ struct ModelPickerSheet: View {
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
 
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var groupedProviders: [(provider: AIProvider, models: [AIModelItem])] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = term.lowercased()
         return store.providers.compactMap { provider in
             let matches = provider.visibleModels.filter { model in
                 q.isEmpty ||
@@ -21,6 +23,15 @@ struct ModelPickerSheet: View {
                 provider.name.lowercased().contains(q)
             }
             return matches.isEmpty ? nil : (provider, matches)
+        }
+    }
+
+    private var chatModels: [AIModelItem] {
+        guard let account = store.chatGPT.active, account.enabled else { return [] }
+        return account.models.filter {
+            term.isEmpty || $0.label.localizedCaseInsensitiveContains(term)
+                || $0.id.localizedCaseInsensitiveContains(term)
+                || "ChatGPT".localizedCaseInsensitiveContains(term)
         }
     }
 
@@ -62,9 +73,24 @@ struct ModelPickerSheet: View {
                     }
                 }
 
-                if let account = store.chatGPT.active, account.enabled {
+                if term.isEmpty {
+                    Section("生成偏好") {
+                        Picker("思考程度", selection: Binding(
+                            get: { store.settings.reasoningEffort },
+                            set: { store.settings.reasoningEffort = $0; store.persistLocalSettings() }
+                        )) {
+                            ForEach(ReasoningEffort.allCases) { effort in
+                                Text(effort.menuTitle).tag(effort)
+                            }
+                        }
+                        PreferenceToggle(.saver)
+                        NavigationLink("生成与提示词") { GenerationSettingsView() }
+                    }
+                }
+
+                if let account = store.chatGPT.active, account.enabled, !chatModels.isEmpty {
                     Section("ChatGPT") {
-                        ForEach(account.models.filter { query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) }) { model in
+                        ForEach(chatModels) { model in
                             Button {
                                 store.chatGPT.selectModel(model.id)
                                 dismiss()
@@ -79,9 +105,7 @@ struct ModelPickerSheet: View {
                         Link("管理用量", destination: ChatGPTAuthorization.usage)
                     }
                 }
-                if groupedProviders.isEmpty && !query.isEmpty && !(store.chatGPT.active?.models.contains {
-                    $0.label.localizedCaseInsensitiveContains(query)
-                } ?? false) {
+                if groupedProviders.isEmpty && !term.isEmpty && chatModels.isEmpty {
                     ContentUnavailableView.search(text: query)
                 } else {
                     ForEach(groupedProviders, id: \.provider.id) { group in
@@ -118,20 +142,6 @@ struct ModelPickerSheet: View {
                     }
                 }
 
-                if query.isEmpty {
-                    Section("生成偏好") {
-                        Picker("思考程度", selection: Binding(
-                            get: { store.settings.reasoningEffort },
-                            set: { store.settings.reasoningEffort = $0; store.persistLocalSettings() }
-                        )) {
-                            ForEach(ReasoningEffort.allCases) { effort in
-                                Text(effort.menuTitle).tag(effort)
-                            }
-                        }
-                        PreferenceToggle(.saver)
-                        NavigationLink("生成与提示词") { GenerationSettingsView() }
-                    }
-                }
             }
             .scrollContentBackground(.hidden)
             .background(ScritaTheme.canvasBackground(isDark: colorScheme == .dark))

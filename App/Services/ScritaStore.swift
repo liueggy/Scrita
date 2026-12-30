@@ -359,8 +359,18 @@ final class ScritaStore {
         }
     }
 
-    /// Local display and conversation preferences don't change the WidgetKit
-    /// catalog. Network permissions and project changes still use persist().
+    /// Persist the same app preference from search, the switchboard, a page
+    /// or a contextual control. Only the network policy is shared with widgets.
+    func setPreference(_ option: SettingsSwitch, to value: Bool) {
+        guard let path = option.keyPath, settings[keyPath: path] != value else { return }
+        settings[keyPath: path] = value
+        persistLocalSettings()
+        if option == .network {
+            WidgetBridgeService.shared.syncCatalog(projects: projects, allowLiveNetwork: value)
+        }
+    }
+
+    /// Local display and conversation preferences don't change the catalog.
     func persistLocalSettings() {
         repository.saveSettings(settings)
     }

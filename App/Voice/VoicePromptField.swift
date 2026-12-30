@@ -6,7 +6,7 @@ import ScritaCore
 /// and other windows never see or intercept dictation gestures.
 struct VoicePromptField: UIViewRepresentable {
     @Binding var text: String
-    let focus: FocusState<Bool>.Binding
+    let focus: Binding<Bool>
     let prompt: String
     let enabled: Bool
     let onHold: () -> Void
@@ -41,13 +41,7 @@ struct VoicePromptField: UIViewRepresentable {
             view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
             if view.isFirstResponder { view.scrollRangeToVisible(view.selectedRange) }
         }
-        if focus.wrappedValue != view.isFirstResponder {
-            DispatchQueue.main.async { [weak view, weak coordinator] in
-                guard let view, let coordinator, view.window != nil else { return }
-                if coordinator.parent.focus.wrappedValue { view.becomeFirstResponder() }
-                else { view.resignFirstResponder() }
-            }
-        }
+        coordinator.applyFocusRequest(to: view)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -72,8 +66,35 @@ struct VoicePromptField: UIViewRepresentable {
             }
         }
 
+        // UIKit reports taps and interactive keyboard dismissal. Only issue
+        // responder commands for a new request from the outer SwiftUI controls.
+        // Rendering the first character must never trigger a stale resignation.
+        private var focused = false
+
+        func applyFocusRequest(to view: UITextView) {
+            let requested = parent.focus.wrappedValue
+            guard requested != focused else { return }
+            focused = requested
+            guard requested != view.isFirstResponder else { return }
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, view.window != nil,
+                      self.focused == requested, self.parent.focus.wrappedValue == requested,
+                      view.isFirstResponder != requested else { return }
+                if requested { view.becomeFirstResponder() }
+                else { view.resignFirstResponder() }
+            }
+        }
+
         func textViewDidChange(_ textView: UITextView) { parent.text = textView.text }
-        func textViewDidBeginEditing(_ textView: UITextView) { parent.focus.wrappedValue = true }
-        func textViewDidEndEditing(_ textView: UITextView) { parent.focus.wrappedValue = false }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            focused = true
+            parent.focus.wrappedValue = true
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            focused = false
+            parent.focus.wrappedValue = false
+        }
     }
 }

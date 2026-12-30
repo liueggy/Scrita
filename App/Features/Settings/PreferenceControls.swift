@@ -20,15 +20,12 @@ struct PreferenceToggle: View {
             if let path = option.keyPath { return store.settings[keyPath: path] }
             return holdEnabled
         } set: { newValue in
-            guard let path = option.keyPath else {
+            if option == .hold {
                 holdEnabled = newValue
                 if !newValue { VoiceAssets.shared.stop() }
                 return
             }
-            guard store.settings[keyPath: path] != newValue else { return }
-            store.settings[keyPath: path] = newValue
-            if option == .network { store.persist() }
-            else { store.persistLocalSettings() }
+            store.setPreference(option, to: newValue)
         }
     }
 
@@ -39,6 +36,8 @@ struct PreferenceToggle: View {
         case .summary: return "新会话默认值 · 不含凭据和原始日志"
         case .functions: return "新会话默认值 · 查阅资料可能增加模型费用"
         case .logs: return "修复时可将运行日志随指令发给模型"
+        case .stream: return "用于 API 服务商，ChatGPT 始终流式回复"
+        case .snapshot: return "AI 修改代码时自动保存版本"
         case .hold: return "松手填入草稿，上滑松手取消"
         default:
             if option.isSessionDefault { return "新会话默认值" }
@@ -80,11 +79,15 @@ struct FeatureDefaultsView: View {
                     ForEach(SettingsSwitch.allCases.filter { $0.page == page }) { option in
                         PreferenceToggle(option)
                     }
+                    if page == .voice {
+                        NavigationLink("模型与麦克风") { VoicePreferencesView() }
+                            .accessibilityIdentifier("features.voiceSetup")
+                    }
                 } header: {
                     Text(page.rawValue)
                 } footer: {
                     if page == .voice {
-                        Text("关闭长按不会删除模型。下载和麦克风授权在「语音输入」中管理。")
+                        Text("关闭长按会隐藏对话中的语音入口，保留已下载的模型。")
                     } else if page == .runtime {
                         Text("新会话默认值只影响下次打开的工作室。自动预览始终离线。")
                     }
@@ -110,7 +113,7 @@ struct RuntimePreferencesView: View {
             }
             Section("预览") {
                 PreferenceToggle(.autoPreview)
-                Picker("默认尺寸", selection: Binding(
+                Picker("新建组件尺寸", selection: Binding(
                     get: { store.settings.defaultPreviewFamily },
                     set: { store.settings.defaultPreviewFamily = $0; store.persistLocalSettings() }
                 )) {

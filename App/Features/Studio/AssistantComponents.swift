@@ -105,7 +105,7 @@ private struct AssistantOptions: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
-                    .frame(minHeight: 42)
+                    .frame(minHeight: 44)
                     .background(
                         active ? accent.opacity(isDark ? 0.16 : 0.09) : ScritaTheme.elevatedCanvas(isDark: isDark),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -133,34 +133,30 @@ struct AssistantLayoutGuide: View {
     let onDraft: () -> Void
     private enum Step { case layout, preferences, done }
     @State private var step = Step.layout
+    @State private var layout = Set<String>()
     @State private var selected = Set<String>()
+    @State private var hasPreferences = false
 
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("本地锁屏向导", systemImage: "lock.fill")
-                Spacer()
-                Text("0 Token · 本地预览")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(ScritaTheme.inkSecondary(isDark: isDark))
-
             if vm.isRunning {
                 AssistantActivity(label: "正在预览" + vm.family.displayName, accent: accent)
             }
 
             switch step {
             case .layout:
-                AssistantOptions(card: .lockLayout, accent: accent, selected: $selected)
+                AssistantOptions(card: .lockLayout, accent: accent, selected: $layout)
                 Button {
-                    guard let index = AssistantCard.lockLayout.choices.firstIndex(where: selected.contains) else { return }
+                    guard let index = AssistantCard.lockLayout.choices.firstIndex(where: layout.contains) else { return }
                     vm.perform(AssistantCard.lockLayout.actions[index])
-                    let values = [!ScriptableStageView.isLightBackdrop(vm.wallpaper),
-                                  vm.preview.actionsEnabled, vm.preview.dialogsEnabled]
-                    selected = Set(zip(AssistantCard.previewSettings.choices, values).compactMap { $0.1 ? $0.0 : nil })
+                    if !hasPreferences {
+                        let values = [!ScriptableStageView.isLightBackdrop(vm.wallpaper),
+                                      vm.preview.actionsEnabled, vm.preview.dialogsEnabled]
+                        selected = Set(zip(AssistantCard.previewSettings.choices, values).compactMap { $0.1 ? $0.0 : nil })
+                        hasPreferences = true
+                    }
                     step = .preferences
                 } label: {
                     HStack(spacing: 6) {
@@ -170,34 +166,50 @@ struct AssistantLayoutGuide: View {
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .background(selected.isEmpty || vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(layout.isEmpty || vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
                 }
                 .buttonStyle(.scritaPressable)
-                .disabled(selected.isEmpty || vm.isRunning)
+                .disabled(layout.isEmpty || vm.isRunning)
                 .accessibilityIdentifier("assistant.previewSelection")
 
             case .preferences:
                 AssistantOptions(card: .previewSettings, accent: accent, selected: $selected)
-                Button {
-                    let items = AssistantCard.previewSettings.choices
-                    let dark = selected.contains(items[0])
-                    if dark == ScriptableStageView.isLightBackdrop(vm.wallpaper) {
-                        vm.wallpaper = dark ? .obsidian : .minimal
+                HStack(spacing: 10) {
+                    Button {
+                        step = .layout
+                        vm.isStageCollapsed = true
+                    } label: {
+                        Label("上一步", systemImage: "chevron.left")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                     }
-                    vm.preview.actionsEnabled = selected.contains(items[1])
-                    vm.preview.dialogsEnabled = selected.contains(items[2])
-                    step = .done
-                } label: {
-                    Text("应用设置")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
+                    .buttonStyle(.scritaPressable)
+                    .disabled(vm.isRunning)
+                    .accessibilityIdentifier("assistant.previousLayout")
+
+                    Button {
+                        let items = AssistantCard.previewSettings.choices
+                        let dark = selected.contains(items[0])
+                        if dark == ScriptableStageView.isLightBackdrop(vm.wallpaper) {
+                            vm.wallpaper = dark ? .obsidian : .minimal
+                        }
+                        vm.preview.actionsEnabled = selected.contains(items[1])
+                        vm.preview.dialogsEnabled = selected.contains(items[2])
+                        step = .done
+                    } label: {
+                        Text("应用设置")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(vm.isRunning ? accent.opacity(0.4) : accent, in: Capsule())
+                    }
+                    .buttonStyle(.scritaPressable)
+                    .disabled(vm.isRunning)
+                    .accessibilityIdentifier("assistant.applySettings")
                 }
-                .buttonStyle(.scritaPressable)
-                .disabled(vm.isRunning)
-                .accessibilityIdentifier("assistant.applySettings")
 
             case .done:
                 Text("已更新预览")
@@ -215,7 +227,8 @@ struct AssistantLayoutGuide: View {
 
                 HStack(spacing: 8) {
                     Button {
-                        selected.removeAll()
+                        layout.removeAll()
+                        hasPreferences = false
                         step = .layout
                         vm.isStageCollapsed = true
                     } label: {
@@ -223,7 +236,7 @@ struct AssistantLayoutGuide: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                             .padding(.horizontal, 14)
-                            .frame(height: 32)
+                            .frame(minHeight: 44)
                             .background(ScritaTheme.subtleFill(isDark: isDark), in: Capsule())
                     }
                     .buttonStyle(.scritaPressable)
@@ -237,7 +250,7 @@ struct AssistantLayoutGuide: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
-                            .frame(height: 32)
+                            .frame(minHeight: 44)
                             .background(accent, in: Capsule())
                     }
                     .buttonStyle(.scritaPressable)
@@ -290,7 +303,7 @@ struct AssistantChoiceView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(answer == nil ? accent.opacity(0.38) : accent, in: Capsule())
                 }
                 .buttonStyle(.scritaPressable)
@@ -327,7 +340,7 @@ struct AssistantChoiceView: View {
                             Text(vm.actionLabel(action))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
-                                .frame(maxWidth: .infinity, minHeight: 32)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(ScritaTheme.elevatedCanvas(isDark: isDark), in: Capsule())
                                 .overlay(
                                     Capsule()

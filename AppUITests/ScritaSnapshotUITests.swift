@@ -239,6 +239,26 @@ final class ScritaSnapshotUITests: XCTestCase {
         let dark = app.buttons["assistant.choice.深色壁纸"]
         XCTAssertTrue(dark.waitForExistence(timeout: 6))
         if !dark.isSelected { dark.tap() }
+        // Change one previously initialized option, go back, and verify the
+        // guide retained that uncommitted choice as well as the layout.
+        let interactive = app.buttons["assistant.choice.组件交互"]
+        XCTAssertTrue(interactive.waitForExistence(timeout: 6))
+        let previousValue = interactive.isSelected
+        interactive.tap()
+        let back = app.buttons["assistant.previousLayout"]
+        XCTAssertTrue(back.waitForExistence(timeout: 6))
+        if !back.isHittable { transcript.swipeUp() }
+        let canReturn = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: back)
+        wait(for: [canReturn], timeout: 8)
+        back.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 8))
+        XCTAssertTrue(choose.isSelected)
+        app.buttons["assistant.previewSelection"].tap()
+        XCTAssertTrue(interactive.waitForExistence(timeout: 8))
+        XCTAssertNotEqual(interactive.isSelected, previousValue)
+        XCTAssertTrue(dark.isSelected)
+        interactive.tap()
+        saveScreenshot(name: "32_LayoutPreferences")
         let apply = app.buttons["assistant.applySettings"]
         if !apply.isHittable { transcript.swipeUp() }
         let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: apply)

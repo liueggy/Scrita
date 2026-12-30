@@ -36,7 +36,7 @@ struct SettingsView: View {
                         .padding(.top, matches.isActive ? 12 : 2)
                         .padding(.bottom, 28)
                     }
-                    .id(matches.isActive)
+                    .id(matches.isActive ? query : "")
                     .scrollDismissesKeyboard(.interactively)
                 }
             }
@@ -84,7 +84,8 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings." + SettingsPage.switches.id)
             }
             .padding(.horizontal, 5)
-            let count = typeSize.isAccessibilitySize || width < 350 ? 1 : (width >= 800 && typeSize <= .large ? 4 : 2)
+            let stacked = typeSize > .xxLarge || width < (typeSize > .xLarge ? 395 : 350)
+            let count = stacked ? 1 : (width >= 800 && typeSize <= .large ? 4 : 2)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: count), spacing: 10) {
                 ForEach(SettingsPage.entries(in: .shortcuts)) { page in
                     shortcut(page)
@@ -153,7 +154,7 @@ struct SettingsView: View {
                         .monospacedDigit()
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 12)
@@ -294,166 +295,6 @@ struct SettingsDetail: View {
     }
 }
 
-struct AppearanceSettingsView: View {
-    @Environment(ScritaStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
-    private var isDark: Bool { colorScheme == .dark }
-    private var accent: Color { store.accentColor(isDark: isDark) }
-
-    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
-    @State private var iconErrorMessage: String?
-
-    private struct AppIconOption: Identifiable {
-        let id: String
-        let alternateName: String?
-        let title: String
-        let previewAsset: String
-
-        static let all: [AppIconOption] = [
-            AppIconOption(id: "pearl", alternateName: nil, title: "珍珠", previewAsset: "IconPreviewPearl"),
-            AppIconOption(id: "dawn", alternateName: "AppIconDawn", title: "晨曦", previewAsset: "IconPreviewDawn"),
-            AppIconOption(id: "dusk", alternateName: "AppIconDusk", title: "暮色", previewAsset: "IconPreviewDusk"),
-            AppIconOption(id: "tide", alternateName: "AppIconTide", title: "潮汐", previewAsset: "IconPreviewTide"),
-        ]
-    }
-
-    var body: some View {
-        Form {
-            Section("界面与反馈") {
-                PreferenceToggle(.motion)
-                PreferenceToggle(.compact)
-                PreferenceToggle(.haptics)
-            }
-            Section("应用图标") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-                    ForEach(AppIconOption.all) { option in
-                        let active = currentIconName == option.alternateName
-                        Button {
-                            selectAppIcon(option)
-                        } label: {
-                            VStack(spacing: 6) {
-                                Image(option.previewAsset)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 58, height: 58)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .strokeBorder(active ? accent : ScritaTheme.border(isDark: isDark), lineWidth: active ? 2.5 : 0.6)
-                                    )
-                                Text(option.title)
-                                    .font(.caption.weight(active ? .semibold : .regular))
-                                    .foregroundStyle(active ? accent : Color(.secondaryLabel))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(option.title + "图标")
-                        .accessibilityAddTraits(active ? .isSelected : [])
-                        .accessibilityIdentifier("appearance.icon." + option.id)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section("主题色") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("当前配色")
-                        Spacer()
-                        Text(store.settings.accentDisplayName)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 12) {
-                        ForEach(AccentPreset.all) { preset in
-                            let swatch = Color(hex: preset.hex(isDark: isDark))
-                            let active = store.settings.accentPresetId == preset.id
-                            Button {
-                                store.settings.accentPresetId = preset.id
-                                store.persistLocalSettings()
-                            } label: {
-                                Circle()
-                                    .fill(swatch)
-                                    .frame(width: 28, height: 28)
-                                    .overlay {
-                                        if active {
-                                            Circle()
-                                                .strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2)
-                                                .padding(2)
-                                        }
-                                    }
-                                    .overlay {
-                                        if active {
-                                            Circle().strokeBorder(swatch, lineWidth: 1.5)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(preset.name)
-                        }
-                        ColorPicker("", selection: customColorBinding, supportsOpacity: false)
-                            .labelsHidden()
-                            .frame(width: 28, height: 28)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section("外观模式") {
-                Picker("模式", selection: Binding(
-                    get: { store.settings.appearance },
-                    set: { store.settings.appearance = $0; store.persistLocalSettings() }
-                )) {
-                    ForEach(AppearancePreference.allCases) { opt in
-                        Text(opt.label).tag(opt)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(ScritaTheme.canvasBackground(isDark: isDark))
-        .navigationTitle(SettingsPage.appearance.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
-        .alert("无法切换图标", isPresented: Binding(get: { iconErrorMessage != nil }, set: { if !$0 { iconErrorMessage = nil } })) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(iconErrorMessage ?? "")
-        }
-    }
-
-    private func selectAppIcon(_ option: AppIconOption) {
-        guard UIApplication.shared.supportsAlternateIcons else {
-            iconErrorMessage = "当前设备不支持切换应用图标。"
-            return
-        }
-        guard currentIconName != option.alternateName else { return }
-        ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-        UIApplication.shared.setAlternateIconName(option.alternateName) { error in
-            DispatchQueue.main.async {
-                if let error {
-                    iconErrorMessage = error.localizedDescription
-                } else {
-                    currentIconName = option.alternateName
-                }
-            }
-        }
-    }
-
-    private var customColorBinding: Binding<Color> {
-        Binding(
-            get: { Color(hex: store.settings.customAccentHex) },
-            set: { newColor in
-                store.settings.accentPresetId = "custom"
-                store.settings.customAccentHex = newColor.hexString
-                store.persistLocalSettings()
-            }
-        )
-    }
-}
-
 struct GenerationSettingsView: View {
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
@@ -476,7 +317,13 @@ struct GenerationSettingsView: View {
                 }
 
                 PreferenceToggle(.reasoning)
+            } header: {
+                Text("对话")
+            } footer: {
+                Text("省 Token 模式会精简参考资料和旧对话，优先只修改必要的代码。")
+            }
 
+            Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Label("采样温度", systemImage: "slider.horizontal.3")
@@ -493,9 +340,7 @@ struct GenerationSettingsView: View {
 
                 PreferenceToggle(.stream)
             } header: {
-                Text("参数")
-            } footer: {
-                Text("省 Token 模式会精简参考资料和旧对话，优先只修改必要的代码。")
+                Text("API 服务商")
             }
 
             Section {

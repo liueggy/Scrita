@@ -11,7 +11,7 @@ struct VoiceInputRow: View {
     @AppStorage(VoiceAssets.languageKey) private var language = "zh-Hans"
     @Bindable var voice: VoiceComposer
     @Bindable var vm: StudioViewModel
-    let focus: FocusState<Bool>.Binding
+    let focus: Binding<Bool>
     let accent: Color
 
     private var cancelling: Bool { voice.draft.phase == .cancelOnLift }
@@ -31,43 +31,42 @@ struct VoiceInputRow: View {
                     Spacer(minLength: 0)
                     Button { voice.message = nil } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("关闭语音提示")
                 }
                 .padding(.leading, 6)
             }
 
-            if enabled {
-                VoicePromptField(
-                    text: $vm.promptText, focus: focus, prompt: prompt, enabled: !vm.isGenerating,
-                    onHold: begin, onMove: voice.move, onLift: voice.lift,
-                    onCancel: { voice.cancel() }
-                )
-                .overlay(alignment: .topLeading) {
-                    if vm.promptText.isEmpty {
-                        Text(prompt)
-                            .font(.subheadline)
-                            .foregroundStyle(Color(uiColor: .placeholderText))
-                            .lineLimit(1)
-                            .padding(.leading, 6)
-                            .padding(.top, 11)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+            // Use one editor for both modes. Disabling the hold never replaces
+            // the text view, its insertion point, or any in-progress composition.
+            VoicePromptField(
+                text: $vm.promptText, focus: focus, prompt: prompt, enabled: enabled && !vm.isGenerating,
+                onHold: begin, onMove: voice.move, onLift: voice.lift,
+                onCancel: { voice.cancel() }
+            )
+            .overlay(alignment: .topLeading) {
+                if vm.promptText.isEmpty {
+                    Text(prompt)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(uiColor: .placeholderText))
+                        .lineLimit(1)
+                        .padding(.leading, 6)
+                        .padding(.top, 11)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityActions {
+                if enabled && !vm.isGenerating {
+                    Button(voice.busy ? "结束听写" : "语音输入") {
+                        if voice.busy { voice.lift(0) }
+                        else {
+                            begin()
+                            if voice.needsSetup { voice.lift(0) }
+                        }
                     }
                 }
-                .accessibilityAction(named: Text(voice.busy ? "结束听写" : "语音输入")) {
-                    if voice.busy { voice.lift(0) }
-                    else {
-                        begin()
-                        if voice.needsSetup { voice.lift(0) }
-                    }
-                }
-            } else {
-                TextField(prompt, text: $vm.promptText, axis: .vertical)
-                    .font(.subheadline).lineLimit(1...5).focused(focus)
-                    .accessibilityIdentifier("assistant.composer")
-                    .padding(.horizontal, 6).frame(minHeight: 44, alignment: .leading)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: voice.busy)

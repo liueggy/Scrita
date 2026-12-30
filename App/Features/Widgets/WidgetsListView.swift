@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import ScritaCore
 
 struct WidgetsListView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(ScritaStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
 
@@ -72,20 +73,23 @@ struct WidgetsListView: View {
                     Image(systemName: "arrow.up.arrow.down")
                         .font(.system(size: 14, weight: .semibold))
                         .scritaIconCircle(size: 40, active: sortMode != .pinnedFirst, accent: accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("排序")
                 .accessibilityValue(sortMode.rawValue)
 
                 Button {
                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    withAnimation(.spring(duration: 0.28, bounce: 0.12)) {
-                        store.settings.studio.compactLibrary.toggle()
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.12)) {
+                        store.setPreference(.compact, to: !store.settings.studio.compactLibrary)
                     }
-                    store.persistLocalSettings()
                 } label: {
                     Image(systemName: store.settings.studio.compactLibrary ? "rectangle.grid.1x2" : "list.bullet")
                         .font(.system(size: 14, weight: .semibold))
                         .scritaIconCircle(size: 40, active: false, accent: accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.scritaPressable)
                 .accessibilityLabel(store.settings.studio.compactLibrary ? "切换到卡片" : "切换到紧凑列表")

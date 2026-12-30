@@ -27,6 +27,17 @@ final class SettingsDirectoryTests: XCTestCase {
         XCTAssertTrue(SettingsSearch("no-such-feature-392").switches.isEmpty)
     }
 
+    func testWholeKeywordsComeBeforeIncidentalMatches() {
+        XCTAssertEqual(SettingsSearch("模型").pages.first, .providers)
+        XCTAssertEqual(SettingsSearch("麦克风权限").pages.first, .voice)
+        XCTAssertEqual(SettingsSearch("锁屏").pages.first, .homeWidget)
+        XCTAssertEqual(SettingsSearch("权限").pages.first, .system)
+        XCTAssertEqual(SettingsSearch("登录").pages.first, .account)
+        XCTAssertTrue(SettingsSearch("登录").switches.isEmpty)
+        XCTAssertTrue(SettingsSearch("麦克风权限").switches.isEmpty)
+        XCTAssertEqual(SettingsSearch("模型下载").pages.first, .voice)
+    }
+
     func testSearchCanReachTheExactSwitchAndItsContext() {
         for toggle in SettingsSwitch.allCases {
             let result = SettingsSearch(toggle.rawValue)
@@ -50,6 +61,11 @@ final class SettingsDirectoryTests: XCTestCase {
         }
         XCTAssertEqual(SettingsSearch("Pasteboard").capability, .clipboard)
         XCTAssertEqual(SettingsSearch("本地通知").capability, .notification)
+        XCTAssertEqual(SettingsSearch("定位").capability, .location)
+        XCTAssertEqual(SettingsSearch("电量").capability, .device)
+        XCTAssertEqual(SettingsSearch("日程").capability, .calendar)
+        XCTAssertEqual(SettingsSearch("待办").capability, .reminders)
+        XCTAssertEqual(SettingsSearch("theme").pages, [.appearance])
         XCTAssertTrue(SettingsSearch("日历").switches.isEmpty)
     }
 

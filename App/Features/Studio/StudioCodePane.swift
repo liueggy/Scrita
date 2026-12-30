@@ -86,8 +86,7 @@ struct StudioCodePane: View {
 
                 Button {
                     ScritaHaptics.selection(enabled: store.settings.enableHaptics)
-                    store.settings.autoPreviewOnEdit.toggle()
-                    store.persistLocalSettings()
+                    store.setPreference(.autoPreview, to: !store.settings.autoPreviewOnEdit)
                 } label: {
                     HStack(spacing: 5) {
                         Circle()

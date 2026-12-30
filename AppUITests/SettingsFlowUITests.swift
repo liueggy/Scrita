@@ -79,12 +79,52 @@ final class SettingsFlowUITests: XCTestCase {
         XCTAssertTrue(quick.waitForExistence(timeout: 8))
         if target == "0" { XCTAssertEqual(quick.value as? String, "已关闭") }
         search("voice", in: app)
+        app.textFields["settings.search"].typeText("\n")
+        XCTAssertTrue(app.buttons["settings.search.cancel"].waitForExistence(timeout: 8))
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
         XCTAssertEqual(toggle.value as? String, target)
         capture("27_InlineSearch")
         flip(toggle, to: initial)
         app.buttons["settings.search.cancel"].tap()
         XCTAssertTrue(all.waitForExistence(timeout: 8))
+    }
+
+    @MainActor func testAppearanceLayoutAndDarkSettings() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        app.launch()
+        let settings = app.tabBars.buttons["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let appearance = app.buttons["settings.外观与操作"].firstMatch
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        if !appearance.isHittable { app.swipeUp() }
+        appearance.tap()
+        let modes = app.segmentedControls.firstMatch
+        XCTAssertTrue(modes.waitForExistence(timeout: 8))
+        let original = try XCTUnwrap(["跟随系统", "浅色", "深色"].first { modes.buttons[$0].isSelected })
+        let cards = app.buttons["appearance.cards"].firstMatch
+        let compact = app.buttons["appearance.compact"].firstMatch
+        XCTAssertTrue(compact.waitForExistence(timeout: 8))
+        XCTAssertTrue(cards.isHittable && compact.isHittable)
+        let wasCompact = compact.isSelected
+        let other = wasCompact ? cards : compact
+        other.tap()
+        let chosen = expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: other)
+        wait(for: [chosen], timeout: 8)
+        capture("30_Appearance")
+        (wasCompact ? compact : cards).tap()
+        modes.buttons["深色"].tap()
+        app.navigationBars["外观与操作"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        app.swipeDown()
+        let voice = app.buttons["settings.语音输入"].firstMatch
+        XCTAssertTrue(voice.isHittable)
+        capture("31_DarkSettings")
+        if !appearance.isHittable { app.swipeUp() }
+        appearance.tap()
+        XCTAssertTrue(modes.waitForExistence(timeout: 8))
+        modes.buttons[original].tap()
     }
 
     @MainActor func testDraftAndProjectSurviveSetupAndBack() {
@@ -110,6 +150,8 @@ final class SettingsFlowUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("475")
+        XCTAssertEqual(field.value as? String, "475")
+        capture("33_Typing")
         let picker = app.buttons["assistant.models"].firstMatch
         guard picker.value as? String == "未选择" else {
             XCTFail("Expected an unconfigured simulator. Do not submit with a configured account.")
@@ -132,5 +174,16 @@ final class SettingsFlowUITests: XCTestCase {
         XCTAssertTrue(start.exists)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
         capture("29_DraftKept")
+
+        app.buttons["studio.settings"].firstMatch.tap()
+        let done = app.buttons["settings.done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["settings.全部开关"].firstMatch.isHittable)
+        done.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "475")
+        field.tap()
+        field.typeText("82")
+        XCTAssertEqual(field.value as? String, "47582")
     }
 }

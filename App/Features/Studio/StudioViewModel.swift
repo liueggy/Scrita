@@ -143,25 +143,10 @@ final class StudioViewModel {
     var showModelPicker = false
     var connectionHint: String?
 
-    /// Check setup before consuming a typed or dictated draft. Never resend
-    /// automatically after selecting a provider or returning from login.
     func submitDraft() {
-        guard !isGenerating, !promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let store else { return }
-        guard let choice = store.activeProviderAndModel else {
-            connectionHint = "还没有可用模型。选好后回到对话再点发送，草稿已保留。"
-            showModelPicker = true
-            return
-        }
-        guard store.chatGPT.active?.id == choice.provider.id || KeychainStore.hasKey(for: choice.provider.id) else {
-            connectionHint = "请先为" + choice.provider.name + "配置密钥，或切换模型。草稿已保留。"
-            showModelPicker = true
-            return
-        }
-        let text = promptText
-        promptText = ""
-        startPromptTask(text)
+        startPromptTask(.draft(text: promptText, editing: editingMessageId, reference: attachedImageData))
     }
+
     var showExportSheet = false
     var showHistorySheet = false
     var showLogsSheet = false
@@ -254,8 +239,13 @@ final class StudioViewModel {
 
         Task {
             await runPreview()
-            if let initialPrompt = store.consumePendingPrompt(for: projectId) {
-                self.startPromptTask(initialPrompt)
+            if self.hasBound, self.project?.id == projectId,
+               let initial = store.consumePendingPrompt(for: projectId) {
+                // The first preview can finish after the user has already edited
+                // the composer. Never send those additional changes on their behalf.
+                let untouched = self.promptText.isEmpty && self.editingMessageId == nil && self.attachedImageData == nil
+                self.appendDraft(initial)
+                if untouched { self.submitDraft() }
             }
         }
     }
@@ -494,10 +484,7 @@ final class StudioViewModel {
     func regenerateLastPrompt() {
         guard !isGenerating, let current = project else { return }
         guard let lastUser = current.messages.last(where: { $0.role == .user }) else { return }
-        beginEditing(lastUser)
-        let text = lastUser.text
-        promptText = ""
-        startPromptTask(text)
+        startPromptTask(.retry(lastUser))
     }
 
     func triggerAIFix(errorMessage: String, line: Int?) {
@@ -512,53 +499,55 @@ final class StudioViewModel {
             tokenSaver: store.settings.tokenSaverMode,
             includeCode: false
         )
-        startPromptTask(fixPrompt, displayText: "修复运行报错：\(errorMessage)", isFix: true)
+        startPromptTask(.repair(instruction: fixPrompt, label: "修复运行报错：\(errorMessage)"))
     }
 
-    func startPromptTask(_ rawText: String, displayText: String? = nil, isFix: Bool = false) {
-        guard !isGenerating, !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    private func startPromptTask(_ prompt: StudioPrompt) {
+        guard !isGenerating, !prompt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         generationTask?.cancel()
-        localCard = nil
         generationTask = Task {
             guard !Task.isCancelled else { return }
-            await sendPrompt(rawText, displayText: displayText, isFix: isFix)
+            await sendPrompt(prompt)
         }
     }
 
-    private func sendPrompt(_ rawText: String, displayText: String? = nil, isFix: Bool = false) async {
-        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func sendPrompt(_ prompt: StudioPrompt) async {
+        let trimmed = prompt.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var current = project, let store else { return }
 
-        // Editing branches the model's history only. Keep the live code and the
-        // previous conversation intact until the replacement actually succeeds.
-        let editID = editingMessageId
-        editingMessageId = nil
-
-        let imageB64 = attachedImageData?.base64EncodedString()
-        attachedImageData = nil
-        workspaceTab = .chat
-
+        // A setup sheet must never consume text, an edit target or a photo.
+        // The user explicitly submits again after connecting a model.
         guard let sel = store.activeProviderAndModel else {
-            current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
-            current.messages.append(ChatMessage(role: .assistant, text: "尚未选择可用模型。请在「设置 → ChatGPT」登录并授权套餐，或在「AI 服务商」配置模型。"))
-            project = current
-            store.updateProject(current)
+            switch prompt {
+            case .draft: connectionHint = "草稿已保留。请先选择可用模型，回到对话后再点发送。"
+            case .retry: connectionHint = "原消息已保留。请选择可用模型，返回后再点重试。"
+            case .repair: connectionHint = "请选择可用模型，返回后再点修复。"
+            }
+            showModelPicker = true
             return
         }
-
         let isChatGPT = store.chatGPT.active?.id == sel.provider.id
         let apiKey = isChatGPT ? "" : KeychainStore.load(for: sel.provider.id)
         if !isChatGPT && apiKey.isEmpty {
-            current.messages.append(ChatMessage(role: .user, text: displayText ?? trimmed, imageDataBase64: imageB64, baseSnapshotVersion: current.currentVersion))
-            current.messages.append(ChatMessage(role: .assistant, text: "当前服务商（\(sel.provider.name)）尚未填写 API Key，请前往「设置 → AI 服务商」配置。"))
-            project = current
-            store.updateProject(current)
+            connectionHint = "请为" + sel.provider.name + "配置密钥，或切换模型。不会自动发送。"
+            showModelPicker = true
             return
         }
 
+        if case .draft(let text, let editing, let image) = prompt {
+            guard text == promptText, editing == editingMessageId, image == attachedImageData else { return }
+            promptText = ""
+            editingMessageId = nil
+            attachedImageData = nil
+        }
+        localCard = nil
+        workspaceTab = .chat
+        let editID = prompt.editID
+        let isFix = prompt.isRepair
+        let imageB64 = prompt.imageBase64
         let userMsg = ChatMessage(
             role: .user,
-            text: displayText ?? trimmed,
+            text: prompt.displayText,
             imageDataBase64: imageB64,
             baseSnapshotVersion: current.currentVersion
         )
@@ -636,12 +625,15 @@ final class StudioViewModel {
                let start = current.messages.firstIndex(where: { $0.id == editID }),
                let end = current.messages.firstIndex(where: { $0.id == userMsg.id }), start < end {
                 current.messages.removeSubrange(start..<end)
+                if let editingMessageId, !current.messages.contains(where: { $0.id == editingMessageId }) {
+                    self.editingMessageId = nil
+                }
             }
             applyResponse(
                 result,
                 to: &current,
                 placeholderId: placeholderId,
-                promptNote: displayText ?? trimmed,
+                promptNote: prompt.displayText,
                 isFix: isFix,
                 autoSnapshot: store.settings.autoSnapshot,
                 estimatedInputTokens: estInTokens,

@@ -12,7 +12,7 @@
   <a href="https://github.com/liueggy/Scrita/releases/latest"><img src="https://img.shields.io/badge/Version-4.2.0-007AFF?style=flat-square" alt="Version 4.2.0" /></a>
   <img src="https://img.shields.io/badge/iOS-17.0%2B-1C1C1E?style=flat-square&logo=apple&logoColor=white" alt="iOS 17+" />
   <img src="https://img.shields.io/badge/Swift-5.9%2B-0A84FF?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
-  <img src="https://img.shields.io/badge/ScritaCore-65%20passed-34C759?style=flat-square" alt="Tests Passing" />
+  <img src="https://github.com/liueggy/Scrita/actions/workflows/ios-ci.yml/badge.svg" alt="iOS CI" />
 </p>
 
 <p>
@@ -26,6 +26,8 @@
 ---
 
 ## 界面预览
+
+下图为此前版本。测试分支的[工作室与设置入口](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)已调整，正式版下载仍指向最新 Release。
 
 <table>
   <tr>

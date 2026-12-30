@@ -32,7 +32,8 @@ struct ScritaSearchBar: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 44)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清空搜索")
@@ -40,7 +41,7 @@ struct ScritaSearchBar: View {
                 }
             }
             .padding(.leading, 14)
-            .padding(.trailing, 8)
+            .padding(.trailing, text.isEmpty ? 8 : 2)
             .frame(minHeight: 44)
             .background(ScritaTheme.cardBackground(isDark: isDark), in: Capsule())
             .overlay(
@@ -59,14 +60,16 @@ struct ScritaSearchBar: View {
                 if !focused { focused = true }
             })
 
-            if focused {
+            // Keep an exit after Return, a drag or a visit to a detail page.
+            if focused || !text.isEmpty {
                 Button("取消") {
                     text = ""
                     focused = false
                 }
                 .font(.subheadline.weight(.medium))
                 .fixedSize()
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .accessibilityIdentifier(id + ".cancel")
                 .transition(reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity))
             }

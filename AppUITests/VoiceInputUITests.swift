@@ -64,9 +64,10 @@ final class VoiceInputUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         field.tap()
-        field.typeText("1")
+        field.typeText("12345")
         let before = try XCTUnwrap(field.value as? String)
-        XCTAssertTrue(before.contains("1"))
+        XCTAssertTrue(before.contains("12345"))
+        XCTAssertTrue(before.contains("测试语音草稿"))
         let origin = field.coordinate(withNormalizedOffset: CGVector(dx: 0.74, dy: 0.5))
         origin.press(forDuration: 0.8, thenDragTo: origin.withOffset(CGVector(dx: 0, dy: -112)))
         XCTAssertEqual(field.value as? String, before)

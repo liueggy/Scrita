@@ -10,7 +10,9 @@ struct StudioView: View {
     let projectId: UUID
 
     @State private var vm = StudioViewModel()
-    @FocusState private var isPromptFocused: Bool
+    // The composer is a UITextView. A FocusState without a SwiftUI .focused
+    // target resets to false on redraw and dismisses the keyboard mid-word.
+    @State private var isPromptFocused = false
 
     private var accent: Color { store.accentColor(isDark: colorScheme == .dark) }
     private var isDark: Bool { colorScheme == .dark }
@@ -173,7 +175,13 @@ struct StudioView: View {
         .onDisappear {
             vm.cleanup()
         }
+        .onChange(of: vm.workspaceTab) { _, tab in
+            if tab != .chat { isPromptFocused = false }
+        }
         .onChange(of: isPromptFocused) { _, focused in
+            // Dismissing the keyboard to open a choice card should not expand
+            // the preview over the card. A layout preview expands explicitly.
+            guard focused || vm.localCard == nil else { return }
             withAnimation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1)) {
                 vm.isStageCollapsed = focused
             }

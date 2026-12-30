@@ -43,15 +43,15 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
 
     fileprivate var terms: String {
         switch self {
-        case .voice: return "长按 按住 说话 麦克风 录音 听写 离线模型 下载 简体 繁体 简繁 语音识别 权限 TinyASR ASR mic voice 語音 聽寫 麥克風 長按"
-        case .runtime: return "编辑器与预览 实时网络 脚本请求 超时 默认尺寸 锁屏 离线预览 请求与等待 network"
+        case .voice: return "长按 按住 说话 麦克风 录音 听写 离线模型 下载 简体 繁体 简繁 语音识别 麦克风权限 语音设置 离线模型下载 模型下载 TinyASR ASR mic voice 語音 聽寫 麥克風 長按"
+        case .runtime: return "编辑器与预览 实时网络 脚本请求 超时 默认尺寸 新建组件尺寸 锁屏尺寸 离线预览 请求与等待 network"
         case .tools: return "模型工具 对话权限 隐私 函数调用 函数工具 检查摘要 日志 tools"
-        case .system: return "系统权限 授权 系统设置 试运行 示例 通知 剪贴板 位置 定位 日历 电量 设备 提醒 触感 日程 权限管理"
+        case .system: return "权限 系统权限 授权 系统设置 试运行 示例 通知 剪贴板 位置 定位 日历 电量 设备 提醒 触感 日程 权限管理"
         case .account: return "登录 登陆 认证 账号 账户 OpenAI GPT 用量 套餐 订阅 授权 注销 退出 login"
-        case .providers: return "API Key 密钥 服务商 自定义模型 切换模型 地址 测试 拉取 添加模型 DeepSeek OpenAI 代理"
+        case .providers: return "API Key 密钥 模型 模型管理 服务商 自定义模型 选择模型 切换模型 地址 测试 拉取 添加模型 DeepSeek OpenAI 代理"
         case .generation: return "温度 temperature 推理 思考程度 系统提示词 prompt"
         case .knowledge: return "技能 RAG 本地文档 规范 提示词 资料 参考"
-        case .appearance: return "外观与主题 主题色 配色 颜色 浅色 深色 暗黑 夜间 跟随系统 图标 AppIcon 珍珠 晨曦 暮色 潮汐 布局"
+        case .appearance: return "外观与主题 主题色 配色 颜色 浅色 深色 暗黑 夜间 跟随系统 图标 AppIcon 珍珠 晨曦 暮色 潮汐 布局 theme appearance dark"
         case .editor: return "编辑器与预览 字号 字体 代码编辑"
         case .homeWidget: return "锁屏 小组件 WidgetKit App Group 证书 同步 刷新"
         case .export: return "跳转 文件名 复制 分享 脚本"
@@ -130,7 +130,7 @@ public enum SettingsSwitch: String, CaseIterable, Identifiable, Sendable {
         case .network: return "联网 网络 实时网络 手动联网 网络权限 network"
         case .autoPreview: return "自动预览 实时预览 预览刷新"
         case .interactions: return "交互 点击操作"
-        case .dialogs: return "登录弹窗 输入框 对话框 WebView"
+        case .dialogs: return "网页弹窗 对话框 WebView"
         case .summary: return "检查结果 AI 摘要共享 隐私"
         case .functions: return "AI 工具 工具调用 function calling tools"
         case .logs: return "错误报告 故障 日志共享"
@@ -170,13 +170,34 @@ public struct SettingsSearch: Sendable {
         }
         let hits = SettingsSwitch.allCases.filter { matches($0.rawValue + " " + $0.terms) }
         switches = hits
-        let system = SystemCapability.allCases.first { matches($0.title + " " + $0.id + " " + $0.api) }
+        let system = SystemCapability.allCases.first {
+            matches($0.title + " " + $0.id + " " + $0.api + " " + Self.terms(for: $0))
+        }
         capability = system
         let direct = SettingsPage.allCases.filter { matches($0.rawValue + " " + $0.terms) }
-        var list = direct
+        // A whole keyword wins over a substring. "模型" should put service
+        // providers above downloading the voice model, and "锁屏" above size.
+        let phrase = tokens.joined()
+        let exact = direct.filter { page in
+            Self.fold(page.rawValue).filter { !$0.isWhitespace } == phrase ||
+                Self.fold(page.terms).split(whereSeparator: \.isWhitespace).contains(Substring(phrase))
+        }
+        var list = exact + direct.filter { !exact.contains($0) }
         if system != nil && !list.contains(.system) { list.append(.system) }
         for option in hits where !list.contains(option.page) { list.append(option.page) }
         pages = list
+    }
+
+    private static func terms(for permission: SystemCapability) -> String {
+        switch permission {
+        case .device: return "电量 充电 电池 battery"
+        case .calendar: return "日程 行程 日历权限"
+        case .reminders: return "待办 待办事项 提醒权限"
+        case .location: return "定位 定位权限 GPS"
+        case .clipboard: return "粘贴板 复制文字 剪贴板权限"
+        case .notification: return "通知权限 待发送通知"
+        case .haptics: return "脚本触感"
+        }
     }
 
     private static func fold(_ string: String) -> String {

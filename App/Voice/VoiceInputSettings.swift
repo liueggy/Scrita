@@ -130,6 +130,8 @@ struct VoiceSetupSheet: View {
                     }
                 }
         }
+        // Keep text legible even on top of a high-contrast widget preview.
+        .presentationBackground(Color(.systemGroupedBackground))
         .presentationDetents([.fraction(0.83), .large])
         .presentationDragIndicator(.visible)
     }

@@ -148,7 +148,7 @@ struct NewWidgetSheet: View {
                     }
                 }
 
-                Section("AI 初始指令（可选）") {
+                Section {
                     TextField("描述想要的组件功能或布局", text: $initialPrompt, axis: .vertical)
                         .lineLimit(2...4)
 
@@ -167,6 +167,12 @@ struct NewWidgetSheet: View {
                         }
                         .padding(.vertical, 2)
                     }
+                } header: {
+                    Text("AI 初始指令（可选）")
+                } footer: {
+                    Text(store.activeProviderAndModel == nil
+                         ? "没有选定模型时，初始指令会留在对话草稿中。"
+                         : "创建后会将初始指令发给当前模型。留空可直接进入工作室。")
                 }
 
                 Section {

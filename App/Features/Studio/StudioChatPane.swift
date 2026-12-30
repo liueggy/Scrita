@@ -8,7 +8,7 @@ struct StudioChatPane: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var vm: StudioViewModel
     let accent: Color
-    var isPromptFocused: FocusState<Bool>.Binding
+    var isPromptFocused: Binding<Bool>
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followLatest = true
@@ -56,11 +56,15 @@ struct StudioChatPane: View {
                     if let card = vm.localCard {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack {
-                                Label("本机操作", systemImage: "iphone")
-                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                Label(card == .lockLayout ? "锁屏布局向导" : "选择改进方向",
+                                      systemImage: card == .lockLayout ? "lock.fill" : "checklist")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(card == .lockLayout ? "本机预览" : "仅填入草稿")
+                                    .font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 Button {
-                                    isPromptFocused.wrappedValue = false
                                     toggleCard(card)
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
@@ -214,6 +218,8 @@ struct StudioChatPane: View {
                     Image(systemName: "pencil")
                         .font(.caption)
                         .scritaIconCircle(size: 28, active: vm.editingMessageId == msg.id, accent: accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.scritaPressable)
                 .accessibilityLabel("编辑指令")
@@ -459,8 +465,10 @@ struct StudioChatPane: View {
                                 Image(systemName: "doc.on.doc")
                                 Text("复制")
                             }
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 
@@ -471,8 +479,10 @@ struct StudioChatPane: View {
                                 Image(systemName: "arrow.clockwise")
                                 Text("重试")
                             }
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
