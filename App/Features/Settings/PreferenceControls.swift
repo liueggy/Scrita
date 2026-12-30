@@ -70,6 +70,7 @@ struct PreferenceToggle: View {
 }
 
 struct FeatureDefaultsView: View {
+    @Environment(ScritaStore.self) private var store
     private let sections: [SettingsPage] = [.voice, .runtime, .tools, .generation, .appearance, .editor]
 
     var body: some View {
@@ -82,6 +83,17 @@ struct FeatureDefaultsView: View {
                     if page == .voice {
                         NavigationLink("模型与麦克风") { VoicePreferencesView() }
                             .accessibilityIdentifier("features.voiceSetup")
+                    } else if page == .runtime {
+                        // Keep the consent explanation, sample and switch together.
+                        NavigationLink {
+                            SystemAccessView()
+                        } label: {
+                            LabeledContent("系统接口与权限") {
+                                Text("已开 \(store.settings.studio.system.count) / \(SystemCapability.allCases.count) 项")
+                                    .font(.subheadline).monospacedDigit()
+                            }
+                        }
+                        .accessibilityIdentifier("features.permissions")
                     }
                 } header: {
                     Text(page.rawValue)

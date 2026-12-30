@@ -72,6 +72,7 @@ final class SettingsFlowUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
         let initial = try XCTUnwrap(toggle.value as? String)
         let target = initial == "1" ? "0" : "1"
+        XCTAssertTrue(app.buttons["features.permissions"].firstMatch.exists)
         capture("26_AllSwitches")
         flip(toggle, to: target)
         app.navigationBars["全部开关"].buttons.element(boundBy: 0).tap()
@@ -87,6 +88,24 @@ final class SettingsFlowUITests: XCTestCase {
         flip(toggle, to: initial)
         app.buttons["settings.search.cancel"].tap()
         XCTAssertTrue(all.waitForExistence(timeout: 8))
+    }
+
+    @MainActor func testSearchForPermissionOnlyBringsItsControlsIntoView() {
+        let app = settings()
+        search("gps", in: app)
+        let result = app.buttons["settings.系统接口"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertEqual(result.value as? String, "大致位置")
+        XCTAssertFalse(app.switches.firstMatch.exists)
+        result.tap()
+        let location = app.switches["system.toggle.location"].firstMatch
+        let device = app.switches["system.toggle.device"].firstMatch
+        XCTAssertTrue(location.waitForExistence(timeout: 8))
+        XCTAssertTrue(location.isHittable && device.isHittable)
+        XCTAssertLessThan(location.frame.minY, device.frame.minY)
+        XCTAssertEqual(location.value as? String, "0")
+        XCTAssertFalse(app.buttons["system.allow"].exists)
+        capture("34_LocationSearch")
     }
 
     @MainActor func testAppearanceLayoutAndDarkSettings() throws {
@@ -182,8 +201,14 @@ final class SettingsFlowUITests: XCTestCase {
         done.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, "475")
-        field.tap()
+        // Tap the blank part of the last line. A default accessibility tap
+        // may target the first character, which is a legitimate insertion point.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         field.typeText("82")
         XCTAssertEqual(field.value as? String, "47582")
+        // Deliberately position the cursor before the first glyph.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        field.typeText("3")
+        XCTAssertEqual(field.value as? String, "347582")
     }
 }

@@ -689,11 +689,12 @@ struct StudioChatPane: View {
                 vm.showAITools = true
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
+                    Image(systemName: vm.useFunctionCalling ? "checkmark.circle.fill" : "sparkles")
+                        .foregroundStyle(accent)
                     Text("AI 工具")
+                        .foregroundStyle(vm.useFunctionCalling ? accent : Color.primary)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(vm.useFunctionCalling ? accent : Color.secondary)
+                .font(.footnote.weight(.medium))
                 .padding(.horizontal, 6)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -701,6 +702,7 @@ struct StudioChatPane: View {
             .fixedSize()
             .buttonStyle(.scritaPressable)
             .accessibilityLabel("AI 工具与知识库")
+            .accessibilityValue(vm.useFunctionCalling ? "本次会话允许模型调用工具" : "本次会话未启用模型调用")
             .accessibilityIdentifier("assistant.tools")
 
             Spacer(minLength: 0)
@@ -711,7 +713,7 @@ struct StudioChatPane: View {
                 } label: {
                     Image(systemName: "waveform")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(vm.isGenerating ? Color.secondary : Color.primary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

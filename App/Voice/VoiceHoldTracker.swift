@@ -30,6 +30,18 @@ final class VoiceHoldTracker: NSObject, UIGestureRecognizerDelegate {
         return true
     }
 
+    // A focused text view has its own long press for the caret and edit menu.
+    // Let dictation win that competition only. Taps, double-taps, scrolling,
+    // marked text, and dragging a selection still belong to the editor.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        guard gestureRecognizer === gesture, let editor = gesture.view as? UITextView,
+              other is UILongPressGestureRecognizer, let host = other.view else { return false }
+        return host === editor || host.isDescendant(of: editor)
+    }
+
     @objc private func receive(_ recognizer: UILongPressGestureRecognizer) {
         // Moving the keyboard or the banner must not change the cancel distance.
         let offset = Double(recognizer.location(in: nil).y - origin)

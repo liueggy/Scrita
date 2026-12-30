@@ -69,6 +69,44 @@ final class SettingsDirectoryTests: XCTestCase {
         XCTAssertTrue(SettingsSearch("日历").switches.isEmpty)
     }
 
+    func testGeneralSearchDoesNotGuessAPermissionOrOfferUnrelatedSwitches() {
+        let generic = SettingsSearch("权限")
+        XCTAssertEqual(generic.pages.first, .system)
+        XCTAssertNil(generic.capability)
+        XCTAssertTrue(generic.switches.isEmpty)
+        for term in ["AI", "aI", "ＡＩ", "await"] {
+            let result = SettingsSearch(term)
+            XCTAssertNil(result.capability, term)
+            XCTAssertFalse(result.pages.contains(.system), term)
+        }
+        for query in ["模型", "功能开关", "开关", "备份"] {
+            XCTAssertTrue(SettingsSearch(query).switches.isEmpty, query)
+        }
+        XCTAssertEqual(SettingsSearch("await CalendarEvent.today()").capability, .calendar)
+        XCTAssertEqual(SettingsSearch("位置权限").capability, .location)
+        XCTAssertEqual(SettingsSearch("剪贴板访问").capability, .clipboard)
+        XCTAssertEqual(SettingsSearch("联网权限").switches, [.network])
+    }
+
+    func testSearchRecognizesGroupTitlesAndCommonTasks() {
+        for group in SettingsPage.Group.allCases {
+            XCTAssertEqual(SettingsSearch(group.rawValue).pages, SettingsPage.entries(in: group))
+        }
+        XCTAssertEqual(SettingsSearch("快捷入口").pages, [.voice, .runtime, .tools, .system])
+        for term in ["语音下载", "离线语音", "录音权限", "Voice Input", "手势练习"] {
+            XCTAssertEqual(SettingsSearch(term).pages.first, .voice, term)
+        }
+        XCTAssertEqual(SettingsSearch("系统接口与权限").pages.first, .system)
+        XCTAssertEqual(SettingsSearch("模型与麦克风").pages.first, .voice)
+        XCTAssertEqual(SettingsSearch("AI 工具默认值").pages.first, .tools)
+        XCTAssertEqual(SettingsSearch("请求日志").pages.first, .diagnostics)
+        XCTAssertEqual(SettingsSearch("ChatGPT登录").pages.first, .account)
+        XCTAssertEqual(SettingsSearch("登录认证").pages.first, .account)
+        XCTAssertEqual(SettingsSearch("App Group").pages.first, .homeWidget)
+        XCTAssertEqual(SettingsSearch("API key").pages.first, .providers)
+        XCTAssertEqual(SettingsSearch("自动备份").switches, [.snapshot])
+    }
+
     func testGlobalDefaultsHaveSeparateStorageAndDoNotGrantPermissions() throws {
         let context: Set<SettingsSwitch> = [.summary, .functions, .interactions, .dialogs]
         XCTAssertEqual(Set(SettingsSwitch.allCases.filter(\.isSessionDefault)), context)

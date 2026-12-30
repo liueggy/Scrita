@@ -73,7 +73,8 @@ struct SystemAccessView: View {
                                 .padding(.horizontal, 12)
                                 .frame(height: 30, alignment: .center)
                                 .background(accent.opacity(0.12), in: Capsule())
-                                .contentShape(Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .fixedSize()

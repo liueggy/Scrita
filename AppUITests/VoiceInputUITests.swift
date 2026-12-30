@@ -63,11 +63,10 @@ final class VoiceInputUITests: XCTestCase {
         shot.name = "22_VoiceDraft"
         shot.lifetime = .keepAlways
         add(shot)
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         field.typeText("12345")
         let before = try XCTUnwrap(field.value as? String)
-        XCTAssertTrue(before.contains("12345"))
-        XCTAssertTrue(before.contains("测试语音草稿"))
+        XCTAssertEqual(before, "测试语音草稿12345")
         let origin = field.coordinate(withNormalizedOffset: CGVector(dx: 0.74, dy: 0.5))
         origin.press(forDuration: 0.8, thenDragTo: origin.withOffset(CGVector(dx: 0, dy: -112)))
         XCTAssertEqual(field.value as? String, before)
@@ -75,6 +74,11 @@ final class VoiceInputUITests: XCTestCase {
         field.press(forDuration: 0.75)
         let appended = expectation(for: NSPredicate(format: "value == %@", before + "\n测试语音草稿"), evaluatedWith: field)
         wait(for: [appended], timeout: 7)
+        XCTAssertFalse(app.menuItems.firstMatch.exists)
         XCTAssertFalse(app.buttons["暂停生成"].exists)
+        let continued = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        continued.name = "35_VoiceContinued"
+        continued.lifetime = .keepAlways
+        add(continued)
     }
 }

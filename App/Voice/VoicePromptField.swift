@@ -27,6 +27,7 @@ struct VoicePromptField: UIViewRepresentable {
         view.accessibilityIdentifier = "assistant.composer"
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.addGestureRecognizer(context.coordinator.touch.gesture)
+        view.addGestureRecognizer(context.coordinator.resumeTyping)
         return view
     }
 
@@ -52,7 +53,7 @@ struct VoicePromptField: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: VoicePromptField
         init(_ parent: VoicePromptField) { self.parent = parent }
 
@@ -63,6 +64,44 @@ struct VoicePromptField: UIViewRepresentable {
             case .move(let offset): parent.onMove(offset)
             case .lift(let offset): parent.onLift(offset)
             case .cancel: parent.onCancel()
+            }
+        }
+
+        // Resolve a tap in the trailing blank area *before* the keyboard and
+        // collapsing preview move the editor. Leave taps on text to UIKit.
+        lazy var resumeTyping: UITapGestureRecognizer = {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedAfterText(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            return tap
+        }()
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let field = gestureRecognizer.view as? UITextView, !field.isFirstResponder,
+                  field.hasText, field.markedTextRange == nil, field.selectedRange.length == 0 else { return false }
+            let end = field.endOfDocument
+            let caret = field.caretRect(for: end)
+            let point = touch.location(in: field)
+            guard caret.height > 0, point.y >= caret.minY - 6 else { return false }
+            if point.y > caret.maxY + 6 { return true }
+            let rtl = field.baseWritingDirection(for: end, in: .backward) == .rightToLeft
+            return rtl ? point.x < caret.minX - 6 : point.x > caret.maxX + 6
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool { gestureRecognizer === resumeTyping }
+
+        @objc private func tappedAfterText(_ tap: UITapGestureRecognizer) {
+            guard let field = tap.view as? UITextView else { return }
+            let draft = field.text
+            DispatchQueue.main.async { [weak field] in
+                guard let field, field.isFirstResponder, field.text == draft,
+                      field.markedTextRange == nil, field.selectedRange.length == 0 else { return }
+                let end = field.endOfDocument
+                field.selectedTextRange = field.textRange(from: end, to: end)
             }
         }
 
