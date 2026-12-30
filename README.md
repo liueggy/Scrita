@@ -9,7 +9,7 @@
 *沉浸式实时预览 · 全尺寸矩阵 · 零配置同步桌面与 Scriptable*
 
 <p>
-  <a href="https://github.com/liueggy/Scrita/releases/latest"><img src="https://img.shields.io/badge/Version-4.2.0-007AFF?style=flat-square" alt="Version 4.2.0" /></a>
+  <a href="https://github.com/liueggy/Scrita/releases/latest"><img src="https://img.shields.io/badge/Version-4.3.0-007AFF?style=flat-square" alt="Version 4.3.0" /></a>
   <img src="https://img.shields.io/badge/iOS-17.0%2B-1C1C1E?style=flat-square&logo=apple&logoColor=white" alt="iOS 17+" />
   <img src="https://img.shields.io/badge/Swift-5.9%2B-0A84FF?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
   <img src="https://github.com/liueggy/Scrita/actions/workflows/ios-ci.yml/badge.svg" alt="iOS CI" />
@@ -27,7 +27,7 @@
 
 ## 界面预览
 
-以下是 [4.2.0 测试版（构建 16）](https://github.com/liueggy/Scrita/actions/runs/52663684262) 的 iPhone 模拟器截图。点开图片查看原图，或查阅[工作室与设置指南](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)。
+以下界面来自[构建 16 的 iPhone 模拟器截图](https://github.com/liueggy/Scrita/actions/runs/52663684262)。点开图片查看原图，或查阅[工作室与设置指南](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)。
 
 <table>
   <tr>
@@ -107,7 +107,7 @@
 | **工作室** | 点组件名称管理版本、参数和预览。点右上角齿轮打开设置，点预览旁的「离线」或「联网」管理本次运行。新对话可直接选方向、试锁屏或对比尺寸。 |
 | **设置** | 常用功能包括语音输入、运行与联网、AI 工具和系统接口。点「全部开关」集中调整偏好，也能搜索「自动预览」直接开关。新会话默认值与当前会话选择分开保存。 |
 | **AI 协作者** | 兼容任意 OpenAI 协议服务商（动态拉取模型、可见性筛选）与 ChatGPT 账号登录。内置离线 **Skills 与本地知识库（RAG）**、增量补丁更新（`<<< / === / >>>`）以及省 Token 模式。 |
-| **离线语音输入（测试分支）** | 长按对话输入框说话，松手填入草稿，上滑松手取消。支持中文简繁体，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
+| **离线语音输入** | 长按对话输入框说话，松手填入草稿，上滑松手取消。支持简体和繁体中文，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
 | **富媒体与编辑器** | 对话内支持离线 **Mermaid 流程图**与沙盒化 **HTML 预览**。集成 **Runestone + Tree-sitter JS** 编辑器，配备符号快捷栏、行号定位与诊断角标。 |
 | **Scriptable 兼容** | 内置 `JavaScriptCore` + `DrawContext` 运行时，覆盖 `ListWidget`、`WidgetStack`、`WidgetProgress`、`SFSymbol`、`Color.dynamic`、`Font`、`FileManager`、`Keychain`、`Request`、`Alert`、`WebView` 及 `Widget.preview()` / `Script.setWidget()` 双模式。 |
 | **桌面组件扩展** | 原生 `ScritaWidget.appex` 支持动态探测 **App Group**（适配第三方 P12 / 轻松签 / Feather / ESign）；未配置时自动运行内置模板，也可一键导出至 [Scriptable](https://scriptable.app)。 |
@@ -116,7 +116,7 @@
 
 ## 安装与开始使用
 
-1. 从 [Releases](https://github.com/liueggy/Scrita/releases/latest) 下载正式版。要体验本分支的离线语音和新界面，请先登录 GitHub，打开[分支构建记录](https://github.com/liueggy/Scrita/actions/workflows/ios-ci.yml?query=branch%3Afeature%2Fv5-offline-dictation)，在最近一次成功构建中下载 **Scrita-unsigned-ipa** 并解压。
+1. 从 [最新 Release](https://github.com/liueggy/Scrita/releases/latest) 下载 `Scrita-unsigned.ipa`，支持 iOS 17 及以上版本。中文语音模型在应用内按需下载。
 2. 覆盖安装前，先到「设置 → 备份与缓存」导出项目。用轻松签、Feather、ESign、Sideloadly、AltStore 或 SideStore 等兼容工具为主应用和 `ScritaWidget.appex` 扩展签名。保留扩展才能使用桌面和锁屏小组件。
 3. 打开「服务器监控」，在「快速开始」中试用锁屏布局向导或对比组件尺寸。这些操作、代码编辑与模板预览都无需配置模型。
 4. 使用 AI 前，到「设置 → ChatGPT」授权，或到「设置 → AI 服务商」添加模型。若应用提示钥匙串不可写，新的 ChatGPT 登录状态只在本次运行有效。
@@ -143,7 +143,7 @@ Scrita/
 └── .github/workflows/          # macOS CI 构建、截图导出与 Release 自动发布
 ```
 
-此分支的 iOS 工程使用 XcodeGen 和 rustup。首次运行 `xcodegen generate` 会从固定版本的 TinyASR 源码生成静态 XCFramework，详见[构建说明](Docs/VoiceInput.zh-CN.md#构建)。
+iOS 工程使用 XcodeGen 和 rustup。首次运行 `xcodegen generate` 会从固定版本的 TinyASR 源码生成静态 XCFramework，详见[构建说明](Docs/VoiceInput.zh-CN.md#构建)。
 
 在 Linux 或 macOS 上独立运行核心包单元测试（需 Node.js 22+）：
 
