@@ -46,7 +46,7 @@ struct VoiceInputRow: View {
 
             // Keep the recognizer and the editor mounted for the entire touch.
             VoicePromptField(
-                text: $vm.promptText, focus: focus, prompt: prompt, enabled: enabled && !vm.isGenerating,
+                text: $vm.promptText, focus: focus, prompt: prompt, enabled: enabled,
                 holdPad: voice.holdPad,
                 onHold: begin, onMove: voice.move, onLift: voice.lift,
                 onCancel: { voice.cancel() }
@@ -73,7 +73,7 @@ struct VoiceInputRow: View {
                 }
             }
             .accessibilityActions {
-                if enabled && !vm.isGenerating {
+                if enabled {
                     Button(voice.busy ? "结束听写" : "语音输入") {
                         if voice.busy { voice.lift(0) }
                         else {

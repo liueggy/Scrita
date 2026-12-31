@@ -30,18 +30,28 @@ private struct MarkdownBlocks: View {
     var depth = 0
 
     private var compact: Bool { tone == .reasoning }
-    private var bodyFont: Font { compact ? .footnote : .subheadline }
     private var spacing: CGFloat { depth > 0 || compact ? 5 : 10 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks.indices, id: \.self) { index in
-                blockView(blocks[index])
+                MarkdownBlockView(block: blocks[index], tone: tone, accent: accent, depth: depth)
+                    .equatable()
             }
         }
     }
+}
 
-    @ViewBuilder private func blockView(_ block: ChatMarkdown.Block) -> some View {
+/// Only the unfinished block normally changes between adjacent stream updates.
+private struct MarkdownBlockView: View, Equatable {
+    let block: ChatMarkdown.Block
+    let tone: ChatMarkdownView.Tone
+    let accent: Color
+    let depth: Int
+    private var compact: Bool { tone == .reasoning }
+    private var bodyFont: Font { compact ? .footnote : .subheadline }
+
+    @ViewBuilder var body: some View {
         switch block {
         case .paragraph(let spans):
             inline(spans, font: bodyFont)
@@ -101,30 +111,7 @@ private struct MarkdownBlocks: View {
     }
 
     private func inline(_ spans: [ChatMarkdown.Span], font: Font) -> some View {
-        var result = AttributedString()
-        for span in spans {
-            var run = AttributedString(span.text)
-            var face = font
-            if span.style.contains(.strong) { face = face.bold() }
-            if span.style.contains(.emphasis) { face = face.italic() }
-            if span.style.contains(.code) {
-                face = face.monospaced()
-                run.backgroundColor = accent.opacity(0.12)
-            }
-            if span.style.contains(.strike) { run.inlinePresentationIntent = .strikethrough }
-            if span.style.contains(.imageDescription) {
-                face = face.italic()
-                result.append(AttributedString("▧ "))
-            }
-            if let link = span.link {
-                run.link = link
-                run.foregroundColor = accent
-                run.underlineStyle = Text.LineStyle(pattern: .solid)
-            }
-            run.font = face
-            result.append(run)
-        }
-        return Text(result)
+        MarkdownText(spans: spans, font: font, accent: accent, links: true)
             .lineSpacing(compact ? 2 : 3)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -156,6 +143,61 @@ private struct MarkdownBlocks: View {
             .padding(.bottom, 2)
         }
     }
+}
+
+/// A choice may have inline formatting, but tapping it must only select it.
+/// Rendering a label never changes the underlying option or activates a URL.
+struct ChatOptionLabel: View, Equatable {
+    let source: String
+    let font: Font
+    let accent: Color
+
+    var body: some View {
+        switch ChatMarkdown(source).blocks.first {
+        case .paragraph(let spans), .heading(_, let spans):
+            MarkdownText(spans: spans, font: font, accent: accent, links: false)
+        default:
+            Text(verbatim: source).font(font)
+        }
+    }
+}
+
+private struct MarkdownText: View {
+    let spans: [ChatMarkdown.Span]
+    let font: Font
+    let accent: Color
+    let links: Bool
+
+    private var attributed: AttributedString {
+        var result = AttributedString()
+        var inImage = false
+        for span in spans {
+            var run = AttributedString(span.text)
+            var face = font
+            if span.style.contains(.strong) { face = face.bold() }
+            if span.style.contains(.emphasis) { face = face.italic() }
+            if span.style.contains(.code) {
+                face = face.monospaced()
+                run.backgroundColor = accent.opacity(0.12)
+            }
+            if span.style.contains(.strike) { run.inlinePresentationIntent = .strikethrough }
+            if span.style.contains(.imageDescription) {
+                face = face.italic()
+                if !inImage { result.append(AttributedString("▧ ")) }
+            }
+            inImage = span.style.contains(.imageDescription)
+            if links, !inImage, let link = span.link {
+                run.link = link
+                run.foregroundColor = accent
+                run.underlineStyle = Text.LineStyle(pattern: .solid)
+            }
+            run.font = face
+            result.append(run)
+        }
+        return result
+    }
+
+    var body: some View { Text(attributed) }
 }
 
 private struct MarkdownCodeBlock: View {

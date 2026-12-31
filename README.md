@@ -107,7 +107,8 @@
 | **工作室** | 点组件名称管理版本、参数和预览。点右上角齿轮打开设置，点预览旁的「离线」或「联网」管理本次运行。新对话可直接选方向、试锁屏或对比尺寸。 |
 | **设置** | 常用功能包括语音输入、运行与联网、AI 工具和系统接口。点「全部开关」集中调整偏好，也能搜索「自动预览」直接开关。新会话默认值与当前会话选择分开保存。 |
 | **AI 协作者** | 兼容任意 OpenAI 协议服务商（动态拉取模型、可见性筛选）与 ChatGPT 账号登录。内置离线 **Skills 与本地知识库（RAG）**、增量补丁更新（`<<< / === / >>>`）以及省 Token 模式。 |
-| **离线语音输入** | 长按对话输入框说话，松手填入草稿，上滑松手取消。支持简体和繁体中文，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
+| **聊天排版** | 对话、流式回答和展开的思考内容支持 Markdown 标题、列表、引用、表格与代码块。表格和长代码可以横滑，点代码块上的「复制」只取代码。 |
+| **离线语音输入** | 轻点打字，长按说话，松手填入草稿。上滑取消，滑回继续。点波形可切换到「按住说话」。支持简体和繁体中文，首次使用按需下载模型。[设置、隐私与构建](Docs/VoiceInput.zh-CN.md) |
 | **富媒体与编辑器** | 对话内支持离线 **Mermaid 流程图**与沙盒化 **HTML 预览**。集成 **Runestone + Tree-sitter JS** 编辑器，配备符号快捷栏、行号定位与诊断角标。 |
 | **Scriptable 兼容** | 内置 `JavaScriptCore` + `DrawContext` 运行时，覆盖 `ListWidget`、`WidgetStack`、`WidgetProgress`、`SFSymbol`、`Color.dynamic`、`Font`、`FileManager`、`Keychain`、`Request`、`Alert`、`WebView` 及 `Widget.preview()` / `Script.setWidget()` 双模式。 |
 | **桌面组件扩展** | 原生 `ScritaWidget.appex` 支持动态探测 **App Group**（适配第三方 P12 / 轻松签 / Feather / ESign）；未配置时自动运行内置模板，也可一键导出至 [Scriptable](https://scriptable.app)。 |
@@ -142,6 +143,8 @@ Scrita/
 ├── Docs/                       # 使用指南与模拟器截图
 └── .github/workflows/          # macOS CI 构建、截图导出与 Release 自动发布
 ```
+
+聊天界面使用 [swift-cmark](https://github.com/swiftlang/swift-cmark) 本地解析 Markdown，[许可声明](App/Resources/MarkdownLicenses.txt) 随主应用分发。正文中的网络图片只显示描述，网页链接由用户点击打开。组件扩展不链接聊天解析器。
 
 iOS 工程使用 XcodeGen 和 rustup。首次运行 `xcodegen generate` 会从固定版本的 TinyASR 源码生成静态 XCFramework，详见[构建说明](Docs/VoiceInput.zh-CN.md#构建)。
 

@@ -142,7 +142,7 @@ final class VoiceInputUITests: XCTestCase {
             let field = try openChat(app, covered: true)
             let preview = app.staticTexts["voice.preview"].firstMatch
             XCTAssertTrue(preview.waitForExistence(timeout: 5))
-            XCTAssertEqual(preview.label, cancel ? "原草稿会保留" : "测试语音草稿")
+            XCTAssertEqual(preview.label, cancel ? "原草稿会保留" : "把阅读目标改成每天九次，锁屏只显示剩余次数。")
             XCTAssertFalse(app.keyboards.firstMatch.exists)
             capture(cancel ? "40_VoiceCancel" : "39_VoiceRecording")
             app.buttons["取消听写"].firstMatch.tap()

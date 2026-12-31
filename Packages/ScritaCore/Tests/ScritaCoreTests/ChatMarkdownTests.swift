@@ -1,6 +1,6 @@
 import XCTest
 import ScritaMarkdown
-import ScritaCore
+@testable import ScritaCore
 
 final class ChatMarkdownTests: XCTestCase {
     typealias MD = ChatMarkdown
@@ -22,6 +22,44 @@ final class ChatMarkdownTests: XCTestCase {
         XCTAssertEqual(spans.first { $0.text == "阵雨" }?.style, .strike)
         XCTAssertEqual(spans.first { $0.text == "a_b ** 2" }?.style, .code)
         XCTAssertEqual(paragraph("`**名字**`<br/>a\\*b").map(\.text).joined(), "**名字**\na*b")
+    }
+
+    func testChinesePunctuationDoesNotExposeDelimitersOrReverseEmphasis() {
+        let cases: [(String, String, [String])] = [
+            ("**重点：**请先预览。", "重点：请先预览。", ["重点："]),
+            ("先**「查看」**设置，点**（刷新）**看看。", "先「查看」设置，点（刷新）看看。", ["「查看」", "（刷新）"]),
+            ("**提醒：**都要**记得：**带伞。", "提醒：都要记得：带伞。", ["提醒：", "记得："]),
+            ("请用**「深色模式」**，支持**夜间**切换。", "请用「深色模式」，支持夜间切换。", ["「深色模式」", "夜间"]),
+            ("点**按钮（推荐）**继续。如果**失败**请重试。", "点按钮（推荐）继续。如果失败请重试。", ["按钮（推荐）", "失败"]),
+            ("标题：**建议**，注意空格。", "标题：建议，注意空格。", ["建议"]),
+            ("**模式：**iOS 17", "模式：iOS 17", ["模式："])
+        ]
+        for (raw, expected, bold) in cases {
+            for live in [false, true] {
+                let spans = paragraph(raw, streaming: live)
+                XCTAssertEqual(spans.map(\.text).joined(), expected, raw)
+                XCTAssertEqual(spans.filter { $0.style.contains(.strong) }.map(\.text), bold, raw)
+            }
+        }
+        let special = "`**重点：**请先预览` 和 \\*\\*「示例」\\*\\*。"
+        XCTAssertEqual(paragraph(special).map(\.text).joined(), "**重点：**请先预览 和 **「示例」**。")
+        XCTAssertEqual(paragraph("原有\u{2060}连接符\u{E001}").first?.text, "原有\u{2060}连接符\u{E001}")
+    }
+
+    func testStreamingNeverInventsCharactersInCode() {
+        for lang in ["swift", "python", "example", "json"] {
+            for line in ["let v = \"**\"", "#", "**重点：**请先预览。", "`", "let a = `foo", "``", "*", "###"] {
+                let input = "```" + lang + "\n" + line
+                XCTAssertEqual(MD(input, streaming: true).blocks, [.code(language: lang, text: line)])
+                XCTAssertEqual(MD(input + "\n```", streaming: true).blocks, [.code(language: lang, text: line)])
+            }
+        }
+        XCTAssertEqual(MD("> ```text\n> x`", streaming: true), MD("> ```text\n> x`"))
+        XCTAssertEqual(MD("    let x = `", streaming: true), MD("    let x = `"))
+        XCTAssertEqual(MD("````md\n```swift\nx`", streaming: true).blocks, [.code(language: "swift", text: "x`")])
+        XCTAssertEqual(paragraph("正在 **生成*", streaming: true).map(\.text).joined(), "正在 生成")
+        XCTAssertEqual(paragraph("正在 **生成*", streaming: true).last?.style, .strong)
+        XCTAssertEqual(paragraph("请先打开 `**示例**`", streaming: true).last?.text, "**示例**")
     }
 
     func testStructureMarkersAndNestedLists() {
@@ -83,6 +121,31 @@ final class ChatMarkdownTests: XCTestCase {
         XCTAssertEqual(paragraph("原样保留 **未结束").map(\.text).joined(), "原样保留 **未结束")
     }
 
+    func testIncompleteDestinationDoesNotExposeAURLOrAnAction() {
+        let raw = "请按[帮助](https://example.org/path)"
+        for end in raw.indices where end > raw.firstIndex(of: "(")! {
+            let partial = paragraph(String(raw[..<end]), streaming: true)
+            XCTAssertEqual(partial.map(\.text).joined(), "请按帮助")
+            XCTAssertTrue(partial.compactMap(\.link).isEmpty)
+        }
+        XCTAssertEqual(paragraph(raw, streaming: true).last?.link?.absoluteString, "https://example.org/path")
+        XCTAssertEqual(paragraph("`[帮助](https://example.org`", streaming: true).last?.text, "[帮助](https://example.org")
+        XCTAssertEqual(paragraph("测试[示例](缺少括号").first?.text, "测试[示例](缺少括号")
+    }
+
+    func testLongerClosersCanFinishExamplesButNeverAuthorizeEdits() {
+        let body = "const w = new ListWidget();\nScript.setWidget(w);"
+        let edit = AssistantReply("```js\n\(body)\n````")
+        XCTAssertTrue(edit.hasOpenFence)
+        XCTAssertNil(edit.applying(to: "before"))
+        let card = AssistantReply("```scrita-ui\n{\"title\":\"选一个\",\"choices\":[\"A\",\"B\"]}\n````")
+        XCTAssertNil(card.card)
+        let code = AssistantReply("````example\n\(body)\n`````")
+        XCTAssertFalse(code.hasOpenFence)
+        XCTAssertEqual(MD(code.stream.proseText).blocks, [.code(language: "example", text: body)])
+        XCTAssertNil(code.applying(to: "before"))
+    }
+
     func testOnlyWebLinksAndAltTextAreEmitted() {
         let parsed = paragraph("[网页](https://example.org/a?q=ok) [脚本](javascript:run) [文档](file:///tmp/a) [隐藏](https://user:secret@example.org) ![参考](https://img.invalid/one)")
         XCTAssertEqual(parsed.compactMap(\.link).map(\.absoluteString), ["https://example.org/a?q=ok"])
@@ -92,6 +155,38 @@ final class ChatMarkdownTests: XCTestCase {
         for link in ["scrita://run/a", "data:text/html,ok", "scriptable:///run/test", "//example.org", "mailto:test@example.com"] {
             XCTAssertNil(MD.allowedLink(link))
         }
+    }
+
+    func testSSEInputAndPersistedMessagesShareOneRenderingPath() throws {
+        var chat = ChatStreamAccumulator()
+        var updates = [AIChatStreamSnapshot]()
+        let lines = [
+            #"data: {"choices":[{"delta":{"reasoning_content":"**比较尺寸**，再决定版式。"}}]}"#,
+            ###"data: {"choices":[{"delta":{"content":"## 锁屏组件\n\n**重点：**先**预览"}}]}"###,
+            #"data: {"choices":[{"delta":{"content":"**。\n\n| 形状 | 内容 |\n|---|---|\n| 圆形 | 进度 |"}}]}"#,
+            #"data: {"choices":[{"delta":{"content":"\n\n```example\nlet x = '**示例**';\n```"},"finish_reason":"stop"}]}"#,
+            "data: [DONE]"
+        ]
+        for line in lines { try chat.push(line) { updates.append($0) } }
+        let reply = try chat.finish { updates.append($0) }
+        let first = try XCTUnwrap(updates.first(where: { !$0.contentText.isEmpty }))
+        XCTAssertEqual(first.reasoningText, "**比较尺寸**，再决定版式。")
+        let partial = MD(AssistantReply(first.contentText).stream.proseText, streaming: true)
+        guard case .heading(2, let heading) = partial.blocks.first,
+              case .paragraph(let details) = partial.blocks.last else { return XCTFail() }
+        XCTAssertEqual(heading.first?.text, "锁屏组件")
+        XCTAssertEqual(details.map(\.text).joined(), "重点：先预览")
+        XCTAssertEqual(details.filter { $0.style.contains(.strong) }.map(\.text), ["重点：", "预览"])
+        let message = ChatMessage(role: .assistant, text: AssistantReply(reply.content).displayText(applied: false),
+                                  reasoningText: reply.reasoningText)
+        let saved = try JSONDecoder().decode(ChatMessage.self, from: JSONEncoder().encode(message))
+        let final = MD(saved.text)
+        XCTAssertTrue(saved.text.contains("**重点：**先**预览**。"))
+        XCTAssertEqual(saved.reasoningText, first.reasoningText)
+        XCTAssertEqual(final, MD(AssistantReply(try XCTUnwrap(updates.last).contentText).stream.proseText, streaming: true))
+        guard final.blocks.count == 4, case .table(let table) = final.blocks[2] else { return XCTFail() }
+        XCTAssertEqual(table.rows.count, 2)
+        XCTAssertEqual(final.blocks.last, .code(language: "example", text: "let x = '**示例**';"))
     }
 
     func testNoStateBleedAcrossRepeatedAndConcurrentParses() async {

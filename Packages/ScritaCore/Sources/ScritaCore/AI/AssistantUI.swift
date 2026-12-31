@@ -159,7 +159,10 @@ public struct AssistantReply: Sendable {
         var isEdit: Bool { kind == "js" || kind == "javascript" || kind == "patch" || kind.isEmpty }
 
         func closes(_ line: String) -> Bool {
-            line.first == marker && line.count >= count && line.allSatisfy { $0 == marker }
+            guard line.first == marker, line.allSatisfy({ $0 == marker }) else { return false }
+            // A longer fence is legal for display examples, but cannot
+            // authorize an ambiguous tool card or a project edit.
+            return isCard || isEmbed || isEdit ? line.count == count : line.count >= count
         }
     }
 

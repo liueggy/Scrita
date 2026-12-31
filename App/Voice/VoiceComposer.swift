@@ -38,14 +38,21 @@ final class VoiceComposer {
     }
 
     func begin(for vm: StudioViewModel, language: String, haptics: Bool) {
-        guard !vm.isGenerating, let id = draft.begin(text: vm.promptText) else { return }
+        // A running answer has already captured its request. Dictation can
+        // prepare the next draft while this reply is still streaming.
+        guard let id = draft.begin(text: vm.promptText) else { return }
         self.model = vm
         self.haptics = haptics
         message = nil
         ScritaHaptics.medium(enabled: haptics)
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-testVoiceGesture") {
-            preview = "测试语音草稿"
+            if ProcessInfo.processInfo.arguments.contains("-testVoicePanel") {
+                seconds = 6
+                receive(.partial("把阅读目标改成每天九次，锁屏只显示剩余次数。", 0.72), for: id)
+            } else {
+                receive(.partial("测试语音草稿", 0.4), for: id)
+            }
             return
         }
         #endif
@@ -115,7 +122,7 @@ final class VoiceComposer {
     }
 
     private func receive(_ output: VoiceOutput, for token: UUID) {
-        guard draft.id == token, let model, !model.isGenerating else { return }
+        guard draft.id == token, let model else { return }
         switch output {
         case .failed:
             cancel(message: "听写未完成。请重试，或在「语音输入」中重新下载模型。")

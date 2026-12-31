@@ -367,9 +367,10 @@ struct StudioChatPane: View {
                             isPromptFocused.wrappedValue = true
                         }
                     } else {
-                        Text(verbatim: card.title).font(.subheadline.weight(.medium))
+                        ChatOptionLabel(source: card.title, font: .subheadline.weight(.medium), accent: accent).equatable()
                         if !card.choices.isEmpty {
-                            Text(verbatim: card.choices.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                            ChatOptionLabel(source: card.choices.joined(separator: " · "), font: .caption, accent: accent)
+                                .equatable().foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -632,7 +633,7 @@ struct StudioChatPane: View {
                     )
             )
             .shadow(color: .black.opacity(isDark ? 0.25 : 0.04), radius: 8, y: 2)
-            .overlay {
+            .overlay(alignment: .bottom) {
                 if voice.busy {
                     VoiceRecordingPanel(voice: voice, accent: accent)
                         .transition(reduceMotion ? .identity : .opacity)
@@ -724,7 +725,7 @@ struct StudioChatPane: View {
                 } label: {
                     Image(systemName: voice.holdPad ? "keyboard" : "waveform")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(vm.isGenerating ? Color.secondary : (voice.holdPad ? accent : Color.primary))
+                        .foregroundStyle(voice.holdPad ? accent : Color.primary)
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -732,7 +733,6 @@ struct StudioChatPane: View {
                 .buttonStyle(.scritaPressable)
                 .accessibilityLabel(voice.holdPad ? "切换到键盘" : (voice.canDictate ? "切换到按住说话" : "语音输入设置与手势练习"))
                 .accessibilityIdentifier(voice.holdPad ? "assistant.keyboard" : (voice.canDictate ? "assistant.voiceMode" : "assistant.voiceSettings"))
-                .disabled(vm.isGenerating)
             }
 
             Button {

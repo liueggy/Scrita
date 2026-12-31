@@ -70,7 +70,11 @@ struct VoicePromptField: UIViewRepresentable {
         host.holdEnabled = enabled
         if coordinator.touch.gesture.isEnabled != enabled { coordinator.touch.gesture.isEnabled = enabled }
         view.accessibilityLabel = prompt
-        view.accessibilityHint = enabled ? "轻点输入，长按说话，松手填入文字，上滑取消。双击编辑。" : "双击编辑"
+        if holdPad {
+            view.accessibilityHint = "长按说话，上滑取消。使用键盘按钮返回编辑。"
+        } else {
+            view.accessibilityHint = enabled ? "双击编辑，也可用语音输入操作开始听写。" : "双击编辑"
+        }
         if view.text != text, view.markedTextRange == nil {
             view.text = text
             view.selectedRange = NSRange(location: text.utf16.count, length: 0)
@@ -135,6 +139,8 @@ struct VoicePromptField: UIViewRepresentable {
             view.contentOffset.y = min(maxY, max(0, view.contentOffset.y - delta))
         }
 
+        private var acceptingTap = false
+
         @objc private func edit(_ recognizer: UITapGestureRecognizer) {
             guard !parent.holdPad, recognizer.state == .ended, let host = recognizer.view as? VoicePromptHost,
                   host.routesTouch, !touch.tracking else { return }
@@ -148,13 +154,19 @@ struct VoicePromptField: UIViewRepresentable {
             let after = point.y > caret.maxY || (point.y >= caret.minY && trailing)
             let position = after ? end : (field.closestPosition(to: point) ?? end)
             let index = field.offset(from: field.beginningOfDocument, to: position)
+            acceptingTap = true
+            defer { acceptingTap = false }
             guard field.becomeFirstResponder(), field.markedTextRange == nil else { return }
             field.selectedRange = NSRange(location: min(field.text.utf16.count, max(0, index)), length: 0)
             field.scrollRangeToVisible(field.selectedRange)
         }
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
-            !touch.tracking
+            guard !touch.tracking else { return false }
+            guard let host = textView.superview as? VoicePromptHost, host.routesTouch else { return true }
+            // UIKit may request focus before a long press has had time to
+            // recognize. Only a completed tap or an explicit edit can opt in.
+            return acceptingTap || parent.focus.wrappedValue
         }
 
         // Reconcile only explicit external changes (e.g. editing an earlier

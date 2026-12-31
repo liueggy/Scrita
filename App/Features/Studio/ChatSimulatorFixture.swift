@@ -18,8 +18,10 @@ struct ChatSimulatorFixture: ViewModifier {
                 guard id != nil else { return }
                 if let source = environment["SCRITA_UI_MARKDOWN"] {
                     let reasoning = environment["SCRITA_UI_REASONING"]
-                    let reply = ChatMessage(role: .assistant, text: AssistantReply(source).displayText(applied: false),
+                    let parsed = AssistantReply(source)
+                    var reply = ChatMessage(role: .assistant, text: parsed.displayText(applied: false),
                                             reasoningText: reasoning, reasoningDurationSeconds: 2)
+                    reply.card = parsed.card
                     let prompt = ChatMessage(role: .user, text: "**锁屏组件**怎么排版？")
                     vm.isStageCollapsed = true
                     vm.project?.messages = [prompt, reply]

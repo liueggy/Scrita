@@ -22,9 +22,10 @@ final class VoiceHoldTracker: NSObject, UIGestureRecognizerDelegate {
     }()
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if let field = editor,
-           field.markedTextRange != nil || (field.isFirstResponder && field.selectedRange.length > 0) {
-            return false
+        if let field = editor {
+            guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning,
+                  field.markedTextRange == nil,
+                  !field.isFirstResponder || field.selectedRange.length == 0 else { return false }
         }
         guard !tracking else { return false }
         origin = touch.location(in: nil).y

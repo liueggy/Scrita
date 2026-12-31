@@ -7,7 +7,9 @@ final class ChatRenderingUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["SCRITA_UI_MARKDOWN"] = message
         app.launchEnvironment["SCRITA_UI_REASONING"] = "**先比较尺寸**，再选择信息层级。"
-        if streaming { app.launchArguments.append("-testChatStream") }
+        if streaming {
+            app.launchArguments += ["-testChatStream", "-testVoiceGesture", "-watchComposerKeyboard", "-voice.holdEnabled", "YES"]
+        }
         app.launch()
         let project = app.buttons["服务器监控"].firstMatch
         XCTAssertTrue(project.waitForExistence(timeout: 15))
@@ -31,7 +33,7 @@ final class ChatRenderingUITests: XCTestCase {
         let app = open("""
         ## 三种锁屏布局
 
-        > 让最重要的数值一眼可见。
+        > **建议：**让最重要的数值一眼可见。
 
         | 形状 | 适合展示 | 信息量 |
         | :--- | :--- | ---: |
@@ -44,6 +46,7 @@ final class ChatRenderingUITests: XCTestCase {
         check("三种锁屏布局", in: app)
         check("锁屏组件怎么排版？", in: app)
         check("先比较尺寸，再选择信息层级。", in: app)
+        check("建议：让最重要的数值一眼可见。", in: app)
         check("进度", in: app)
         check("调整 padding", in: app)
         XCTAssertFalse(app.staticTexts["## 三种锁屏布局"].exists)
@@ -74,5 +77,31 @@ final class ChatRenderingUITests: XCTestCase {
         copy.tap()
         let copied = expectation(for: NSPredicate(format: "label == %@", "代码已复制"), evaluatedWith: copy)
         wait(for: [copied], timeout: 3)
+        let field = app.descendants(matching: .any)["assistant.composer"].firstMatch
+        field.press(forDuration: 0.7)
+        XCTAssertEqual(field.value as? String, "测试语音草稿")
+        XCTAssertFalse(app.staticTexts["test.keyboardShown"].exists)
+        XCTAssertTrue(app.buttons["暂停生成"].isEnabled)
+    }
+
+    @MainActor func testOptionsAreFormattedAndRemainSelectable() {
+        let app = open("""
+        可以先选择 **信息密度**，再微调字体。
+
+        ```scrita-ui
+        {"title":"**选择布局**","choices":["**圆形**","矩形 · `CPU`","行内"]}
+        ```
+        """)
+        check("选择布局", in: app)
+        let choice = app.buttons["assistant.choice.**圆形**"].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 6))
+        XCTAssertTrue(choice.label.contains("圆形"))
+        XCTAssertFalse(choice.label.contains("**"))
+        let use = app.buttons["assistant.useSelection"].firstMatch
+        XCTAssertFalse(use.isEnabled)
+        choice.tap()
+        XCTAssertTrue(use.isEnabled)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("41_ChatOptions")
     }
 }

@@ -48,7 +48,9 @@ struct StreamingProse: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: text) {
                 guard !reduceMotion else { displayed = text; return }
-                if !text.hasPrefix(displayed) { displayed = "" }
+                // When the provider rewrites a prefix (or a control block
+                // closes), never replay the whole message from its first line.
+                guard text.hasPrefix(displayed), text.utf8.count < 8_192 else { displayed = text; return }
                 var tail = text.dropFirst(displayed.count)
                 while !tail.isEmpty && !Task.isCancelled {
                     let count = max(1, (tail.count + 2) / 3)
@@ -72,8 +74,8 @@ private struct AssistantOptions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(verbatim: card.title)
-                    .font(.subheadline.weight(.semibold))
+                ChatOptionLabel(source: card.title, font: .subheadline.weight(.semibold), accent: accent)
+                    .equatable()
                     .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                 Spacer(minLength: 4)
                 if !card.choices.isEmpty {
@@ -98,8 +100,8 @@ private struct AssistantOptions: View {
                         Image(systemName: active ? "checkmark.circle.fill" : "circle")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(active ? accent : ScritaTheme.inkTertiary(isDark: isDark))
-                        Text(verbatim: choice)
-                            .font(.subheadline.weight(active ? .medium : .regular))
+                        ChatOptionLabel(source: choice, font: .subheadline.weight(active ? .medium : .regular), accent: accent)
+                            .equatable()
                             .foregroundStyle(ScritaTheme.inkPrimary(isDark: isDark))
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)

@@ -20,13 +20,17 @@ struct VoiceRecordingPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 2) {
+        // Lift the transcript above the finger while leaving the original
+        // field in place so the drag and lift stay with its recognizer.
+        VStack(spacing: 12) {
             Text(verbatim: transcript)
-                .font(.subheadline)
+                .font(.body.weight(.medium))
                 .foregroundStyle(cancelling ? Color.secondary : Color.primary)
-                .lineLimit(2).truncationMode(.head)
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .center)
-                .padding(.horizontal, 10)
+                .lineLimit(3).truncationMode(.head)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .center)
+                .padding(.horizontal, 18)
                 .accessibilityIdentifier("voice.preview")
             HStack(spacing: 7) {
                 Button { voice.cancel() } label: {
@@ -70,14 +74,16 @@ struct VoiceRecordingPanel: View {
                         .contentTransition(reduceMotion ? .identity : .numericText())
                 }
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 10)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity)
         .background(tint.opacity(0.065))
         .background(ScritaTheme.cardBackground(isDark: scheme == .dark))
         .contentShape(Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tint.opacity(0.7)))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.06), radius: 12, y: -3)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: cancelling)
     }
 }
