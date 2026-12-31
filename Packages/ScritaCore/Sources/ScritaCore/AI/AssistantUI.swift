@@ -130,9 +130,38 @@ public struct AssistantReply: Sendable {
     public let embeds: [AssistantEmbed]
     public let hasCardFence: Bool
     public let hasOpenFence: Bool
+    private let hasOpenEdit: Bool
     public let stream: StreamingContentSummary
     let scripts: [String]
     let patches: [String]
+
+    // Only the existing three-backtick protocols can deliver an edit or a card.
+    // Other fenced examples belong to the Markdown stream. In particular, a JS
+    // sample nested inside a four-backtick document must never become an edit.
+    private struct Fence {
+        let marker: Character
+        let count: Int
+        let kind: String
+
+        init?(_ line: String) {
+            guard let first = line.first, first == "`" || first == "~" else { return nil }
+            let width = line.prefix { $0 == first }.count
+            guard width >= 3 else { return nil }
+            let info = line.dropFirst(width).trimmingCharacters(in: .whitespaces)
+            guard first != "`" || !info.contains("`") else { return nil }
+            marker = first
+            count = width
+            kind = first == "`" && width == 3 ? info.lowercased() : "example"
+        }
+
+        var isCard: Bool { kind == "scrita-ui" }
+        var isEmbed: Bool { kind == "mermaid" || kind == "html" }
+        var isEdit: Bool { kind == "js" || kind == "javascript" || kind == "patch" || kind.isEmpty }
+
+        func closes(_ line: String) -> Bool {
+            line.first == marker && line.count >= count && line.allSatisfy { $0 == marker }
+        }
+    }
 
     public init(_ raw: String) {
         var output: [String] = []
@@ -141,45 +170,52 @@ public struct AssistantReply: Sendable {
         var scripts: [String] = []
         var patches: [String] = []
         var embeds: [AssistantEmbed] = []
-        var kind: String?
+        var fence: Fence?
         var found = false
         var decoded: AssistantCard?
         var lines = 0
+        var sawFence = false
         let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
-        for line in normalized.components(separatedBy: "\n") {
+        let chunks = normalized.components(separatedBy: "\n")
+        for (index, line) in chunks.enumerated() {
             let tag = line.trimmingCharacters(in: .whitespaces)
-            if let block = kind {
-                if block != "scrita-ui" && block != "mermaid" && block != "html" {
+            if let block = fence {
+                if !block.isCard && !block.isEmbed {
                     output.append(line)
+                    if !block.isEdit { prose.append(line) }
                 }
-                guard tag == "```" else { payload.append(line); continue }
+                guard block.closes(tag) else {
+                    if block.isCard || block.isEmbed || block.isEdit { payload.append(line) }
+                    continue
+                }
                 let text = payload.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                if block == "scrita-ui" {
+                if block.isCard {
                     if decoded == nil && text.utf8.count <= 8192 {
                         decoded = try? JSONDecoder().decode(AssistantCard.self, from: Data(text.utf8))
                     }
-                } else if block == "mermaid" || block == "html" {
+                } else if block.isEmbed {
                     if !text.isEmpty && text.utf8.count <= 16_384, embeds.count < 3 {
-                        let embedKind: AssistantEmbedKind = (block == "mermaid") ? .mermaid : .html
+                        let embedKind: AssistantEmbedKind = (block.kind == "mermaid") ? .mermaid : .html
                         embeds.append(AssistantEmbed(kind: embedKind, source: text))
                     }
-                } else {
+                } else if block.isEdit {
                     lines += payload.count + 1
-                    if block == "patch" { patches.append(text) }
-                    if block == "javascript" || block == "js" || (block.isEmpty && Self.looksLikeScript(text)) {
+                    if block.kind == "patch" { patches.append(text) }
+                    if block.kind == "javascript" || block.kind == "js" || (block.kind.isEmpty && Self.looksLikeScript(text)) {
                         scripts.append(text)
                     }
                 }
-                kind = nil
+                fence = nil
                 payload.removeAll(keepingCapacity: true)
-            } else if tag.hasPrefix("```") {
-                kind = String(tag.dropFirst(3)).trimmingCharacters(in: .whitespaces).lowercased()
-                if kind == "scrita-ui" {
-                    found = true
-                } else if kind == "mermaid" || kind == "html" {
-                    // Rendered natively as rich embed cards; keep out of plain prose/code fences.
-                } else {
+            } else if let opened = Fence(tag) {
+                sawFence = true
+                fence = opened
+                if opened.isCard { found = true }
+                if !opened.isCard && !opened.isEmbed {
                     output.append(line)
+                    // A partial language tag can still turn into scrita-ui,
+                    // mermaid, html, javascript or patch on the next SSE event.
+                    if !opened.isEdit && index + 1 < chunks.count { prose.append(line) }
                 }
             } else {
                 output.append(line)
@@ -188,19 +224,20 @@ public struct AssistantReply: Sendable {
         }
 
         let body = output.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let kind, kind != "scrita-ui", kind != "mermaid", kind != "html" { lines += max(1, payload.count) }
-        if !found && !body.contains("```") && Self.looksLikeScript(body) { scripts.append(body) }
+        if fence?.isEdit == true { lines += max(1, payload.count) }
+        if !sawFence && !body.contains("```") && Self.looksLikeScript(body) { scripts.append(body) }
         self.body = body
         self.card = decoded
         self.embeds = embeds
         self.hasCardFence = found
-        self.hasOpenFence = kind != nil
+        self.hasOpenFence = fence != nil
+        self.hasOpenEdit = fence?.isEdit == true
         self.scripts = scripts
         self.patches = patches
         self.stream = StreamingContentSummary(
             proseText: prose.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
             codeLineCount: lines > 0 ? lines : nil,
-            isCodeFenceClosed: lines > 0 && (kind == nil || kind == "scrita-ui" || kind == "mermaid" || kind == "html")
+            isCodeFenceClosed: lines > 0 && fence?.isEdit != true
         )
     }
 
@@ -230,7 +267,7 @@ public struct AssistantReply: Sendable {
         var text = body
         if applied {
             text = body.contains("```") ? stream.proseText : ""
-        } else if (hasOpenFence && !body.isEmpty && body.contains("```")) || !patches.isEmpty {
+        } else if hasOpenEdit || !patches.isEmpty {
             text = stream.proseText + "\n无法确定完整修改，已保留原代码。"
         } else if !scripts.isEmpty {
             text += "\n以上代码仅供参考，未替换当前组件。"

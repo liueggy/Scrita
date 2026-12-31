@@ -14,18 +14,15 @@ struct VoiceInputRow: View {
     let focus: Binding<Bool>
     let accent: Color
 
-    private var cancelling: Bool { voice.draft.phase == .cancelOnLift }
     private var prompt: String {
+        if voice.holdPad { return "按住说话" }
         if vm.editingMessageId != nil { return "修改指令后重新发送…" }
         return enabled ? "描述想要的组件，或长按说话…" : "描述想要的组件、交互或视觉细节…"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if voice.busy {
-                banner
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
-            } else if let message = voice.message {
+            if let message = voice.message {
                 HStack {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
@@ -38,15 +35,31 @@ struct VoiceInputRow: View {
                 .padding(.leading, 6)
             }
 
-            // Use one editor for both modes. Disabling the hold never replaces
-            // the text view, its insertion point, or any in-progress composition.
+            if voice.holdPad && !vm.promptText.isEmpty {
+                Text(verbatim: vm.promptText)
+                    .font(.subheadline)
+                    .lineLimit(2).truncationMode(.head)
+                    .padding(.horizontal, 6)
+                    .padding(.top, 6)
+            }
+
+            // Keep the recognizer and the editor mounted for the entire touch.
             VoicePromptField(
                 text: $vm.promptText, focus: focus, prompt: prompt, enabled: enabled && !vm.isGenerating,
                 onHold: begin, onMove: voice.move, onLift: voice.lift,
                 onCancel: { voice.cancel() }
             )
             .overlay(alignment: .topLeading) {
-                if vm.promptText.isEmpty {
+                if voice.holdPad {
+                    Label("按住说话", systemImage: "waveform")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(ScritaTheme.cardBackground(isDark: scheme == .dark))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                } else if vm.promptText.isEmpty {
                     Text(prompt)
                         .font(.subheadline)
                         .foregroundStyle(Color(uiColor: .placeholderText))
@@ -71,8 +84,9 @@ struct VoiceInputRow: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: voice.busy)
         .sheet(isPresented: $voice.setupPresented) { VoiceSetupSheet() }
-        .onChange(of: enabled) { _, value in if !value { voice.cancel() } }
-        .onChange(of: vm.isGenerating) { _, value in if value { voice.cancel() } }
+        .onChange(of: enabled) { _, value in if !value { voice.holdPad = false; voice.cancel() } }
+        .onChange(of: focus.wrappedValue) { _, value in if value { voice.holdPad = false } }
+        .onChange(of: vm.isGenerating) { _, value in if value { voice.holdPad = false; voice.cancel() } }
         .onChange(of: vm.editingMessageId) { _, _ in voice.cancel() }
         .onChange(of: vm.project?.id) { _, _ in voice.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { voice.cancel() } }
@@ -94,54 +108,5 @@ struct VoiceInputRow: View {
     private func begin() {
         guard enabled, scenePhase == .active else { return }
         voice.begin(for: vm, language: language, haptics: store.settings.enableHaptics)
-    }
-
-    private var banner: some View {
-        let tint = cancelling ? Color.red : accent
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                if cancelling || voice.needsSetup {
-                    Image(systemName: cancelling ? "arrow.up.circle.fill" : "mic.fill")
-                        .foregroundStyle(tint)
-                        .frame(width: 28)
-                } else if voice.draft.phase == .finishing {
-                    ProgressView().frame(width: 28)
-                } else {
-                    HStack(spacing: 2) {
-                        ForEach(0..<5, id: \.self) { i in
-                            Capsule().fill(tint)
-                                .frame(width: 3, height: 4 + CGFloat(voice.level) * CGFloat(19 - 5 * abs(i - 2)))
-                        }
-                    }
-                    .frame(width: 28, height: 26)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.11), value: voice.level)
-                    .accessibilityHidden(true)
-                }
-                Text(voice.status)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .accessibilityIdentifier("voice.status")
-                Spacer(minLength: 0)
-                if !voice.needsSetup {
-                    Text(String(format: "%02d:%02d", voice.seconds / 60, voice.seconds % 60))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Button { voice.cancel() } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("取消听写")
-            }
-            if !voice.preview.isEmpty && !cancelling {
-                Text(voice.preview)
-                    .font(.subheadline)
-                    .lineLimit(2).truncationMode(.head)
-                    .accessibilityIdentifier("voice.preview")
-            }
-        }
-        .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 6)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: cancelling)
     }
 }

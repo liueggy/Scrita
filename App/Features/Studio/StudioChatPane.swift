@@ -28,6 +28,9 @@ struct StudioChatPane: View {
                 .padding(.top, 6)
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+        #if DEBUG && targetEnvironment(simulator)
+        .modifier(ChatSimulatorFixture(vm: vm, voice: voice))
+        #endif
         .onChange(of: selectedPhotoItem) { _, newItem in
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self) {
@@ -234,8 +237,8 @@ struct StudioChatPane: View {
                             .frame(width: 140, height: 90)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    Text(msg.text)
-                        .font(.subheadline)
+                    ChatMarkdownView(source: msg.text, accent: ScritaTheme.inkOnPrimary(isDark: isDark), tone: .prompt)
+                        .equatable()
                         .foregroundStyle(ScritaTheme.inkOnPrimary(isDark: isDark))
                         .padding(.horizontal, 13)
                         .padding(.vertical, 9)
@@ -315,8 +318,8 @@ struct StudioChatPane: View {
 
                         if isReasoningExpanded {
                             ScrollView {
-                                Text(reasoning)
-                                    .font(.caption)
+                                ChatMarkdownView(source: reasoning, accent: accent, tone: .reasoning)
+                                    .equatable()
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,8 +347,8 @@ struct StudioChatPane: View {
                 }
 
                 if msg.text != msg.card?.title {
-                    markdownText(msg.text)
-                        .font(.subheadline)
+                    ChatMarkdownView(source: msg.text, accent: accent)
+                        .equatable()
                         .foregroundStyle(isErrorBubble ? ScritaTheme.signalRed(isDark: isDark) : ScritaTheme.inkPrimary(isDark: isDark))
                         .textSelection(.enabled)
                 }
@@ -495,13 +498,6 @@ struct StudioChatPane: View {
         }
     }
 
-    private func markdownText(_ raw: String) -> Text {
-        if let attr = try? AttributedString(markdown: raw, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-            return Text(attr)
-        }
-        return Text(raw)
-    }
-
     private func streamingAssistantBubble() -> some View {
         let snap = vm.liveStreamSnapshot
         let reply = AssistantReply(snap?.contentText ?? "")
@@ -521,7 +517,8 @@ struct StudioChatPane: View {
                 DisclosureGroup("思考 · \(snap?.reasoningSeconds ?? 0)s · \(reasoning.count) 字",
                                 isExpanded: $vm.isLiveReasoningExpanded) {
                     ScrollView {
-                        Text(verbatim: reasoning)
+                        ChatMarkdownView(source: reasoning, accent: accent, tone: .reasoning, streaming: true)
+                            .equatable()
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 132)
@@ -530,7 +527,7 @@ struct StudioChatPane: View {
                 .foregroundStyle(.secondary)
             }
             if !summary.proseText.isEmpty {
-                StreamingProse(text: summary.proseText)
+                StreamingProse(text: summary.proseText, accent: accent)
             }
             if let lines = summary.codeLineCount {
                 HStack(spacing: 6) {
@@ -621,7 +618,8 @@ struct StudioChatPane: View {
                 VoiceInputRow(voice: voice, vm: vm, focus: isPromptFocused, accent: accent)
 
                 composerActions(empty: isEmptyPrompt)
-                .disabled(voice.busy)
+                    .disabled(voice.busy)
+                    .accessibilityHidden(voice.busy)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -634,6 +632,13 @@ struct StudioChatPane: View {
                     )
             )
             .shadow(color: .black.opacity(isDark ? 0.25 : 0.04), radius: 8, y: 2)
+            .overlay {
+                if voice.busy {
+                    VoiceRecordingPanel(voice: voice, accent: accent)
+                        .transition(reduceMotion ? .identity : .opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: voice.busy)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: focused)
         }
     }
@@ -708,18 +713,25 @@ struct StudioChatPane: View {
             Spacer(minLength: 0)
             if holdEnabled {
                 Button {
-                    isPromptFocused.wrappedValue = false
-                    voice.setupPresented = true
+                    if voice.holdPad {
+                        voice.holdPad = false
+                        isPromptFocused.wrappedValue = true
+                    } else {
+                        isPromptFocused.wrappedValue = false
+                        if voice.canDictate { voice.holdPad = true }
+                        else { voice.setupPresented = true }
+                    }
                 } label: {
-                    Image(systemName: "waveform")
+                    Image(systemName: voice.holdPad ? "keyboard" : "waveform")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(vm.isGenerating ? Color.secondary : Color.primary)
+                        .foregroundStyle(vm.isGenerating ? Color.secondary : (voice.holdPad ? accent : Color.primary))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.scritaPressable)
-                .accessibilityLabel("语音输入设置与手势练习")
-                .accessibilityIdentifier("assistant.voiceSettings")
+                .accessibilityLabel(voice.holdPad ? "切换到键盘" : (voice.canDictate ? "切换到按住说话" : "语音输入设置与手势练习"))
+                .accessibilityIdentifier(voice.holdPad ? "assistant.keyboard" : (voice.canDictate ? "assistant.voiceMode" : "assistant.voiceSettings"))
                 .disabled(vm.isGenerating)
             }
 

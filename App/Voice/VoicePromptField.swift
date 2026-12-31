@@ -2,8 +2,30 @@ import SwiftUI
 import UIKit
 import ScritaCore
 
-/// Attach the hold to the actual text view, so the toolbar, transcript scroll,
-/// and other windows never see or intercept dictation gestures.
+/// While idle, the editor displays the draft but does not receive the finger's
+/// initial touch. A short release explicitly focuses it. A hold belongs to this
+/// host until the finger lifts, even if a keyboard or an edit menu disappears.
+@MainActor
+final class VoicePromptHost: UIView {
+    let editor = UITextView()
+    var holdEnabled = false
+
+    var routesTouch: Bool {
+        holdEnabled && !editor.isFirstResponder && !UIAccessibility.isVoiceOverRunning
+            && !UIAccessibility.isSwitchControlRunning
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        editor.frame = bounds
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let target = super.hitTest(point, with: event) else { return nil }
+        return routesTouch ? self : target
+    }
+}
+
 struct VoicePromptField: UIViewRepresentable {
     @Binding var text: String
     let focus: Binding<Bool>
@@ -16,40 +38,51 @@ struct VoicePromptField: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+    func makeUIView(context: Context) -> VoicePromptHost {
+        let host = VoicePromptHost()
+        let view = host.editor
+        host.addSubview(view)
         view.backgroundColor = .clear
         view.delegate = context.coordinator
-        view.textContainerInset = UIEdgeInsets(top: 11, left: 6, bottom: 11, right: 6)
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 6, bottom: 12, right: 6)
         view.textContainer.lineFragmentPadding = 0
         view.font = .preferredFont(forTextStyle: .subheadline)
         view.adjustsFontForContentSizeCategory = true
         view.accessibilityIdentifier = "assistant.composer"
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        view.addGestureRecognizer(context.coordinator.touch.gesture)
-        view.addGestureRecognizer(context.coordinator.resumeTyping)
-        return view
+
+        let coordinator = context.coordinator
+        coordinator.touch.editor = view
+        let hold = coordinator.touch.gesture
+        host.addGestureRecognizer(hold)
+        host.addGestureRecognizer(coordinator.tap)
+        coordinator.tap.require(toFail: hold)
+        host.addGestureRecognizer(coordinator.pan)
+        coordinator.pan.require(toFail: hold)
+        return host
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {
+    func updateUIView(_ host: VoicePromptHost, context: Context) {
+        let view = host.editor
         let coordinator = context.coordinator
         coordinator.parent = self
+        host.holdEnabled = enabled
         if coordinator.touch.gesture.isEnabled != enabled { coordinator.touch.gesture.isEnabled = enabled }
         view.accessibilityLabel = prompt
-        view.accessibilityHint = enabled ? "长按说话，松手填入文字，上滑取消。双击编辑。" : "双击编辑"
+        view.accessibilityHint = enabled ? "轻点输入，长按说话，松手填入文字，上滑取消。双击编辑。" : "双击编辑"
         if view.text != text, view.markedTextRange == nil {
             view.text = text
-            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
-            if view.isFirstResponder { view.scrollRangeToVisible(view.selectedRange) }
+            view.selectedRange = NSRange(location: text.utf16.count, length: 0)
+            view.scrollRangeToVisible(view.selectedRange)
         }
         coordinator.applyFocusRequest(to: view)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: VoicePromptHost, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let desired = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let line = uiView.font?.lineHeight ?? 18
-        return CGSize(width: width, height: max(44, min(ceil(5 * line) + 22, desired)))
+        let desired = uiView.editor.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let line = uiView.editor.font?.lineHeight ?? 18
+        return CGSize(width: width, height: max(46, min(ceil(5 * line) + 24, desired)))
     }
 
     @MainActor
@@ -60,54 +93,69 @@ struct VoicePromptField: UIViewRepresentable {
         lazy var touch = VoiceHoldTracker { [weak self] event in
             guard let self else { return }
             switch event {
-            case .hold: parent.onHold()
+            case .hold:
+                // The recognizer is on the persistent host, not on UIKit's
+                // editing interaction, so ending editing cannot steal a lift.
+                parent.focus.wrappedValue = false
+                parent.onHold()
             case .move(let offset): parent.onMove(offset)
             case .lift(let offset): parent.onLift(offset)
             case .cancel: parent.onCancel()
             }
         }
 
-        // Resolve a tap in the trailing blank area *before* the keyboard and
-        // collapsing preview move the editor. Leave taps on text to UIKit.
-        lazy var resumeTyping: UITapGestureRecognizer = {
-            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedAfterText(_:)))
-            tap.cancelsTouchesInView = false
-            tap.delaysTouchesEnded = false
-            tap.delegate = self
-            return tap
+        lazy var tap: UITapGestureRecognizer = {
+            let gesture = UITapGestureRecognizer(target: self, action: #selector(edit(_:)))
+            gesture.delegate = self
+            return gesture
+        }()
+
+        lazy var pan: UIPanGestureRecognizer = {
+            let gesture = UIPanGestureRecognizer(target: self, action: #selector(scroll(_:)))
+            gesture.maximumNumberOfTouches = 1
+            gesture.delegate = self
+            return gesture
         }()
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let field = gestureRecognizer.view as? UITextView, !field.isFirstResponder,
-                  field.hasText, field.markedTextRange == nil, field.selectedRange.length == 0 else { return false }
+            guard let host = gestureRecognizer.view as? VoicePromptHost, host.routesTouch else { return false }
+            let view = host.editor
+            return gestureRecognizer === tap || view.contentSize.height > view.bounds.height + 1
+        }
+
+        @objc private func scroll(_ recognizer: UIPanGestureRecognizer) {
+            guard let host = recognizer.view as? VoicePromptHost, host.routesTouch else { return }
+            let view = host.editor
+            let delta = recognizer.translation(in: host).y
+            recognizer.setTranslation(.zero, in: host)
+            let maxY = max(0, view.contentSize.height - view.bounds.height)
+            view.contentOffset.y = min(maxY, max(0, view.contentOffset.y - delta))
+        }
+
+        @objc private func edit(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended, let host = recognizer.view as? VoicePromptHost,
+                  host.routesTouch, !touch.tracking else { return }
+            let field = host.editor
+            // Resolve the cursor before the keyboard moves the composer.
+            let point = recognizer.location(in: field)
             let end = field.endOfDocument
             let caret = field.caretRect(for: end)
-            let point = touch.location(in: field)
-            guard caret.height > 0, point.y >= caret.minY - 6 else { return false }
-            if point.y > caret.maxY + 6 { return true }
             let rtl = field.baseWritingDirection(for: end, in: .backward) == .rightToLeft
-            return rtl ? point.x < caret.minX - 6 : point.x > caret.maxX + 6
+            let trailing = rtl ? point.x < caret.minX : point.x > caret.maxX
+            let after = point.y > caret.maxY || (point.y >= caret.minY && trailing)
+            let position = after ? end : (field.closestPosition(to: point) ?? end)
+            let index = field.offset(from: field.beginningOfDocument, to: position)
+            guard field.becomeFirstResponder(), field.markedTextRange == nil else { return }
+            field.selectedRange = NSRange(location: min(field.text.utf16.count, max(0, index)), length: 0)
+            field.scrollRangeToVisible(field.selectedRange)
         }
 
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool { gestureRecognizer === resumeTyping }
-
-        @objc private func tappedAfterText(_ tap: UITapGestureRecognizer) {
-            guard let field = tap.view as? UITextView else { return }
-            let draft = field.text
-            DispatchQueue.main.async { [weak field] in
-                guard let field, field.isFirstResponder, field.text == draft,
-                      field.markedTextRange == nil, field.selectedRange.length == 0 else { return }
-                let end = field.endOfDocument
-                field.selectedTextRange = field.textRange(from: end, to: end)
-            }
+        func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+            !touch.tracking
         }
 
-        // UIKit reports taps and interactive keyboard dismissal. Only issue
-        // responder commands for a new request from the outer SwiftUI controls.
-        // Rendering the first character must never trigger a stale resignation.
+        // Reconcile only explicit external changes (e.g. editing an earlier
+        // prompt). A re-render must not supersede a keyboard tap or a hold.
         private var focused = false
 
         func applyFocusRequest(to view: UITextView) {
@@ -125,12 +173,10 @@ struct VoicePromptField: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) { parent.text = textView.text }
-
         func textViewDidBeginEditing(_ textView: UITextView) {
             focused = true
             parent.focus.wrappedValue = true
         }
-
         func textViewDidEndEditing(_ textView: UITextView) {
             focused = false
             parent.focus.wrappedValue = false

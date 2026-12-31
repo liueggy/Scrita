@@ -10,6 +10,7 @@ final class VoiceComposer {
     private(set) var level: Double = 0
     private(set) var seconds = 0
     private(set) var needsSetup = false
+    var holdPad = false
     var setupPresented = false
     var message: String?
 
@@ -21,12 +22,19 @@ final class VoiceComposer {
 
     var busy: Bool { draft.phase != .idle }
 
+    var canDictate: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-testVoiceGesture") { return true }
+        #endif
+        return VoiceAssets.shared.ready && AVAudioApplication.shared.recordPermission == .granted
+    }
+
     var status: String {
-        if draft.phase == .cancelOnLift { return "松手取消" }
-        if needsSetup { return "松手设置语音输入 · 上滑取消" }
+        if draft.phase == .cancelOnLift { return "松手取消 · 滑回继续" }
+        if needsSetup { return "松手设置语音 · 上滑取消" }
         if draft.phase == .finishing { return "正在整理文字…" }
         if seconds >= VoiceDraft.maximumSeconds { return "已到时限 · 松手填入或上滑取消" }
-        return "正在听写 · 上滑取消"
+        return "松手填入 · 上滑取消"
     }
 
     func begin(for vm: StudioViewModel, language: String, haptics: Bool) {
@@ -41,8 +49,7 @@ final class VoiceComposer {
             return
         }
         #endif
-        guard VoiceAssets.shared.ready,
-              AVAudioApplication.shared.recordPermission == .granted else {
+        guard canDictate else {
             // Don't start recording from a permission/download callback after release.
             needsSetup = true
             return
@@ -127,6 +134,7 @@ final class VoiceComposer {
                 return
             }
             model.promptText = merged
+            holdPad = false
             cancel()
             ScritaHaptics.light(enabled: haptics)
         }

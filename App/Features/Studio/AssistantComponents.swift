@@ -39,11 +39,12 @@ struct AssistantActivity: View {
 struct StreamingProse: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let text: String
+    let accent: Color
     @State private var displayed = ""
 
     var body: some View {
-        Text(verbatim: reduceMotion ? text : displayed)
-            .font(.subheadline)
+        ChatMarkdownView(source: reduceMotion ? text : displayed, accent: accent, streaming: true)
+            .equatable()
             .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: text) {
                 guard !reduceMotion else { displayed = text; return }

@@ -8,7 +8,8 @@ final class VoiceHoldTracker: NSObject, UIGestureRecognizerDelegate {
     enum Event { case hold, move(Double), lift(Double), cancel }
     var send: (Event) -> Void
     private var origin: CGFloat = 0
-    private var tracking = false
+    private(set) var tracking = false
+    weak var editor: UITextView?
 
     init(send: @escaping (Event) -> Void) { self.send = send }
 
@@ -21,7 +22,7 @@ final class VoiceHoldTracker: NSObject, UIGestureRecognizerDelegate {
     }()
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if let field = gestureRecognizer.view as? UITextView,
+        if let field = editor,
            field.markedTextRange != nil || (field.isFirstResponder && field.selectedRange.length > 0) {
             return false
         }
@@ -37,7 +38,7 @@ final class VoiceHoldTracker: NSObject, UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        guard gestureRecognizer === gesture, let editor = gesture.view as? UITextView,
+        guard gestureRecognizer === gesture, let editor,
               other is UILongPressGestureRecognizer, let host = other.view else { return false }
         return host === editor || host.isDescendant(of: editor)
     }
