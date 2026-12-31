@@ -9,7 +9,7 @@
 *沉浸式实时预览 · 全尺寸矩阵 · 零配置同步桌面与 Scriptable*
 
 <p>
-  <a href="https://github.com/liueggy/Scrita/releases/latest"><img src="https://img.shields.io/badge/Version-4.3.0-007AFF?style=flat-square" alt="Version 4.3.0" /></a>
+  <a href="https://github.com/liueggy/Scrita/releases/latest"><img src="https://img.shields.io/badge/Version-4.3.1-007AFF?style=flat-square" alt="Version 4.3.1" /></a>
   <img src="https://img.shields.io/badge/iOS-17.0%2B-1C1C1E?style=flat-square&logo=apple&logoColor=white" alt="iOS 17+" />
   <img src="https://img.shields.io/badge/Swift-5.9%2B-0A84FF?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
   <img src="https://github.com/liueggy/Scrita/actions/workflows/ios-ci.yml/badge.svg" alt="iOS CI" />
@@ -27,7 +27,26 @@
 
 ## 界面预览
 
-以下界面来自[构建 16 的 iPhone 模拟器截图](https://github.com/liueggy/Scrita/actions/runs/52663684262)。点开图片查看原图，或查阅[工作室与设置指南](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)。
+第一组截图来自[构建 18 的 iPhone 模拟器测试](https://github.com/liueggy/Scrita/actions/runs/52916322523)，使用示例对话和听写文本。首次使用请到「设置 → 语音输入」下载中文模型并允许使用麦克风。
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/chat-markdown.png" alt="对话中的 Markdown 标题、引用、表格和任务列表" /><br />
+      <sub><b>聊天排版</b><br />流式回答和历史消息都支持 Markdown</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/voice-recording.png" alt="输入框上方显示听写文字、声波和计时" /><br />
+      <sub><b>长按说话</b><br />轻点打字，长按听写，松手填入草稿</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Docs/screenshots/voice-cancel.png" alt="上滑进入红色取消状态，松手保留原草稿" /><br />
+      <sub><b>上滑取消</b><br />红色时松手取消，滑回可继续听写</sub>
+    </td>
+  </tr>
+</table>
+
+以下界面来自[构建 16 的 iPhone 模拟器测试](https://github.com/liueggy/Scrita/actions/runs/52663684262)。点开图片查看原图，或查阅[工作室与设置指南](Docs/InteractivePreview.zh-CN.md#从哪里调整功能)。
 
 <table>
   <tr>
