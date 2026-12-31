@@ -72,6 +72,7 @@ final class ChatRenderingUITests: XCTestCase {
         XCTAssertTrue(copy.isHittable)
         capture("37_StreamingMarkdown")
         copy.tap()
-        XCTAssertTrue(app.buttons["代码已复制"].waitForExistence(timeout: 3))
+        let copied = expectation(for: NSPredicate(format: "label == %@", "代码已复制"), evaluatedWith: copy)
+        wait(for: [copied], timeout: 3)
     }
 }

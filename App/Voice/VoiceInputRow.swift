@@ -5,6 +5,7 @@ import ScritaCore
 
 struct VoiceInputRow: View {
     @Environment(ScritaStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(VoiceAssets.enabledKey) private var enabled = true
@@ -46,6 +47,7 @@ struct VoiceInputRow: View {
             // Keep the recognizer and the editor mounted for the entire touch.
             VoicePromptField(
                 text: $vm.promptText, focus: focus, prompt: prompt, enabled: enabled && !vm.isGenerating,
+                holdPad: voice.holdPad,
                 onHold: begin, onMove: voice.move, onLift: voice.lift,
                 onCancel: { voice.cancel() }
             )

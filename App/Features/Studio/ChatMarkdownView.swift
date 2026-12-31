@@ -185,7 +185,7 @@ private struct MarkdownCodeBlock: View {
                 .accessibilityIdentifier("chat.copyCode")
                 .task(id: copied) {
                     guard copied else { return }
-                    try? await Task.sleep(for: .seconds(1.5))
+                    try? await Task.sleep(for: .seconds(2.5))
                     if !Task.isCancelled { copied = false }
                 }
             }

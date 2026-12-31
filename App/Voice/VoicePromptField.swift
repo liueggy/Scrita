@@ -31,6 +31,7 @@ struct VoicePromptField: UIViewRepresentable {
     let focus: Binding<Bool>
     let prompt: String
     let enabled: Bool
+    let holdPad: Bool
     let onHold: () -> Void
     let onMove: (Double) -> Void
     let onLift: (Double) -> Void
@@ -80,8 +81,9 @@ struct VoicePromptField: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: VoicePromptHost, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let desired = uiView.editor.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         let line = uiView.editor.font?.lineHeight ?? 18
+        if holdPad { return CGSize(width: width, height: max(46, ceil(line) + 24)) }
+        let desired = uiView.editor.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         return CGSize(width: width, height: max(46, min(ceil(5 * line) + 24, desired)))
     }
 
@@ -118,7 +120,8 @@ struct VoicePromptField: UIViewRepresentable {
         }()
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let host = gestureRecognizer.view as? VoicePromptHost, host.routesTouch else { return false }
+            // A short press on the dedicated pad never switches to typing.
+            guard !parent.holdPad, let host = gestureRecognizer.view as? VoicePromptHost, host.routesTouch else { return false }
             let view = host.editor
             return gestureRecognizer === tap || view.contentSize.height > view.bounds.height + 1
         }
@@ -133,7 +136,7 @@ struct VoicePromptField: UIViewRepresentable {
         }
 
         @objc private func edit(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended, let host = recognizer.view as? VoicePromptHost,
+            guard !parent.holdPad, recognizer.state == .ended, let host = recognizer.view as? VoicePromptHost,
                   host.routesTouch, !touch.tracking else { return }
             let field = host.editor
             // Resolve the cursor before the keyboard moves the composer.

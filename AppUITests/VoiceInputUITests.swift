@@ -114,6 +114,9 @@ final class VoiceInputUITests: XCTestCase {
         wave.tap()
         let keyboardButton = app.buttons["assistant.keyboard"]
         XCTAssertTrue(keyboardButton.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertFalse(opened.exists)
+        XCTAssertTrue(keyboardButton.exists)
         capture("38_HoldPad")
         field.press(forDuration: 0.7)
         XCTAssertEqual(field.value as? String, "测试语音草稿\n测试语音草稿")
