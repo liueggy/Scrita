@@ -15,7 +15,9 @@ final class PreviewMediaTests: XCTestCase {
         let probe = FrameProbe(ready: ready)
         view.navigationDelegate = probe
         view.loadHTMLString("<p>Preview</p>", baseURL: nil)
-        await fulfillment(of: [ready], timeout: 15)
+        // The first frame starts WebKit's content and networking processes.
+        // Allow for a cold simulator without extending the permission deadline.
+        await fulfillment(of: [ready], timeout: 45)
         let frame = try XCTUnwrap(probe.frame)
         let denied = expectation(description: "No media capture in previews")
         denied.expectedFulfillmentCount = 3
