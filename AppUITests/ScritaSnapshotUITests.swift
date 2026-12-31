@@ -157,9 +157,16 @@ final class ScritaSnapshotUITests: XCTestCase {
         saveScreenshot(name: "11_RunSettings")
         // Test only the preference. No script runs while it is on.
         tapListSwitch(network, expecting: "1")
-        app.buttons["studio.runSettings.done"].tap()
+        let done = app.buttons["studio.runSettings.done"].firstMatch
+        done.tap()
+        // The presenting button is outside the accessibility tree until
+        // dismissal finishes. Check that transition separately from its value.
+        let dismissed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: done)
+        wait(for: [dismissed], timeout: 20)
+        XCTAssertTrue(access.waitForExistence(timeout: 10))
         let online = expectation(for: NSPredicate(format: "value == %@", "联网"), evaluatedWith: access)
-        wait(for: [online], timeout: 8)
+        wait(for: [online], timeout: 10)
+        XCTAssertTrue(access.isHittable)
         saveScreenshot(name: "23_StudioNetwork")
         access.tap()
         XCTAssertTrue(network.waitForExistence(timeout: 8))
